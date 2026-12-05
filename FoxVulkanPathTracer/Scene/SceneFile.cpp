@@ -109,6 +109,9 @@ namespace Fox {
 	namespace Scene {
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraKey, position, target)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraComponent, enabled, fov, priority)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DestructibleComponent, enabled, size, pieces, chunks, seed, detailCenter, detailBias,
+			outside, outsideTexture, inside, insideTexture, tiling, strength, impactDamage, minImpactSpeed, damageRadius, anchored, breakSpeed,
+			density, friction, restitution, layer, debrisLifetime)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DecalComponent, enabled, image, normalMap, color, opacity, size, roughness,
 			paintRoughness, metallic, paintMetallic, normalStrength, maxAngle, depthFade, layer)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UILayout, anchorMin, anchorMax, offset, size, pivot, rotation, scale, layer)
@@ -718,6 +721,18 @@ namespace Fox {
 						},
 					},
 					{
+						"destructible",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::DestructibleComponent* destructible = graph.GetRegistry().TryGet<Fox::Scene::DestructibleComponent>(entity);
+							if (!destructible) return false;
+							j = *destructible;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::DestructibleComponent>(entity, j.get<Fox::Scene::DestructibleComponent>());
+						},
+					},
+					{
 						"camera",
 						[](const SceneGraph& graph, Entity entity, json& j) {
 							const Fox::Scene::CameraComponent* camera = graph.GetRegistry().TryGet<Fox::Scene::CameraComponent>(entity);
@@ -1181,6 +1196,13 @@ namespace Fox {
 				snapshot->restores.push_back(SnapshotOf<VolumeComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<CameraComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::DecalComponent>(graph));
+				// Destructibles: whole again (their pieces put back by the scene), placed as they are now
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::DestructibleComponent>(graph,
+					[](const Fox::Scene::DestructibleComponent&, const Fox::Scene::DestructibleComponent&) { return true; },
+					[](const Fox::Scene::DestructibleComponent& now, Fox::Scene::DestructibleComponent& value) {
+						value.placed = now.placed; value.placedKey = now.placedKey; value.fracture = now.fracture; value.objects = now.objects;
+						value.placedMatrix = glm::mat4(0.0f); value.shown = now.shown; value.problem = now.problem;
+					}));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::TextComponent>(graph,
 					[](const Fox::Scene::TextComponent&, const Fox::Scene::TextComponent&) { return true; },
 					[](const Fox::Scene::TextComponent&, Fox::Scene::TextComponent& value) { value.placed = false; }));

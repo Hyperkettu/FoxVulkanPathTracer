@@ -27,11 +27,32 @@ namespace Fox {
 				// Fullscreen stays fullscreen when another window takes the focus (SDL's default minimizes it: a click that
 				// went elsewhere left a game with its music playing and no window)
 				SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
+				// Window sizes and the mouse in the screen's pixels (main made the process DPI aware): SDL is not to
+				// scale them by the DPI itself (window coordinates then match the swapchain's pixels)
+				SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+				SDL_SetHint(SDL_HINT_WINDOWS_DPI_SCALING, "0");
 
 				if (SDL_Init(SDL_INIT_VIDEO) != 0) {
 					Fox::Platform::Splash::Close();
 					std::cerr << "SDL_Init failed: " << SDL_GetError() << "\n";
 					return false;
+				}
+
+				// The size asked for is at 96 DPI (100%): as big on screen on any display, within its usable area
+				{
+					float dpi = 0.0f;
+					const float scale = SDL_GetDisplayDPI(0, nullptr, &dpi, nullptr) == 0 && dpi > 0.0f ? std::max(dpi / 96.0f, 1.0f) : 1.0f;
+					SDL_Rect usable{};
+					const bool bounded = SDL_GetDisplayUsableBounds(0, &usable) == 0 && usable.w > 0 && usable.h > 0;
+					float w = static_cast<float>(width) * scale, h = static_cast<float>(height) * scale;
+					if (bounded) {
+						// Room for the title bar and the borders
+						const float fit = std::min({ 1.0f, usable.w * 0.92f / w, (usable.h * 0.92f - 40.0f * scale) / h });
+						w *= fit;
+						h *= fit;
+					}
+					width = static_cast<uint32_t>(std::max(w, 320.0f));
+					height = static_cast<uint32_t>(std::max(h, 240.0f));
 				}
 
 				window = SDL_CreateWindow(title.c_str(),

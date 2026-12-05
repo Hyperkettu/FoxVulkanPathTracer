@@ -38,6 +38,8 @@ namespace Fox
         /// <summary>Something entered its trigger, or it entered a trigger (either one is a trigger body)</summary>
         public virtual void OnTriggerEnter(Entity other) { }
         public virtual void OnTriggerExit(Entity other) { }
+        /// <summary>Its Destructible component lost pieces (hit, damaged, blown up or broken by a script)</summary>
+        public virtual void OnBreak(BreakInfo info) { }
 
         // Shortcuts to its entity
         public Vector3 Position { get => Entity.Position; set => Entity.Position = value; }
@@ -55,6 +57,7 @@ namespace Fox
         Script = 6,
         Water = 7,
         Sound = 8,
+        Destructible = 9,
     }
 
     /// <summary>SDL scancodes: where the key is on a US layout</summary>
@@ -74,6 +77,13 @@ namespace Fox
         public Vector3 Point;
         public Vector3 Normal;
         public float Speed;     // m/s along the normal
+    }
+
+    /// <summary>Pieces broke off a destructible: how many, and where the damage was</summary>
+    public struct BreakInfo
+    {
+        public Vector3 Point;
+        public int Pieces;
     }
 
     public struct RaycastHit
@@ -226,6 +236,7 @@ namespace Fox
         public CameraView Camera => new CameraView(this);
         public VolumeView Volume => new VolumeView(this);
         public SoundEmitter Sound => new SoundEmitter(this);
+        public Destructible Destructible => new Destructible(this);
 
         /// <summary>A script of this class on it (null: none)</summary>
         public T GetScript<T>() where T : Script => Host.FindScript<T>(this);
@@ -263,6 +274,53 @@ namespace Fox
         public static bool operator ==(Entity a, Entity b) => a.Id == b.Id;
         public static bool operator !=(Entity a, Entity b) => a.Id != b.Id;
         public override string ToString() => IsValid ? Name : "(none)";
+    }
+
+    /// <summary>
+    /// Its Destructible component: a box fractured into pieces that break off under damage (Chaos-style). Damage and
+    /// breaking work while the game plays; hits and explosions damage it by themselves.
+    /// </summary>
+    public sealed unsafe class Destructible
+    {
+        private readonly Entity entity;
+        internal Destructible(Entity entity) { this.entity = entity; }
+        public bool Exists => entity.Has(ComponentType.Destructible);
+
+        private float Control(int action, float value = 0.0f) => Native.Api->DestructibleControl(entity.Id, action, value);
+
+        /// <summary>Strain to the pieces around a world point: amount at the point, falling off to nothing at radius.
+        /// A piece strained past Strength breaks off. Returns how many broke off.</summary>
+        public int Damage(Vector3 point, float amount, float radius = 1.0f)
+        {
+            float* p = stackalloc float[3] { point.X, point.Y, point.Z };
+            return Native.Api->DamageDestructible(entity.Id, p, amount, radius);
+        }
+        /// <summary>Every piece off at once (chunks fly together). Returns how many broke off.</summary>
+        public int BreakAll() => (int)Control(0);
+        /// <summary>Whole again, where it stands</summary>
+        public bool Repair() => Control(1) != 0.0f;
+        public int Pieces => (int)Control(2);
+        /// <summary>Pieces broken off and still around (debris fades away after its lifetime)</summary>
+        public int BrokenPieces => (int)Control(3);
+        /// <summary>How many rigid bodies its pieces are in now (1 while whole)</summary>
+        public int Clusters => (int)Control(4);
+        public bool IsIntact => Control(5) != 0.0f;
+        /// <summary>The damage a piece takes before it breaks off</summary>
+        public float Strength { get => Control(6); set => Control(7, value); }
+        /// <summary>Pieces on its bottom hold (a wall) or the whole box is dynamic (takes effect on play or Repair)</summary>
+        public bool Anchored { get => Control(8) != 0.0f; set => Control(9, value ? 1.0f : 0.0f); }
+    }
+
+    /// <summary>Explosions: damage to destructibles and a push to every body around a point (while the game plays)</summary>
+    public static unsafe class Destruction
+    {
+        /// <summary>Damage (at the centre, falling off to nothing at radius) to every destructible's pieces, and every
+        /// dynamic body within radius thrown away at up to speed m/s. Returns how many pieces broke off.</summary>
+        public static int Explode(Vector3 point, float radius, float damage = 1000.0f, float speed = 8.0f)
+        {
+            float* p = stackalloc float[3] { point.X, point.Y, point.Z };
+            return Native.Api->Explode(p, radius, damage, speed);
+        }
     }
 
     /// <summary>Its rigid body (Physics component) while the game plays</summary>

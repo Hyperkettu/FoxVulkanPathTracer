@@ -651,6 +651,15 @@ namespace Fox {
 				shell.Add("Create/Light/Spot Light", [&] {
 					gizmo.Select(scene.AddLight(LightComponent::Type::Spot, spawn + glm::vec3(0.0f, 4.0f, 0.0f)));
 				}, "", true, -1, "lamp cone");
+				using Preset = Fox::Scene::RayTracing::MainRayTracingScene::DestructiblePreset;
+				shell.Add("Create/Destructible/Wall", [&] { gizmo.Select(scene.AddDestructible(spawn, Preset::Wall)); }, "", true, -1,
+					"destructible destruction break fracture chaos wall voronoi");
+				shell.Add("Create/Destructible/Pillar", [&] { gizmo.Select(scene.AddDestructible(spawn, Preset::Pillar)); }, "", true, -1,
+					"destructible destruction break fracture chaos pillar column");
+				shell.Add("Create/Destructible/Crate", [&] { gizmo.Select(scene.AddDestructible(spawn, Preset::Crate)); }, "", true, -1,
+					"destructible destruction break fracture chaos crate box");
+				shell.Add("Create/Destructible/Glass Pane", [&] { gizmo.Select(scene.AddDestructible(spawn, Preset::GlassPane)); }, "", true, -1,
+					"destructible destruction break shatter glass window pane");
 				shell.Add("Create/Decal", [&] { gizmo.Select(scene.AddDecal(spawn)); }, "", true, -1,
 					"decal projected image paint graffiti scorch poster sticker splat");
 				shell.Add("Create/Light/Area Light", [&] {

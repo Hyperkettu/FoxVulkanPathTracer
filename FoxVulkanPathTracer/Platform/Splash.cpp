@@ -25,7 +25,7 @@ namespace Fox {
 			namespace {
 				constexpr UINT WM_SPLASH_CLOSE = WM_APP + 1;
 				constexpr UINT_PTR TIMER_ID = 1;
-				constexpr int FOOTER = 58;           // Pixels under the logo: the status line and the bar
+				constexpr int FOOTER = 58;           // Pixels under the logo (at 96 DPI): the status line and the bar
 				constexpr COLORREF BACKGROUND = RGB(4, 8, 20);
 				constexpr COLORREF TEXT = RGB(170, 182, 205);
 				constexpr COLORREF TRACK = RGB(22, 32, 56);
@@ -35,6 +35,7 @@ namespace Fox {
 					std::thread thread;
 					std::mutex mutex;
 					std::string status = "Starting";
+					int dpi = 96;                    // The screen's (sizes in pixels are at 96 DPI, scaled by it)
 					std::atomic<HWND> window{ nullptr };
 					std::atomic<bool> open{ false };
 
@@ -122,16 +123,16 @@ namespace Fox {
 						std::lock_guard<std::mutex> lock(s.mutex);
 						status = s.status;
 					}
-					const int margin = 24;
+					const int margin = MulDiv(24, s.dpi, 96);
 					SetBkMode(dc, TRANSPARENT);
 					SetTextColor(dc, TEXT);
 					HGDIOBJ oldFont = SelectObject(dc, s.font);
-					RECT line{ margin, s.imageHeight + 8, width - margin, s.imageHeight + 32 };
+					RECT line{ margin, s.imageHeight + MulDiv(8, s.dpi, 96), width - margin, s.imageHeight + MulDiv(32, s.dpi, 96) };
 					DrawTextA(dc, status.c_str(), static_cast<int>(status.size()), &line, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
 					SelectObject(dc, oldFont);
 
 					// A bar sweeping along its track (how long loading takes is not known ahead)
-					const RECT track{ margin, height - 18, width - margin, height - 14 };
+					const RECT track{ margin, height - MulDiv(18, s.dpi, 96), width - margin, height - MulDiv(14, s.dpi, 96) };
 					HBRUSH trackBrush = CreateSolidBrush(TRACK);
 					FillRect(dc, &track, trackBrush);
 					DeleteObject(trackBrush);
@@ -202,11 +203,18 @@ namespace Fox {
 					RegisterClassA(&windowClass);
 
 					// About a third of the screen's width, the logo's proportions, the status and the bar under it
+					// The process is DPI aware (main): these are the screen's pixels, and the text and the bar scale with its DPI
 					const int screenWidth = GetSystemMetrics(SM_CXSCREEN), screenHeight = GetSystemMetrics(SM_CYSCREEN);
-					int width = std::clamp(screenWidth * 2 / 5, 480, 900);
+					if (HDC screen = GetDC(nullptr)) {
+						s.dpi = std::max(GetDeviceCaps(screen, LOGPIXELSY), 96);
+						ReleaseDC(nullptr, screen);
+					}
+					const int footer = MulDiv(FOOTER, s.dpi, 96);
+					int width = std::clamp(screenWidth * 2 / 5, MulDiv(480, s.dpi, 96), std::max(MulDiv(900, s.dpi, 96), MulDiv(480, s.dpi, 96)));
+					width = std::min(width, screenWidth * 9 / 10);
 					int imageHeight = s.sourceWidth > 0 ? width * s.sourceHeight / s.sourceWidth : width * 2 / 3;
-					if (imageHeight + FOOTER > screenHeight * 4 / 5) {
-						imageHeight = screenHeight * 4 / 5 - FOOTER;
+					if (imageHeight + footer > screenHeight * 4 / 5) {
+						imageHeight = screenHeight * 4 / 5 - footer;
 						width = s.sourceHeight > 0 ? imageHeight * s.sourceWidth / s.sourceHeight : width;
 					}
 					if (!s.source.empty()) {
@@ -218,9 +226,9 @@ namespace Fox {
 					}
 					s.source.clear();
 					s.source.shrink_to_fit();
-					const int height = imageHeight + FOOTER;
+					const int height = imageHeight + footer;
 
-					s.font = CreateFontA(-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+					s.font = CreateFontA(-MulDiv(15, s.dpi, 96), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
 						CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, "Segoe UI");
 					s.started = GetTickCount();
 					s.alpha = 0;

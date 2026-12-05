@@ -21,6 +21,7 @@
 #include <Jolt/Physics/Collision/Shape/MeshShape.h>
 #include <Jolt/Physics/Collision/Shape/HeightFieldShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
+#include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
 #include <Jolt/Physics/Collision/RayCast.h>
 #include <Jolt/Physics/Collision/CastResult.h>
 #include <Jolt/Physics/Body/BodyFilter.h>
@@ -363,9 +364,78 @@ namespace Fox {
 					shape = found->second;
 				}
 			}
+			// A hull of points, kept under key when it has one
+			auto hull = [&](const std::vector<glm::vec3>& source, const std::string& key, std::string& hullError) -> JPH::RefConst<JPH::Shape> {
+				if (!key.empty()) {
+					auto found = impl->shapeCache.find(key);
+					if (found != impl->shapeCache.end()) {
+						return found->second;
+					}
+				}
+				JPH::Array<JPH::Vec3> points;
+				points.reserve(source.size());
+				for (const glm::vec3& p : source) {
+					points.push_back(ToJolt(p));
+				}
+				// Small pieces: a rounding no thicker than a fifth of the piece
+				glm::vec3 low(1e30f), high(-1e30f);
+				for (const glm::vec3& p : source) {
+					low = glm::min(low, p);
+					high = glm::max(high, p);
+				}
+				const float thinnest = source.empty() ? 0.0f : std::min({ high.x - low.x, high.y - low.y, high.z - low.z });
+				JPH::ConvexHullShapeSettings settings(points, std::clamp(0.2f * thinnest, 0.0f, 0.02f));
+				settings.SetDensity(desc.density);
+				JPH::Shape::ShapeResult made = settings.Create();
+				if (made.HasError()) {
+					hullError = made.GetError().c_str();
+					return nullptr;
+				}
+				if (!key.empty()) {
+					impl->shapeCache[key] = made.Get();
+				}
+				return made.Get();
+			};
+			if (!shape && desc.shape == ShapeType::Compound) {
+				if (desc.parts.empty()) {
+					error = "a compound of no parts";
+					return INVALID_BODY;
+				}
+				JPH::StaticCompoundShapeSettings compound;
+				JPH::RefConst<JPH::Shape> only;
+				size_t made = 0;
+				for (size_t i = 0; i < desc.parts.size(); i++) {
+					const int id = i < desc.partIds.size() ? desc.partIds[i] : static_cast<int>(i);
+					std::string partError;
+					JPH::RefConst<JPH::Shape> part = hull(desc.parts[i], desc.cacheKey.empty() ? std::string() : desc.cacheKey + "#" + std::to_string(id), partError);
+					if (!part) {
+						continue; // A sliver too thin for a hull: left out of the collision shape
+					}
+					compound.AddShape(JPH::Vec3::sZero(), JPH::Quat::sIdentity(), part);
+					only = part;
+					made++;
+				}
+				if (made == 0) {
+					error = "no part made a hull";
+					return INVALID_BODY;
+				}
+				if (made == 1) {
+					shape = only;
+				}
+				else {
+					JPH::Shape::ShapeResult result = compound.Create();
+					if (result.HasError()) {
+						error = result.GetError().c_str();
+						return INVALID_BODY;
+					}
+					shape = result.Get();
+				}
+			}
 			if (!shape) {
 				JPH::Shape::ShapeResult result;
 				switch (desc.shape) {
+				case ShapeType::Compound:
+					break; // Made above
 				case ShapeType::Box: {
 					const glm::vec3 half = glm::max(desc.halfExtents, glm::vec3(0.01f));
 					JPH::BoxShapeSettings settings(ToJolt(half), std::min(0.05f, 0.5f * std::min({ half.x, half.y, half.z })));
@@ -528,6 +598,11 @@ namespace Fox {
 
 		glm::vec3 PhysicsWorld::GetLinearVelocity(uint32_t body) const {
 			return ToGlm(impl->Bodies().GetLinearVelocity(JPH::BodyID(body)));
+		}
+
+		glm::vec3 PhysicsWorld::GetCenterOfMass(uint32_t body) const {
+			const JPH::RVec3 p = impl->Bodies().GetCenterOfMassPosition(JPH::BodyID(body));
+			return glm::vec3(static_cast<float>(p.GetX()), static_cast<float>(p.GetY()), static_cast<float>(p.GetZ()));
 		}
 
 		glm::vec3 PhysicsWorld::GetAngularVelocity(uint32_t body) const {

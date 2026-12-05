@@ -175,6 +175,10 @@ namespace Fox
                         case 1: Call(instance, "OnCollisionExit", () => script.OnCollisionExit(collision)); break;
                         case 2: Call(instance, "OnTriggerEnter", () => script.OnTriggerEnter(collision.Other)); break;
                         case 3: Call(instance, "OnTriggerExit", () => script.OnTriggerExit(collision.Other)); break;
+                        case 4:
+                            var info = new BreakInfo { Point = collision.Point, Pieces = (int)data[3] };
+                            Call(instance, "OnBreak", () => script.OnBreak(info));
+                            break;
                     }
                 }
             }

@@ -1050,6 +1050,37 @@ read back every frame (a few frames late). Hitting the water makes a splash as d
 foam and spray), and a body moving through the surface leaves a wake. The water does not flow around bodies: they
 stir it only through these splashes.
 
+### Destruction
+
+Chaos-style destruction (after Unreal's Chaos): a **Destructible** component turns its entity into a box fractured in
+advance into convex Voronoi pieces (`Scene/Fracture.h`), drawn together as the whole box. Create > Destructible makes
+a wall, pillar, crate or glass pane.
+
+- **Clusters and connectivity**: while playing, pieces are held in clusters, each one rigid body (a compound of the
+  pieces' hulls). Pieces connect where they share a face. At first the whole box is one cluster: static when
+  **Anchored** (pieces on its bottom hold it, like a wall), else dynamic (a crate).
+- **Strain**: damage (hits, explosions, scripts) strains the pieces it reaches, falling off over its **Damage spread**.
+  A piece strained past its **Strength** breaks off. Pieces of the same **Chunk** that break at once and touch fly as one.
+  A hit's damage is its momentum (kg m/s, above **Softest hit**) times **Impact damage**.
+- **Splitting**: what is left splits wherever it no longer connects. Parts still on an anchor stay put, and the rest
+  fall as clusters of their own, keeping their motion. Falling clusters break further when they land hard.
+- **Debris**: single pieces break no further, and they shrink away after their **Debris lifetime**.
+- **Looks**: **Outside** and **Inside** (broken faces) materials and textures. Normal and roughness maps next to an
+  albedo are found by name. Inside faces show only once the box has broken, so intact glass has no crack lines.
+- **Scripts**: `Entity.Destructible` has `Damage(point, amount, radius)`, `BreakAll()`, `Repair()`, `Pieces`,
+  `BrokenPieces`, `Clusters`, `IsIntact`, `Strength` and `Anchored`. `Destruction.Explode(point, radius, damage, speed)`
+  damages every destructible around the point and throws every dynamic body within reach. `OnBreak(BreakInfo)` tells a
+  script how many pieces broke off and where. `Scene.Spawn` makes "destructible wall / pillar / crate" and "glass pane".
+
+Demos (play with F5; the mouse turns the camera):
+
+- `Scenes/destruction-demo.json`: a brick wall, a concrete wall, pillars, crates and a glass pane.
+- `Scenes/glass-demo.json`: five tinted glass panes in front of a concrete wall.
+
+Both use `Scripts/Demolisher.cs`: left click fires a cannonball through the crosshair, right click sets off an
+explosion, B breaks apart what you aim at, and R repairs everything. `Breakable.cs` reports breaks, and
+`OrbitCamera.cs` moves the camera.
+
 ### Navigation
 
 Agents walk from where they are to a target over the ground (the terrain or the ground plane), on paths found with A*.

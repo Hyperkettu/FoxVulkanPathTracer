@@ -11,7 +11,7 @@ namespace Fox {
 		//
 		// Entities are 64 bit ids: generation << 32 | (index + 1), so 0 is "none".
 
-		enum class ComponentType : int32_t { Mesh = 0, Light, Physics, NavAgent, Volume, Camera, Script, Water, Sound };
+		enum class ComponentType : int32_t { Mesh = 0, Light, Physics, NavAgent, Volume, Camera, Script, Water, Sound, Destructible };
 
 		enum class Property : int32_t {
 			PhysicsVelocity = 0,     // vec3, read / write (playing)
@@ -52,8 +52,23 @@ namespace Fox {
 			Count,
 		};
 
+		// Destructibles from scripts (NativeApi::DestructibleControl)
+		enum class DestructibleAction : int32_t {
+			BreakAll = 0, // Every piece off (playing); returns how many broke
+			Repair,       // Whole again where it stands (playing)
+			Pieces,       // How many pieces it has
+			Broken,       // How many are broken off (and not yet gone)
+			Clusters,     // How many rigid bodies its pieces are in
+			IsIntact,     // 1: nothing broken yet
+			GetStrength,  // The damage a piece takes before it breaks off
+			SetStrength,  // value
+			GetAnchored,  // 1: pieces on its bottom hold
+			SetAnchored,  // value != 0 (takes effect when play starts, or on Repair)
+		};
+
 		// Contact events to scripts (ManagedApi::Contact)
-		enum class ContactKind : int32_t { CollisionEnter = 0, CollisionExit, TriggerEnter, TriggerExit };
+		// Break: the entity's DestructibleComponent lost pieces (data7 = point (3), how many pieces)
+		enum class ContactKind : int32_t { CollisionEnter = 0, CollisionExit, TriggerEnter, TriggerExit, Break };
 
 		// Shapes for casts and overlaps: size4 = radius (sphere), half extents (box), radius and half height (capsule, along y)
 		enum class QueryShapeType : int32_t { Sphere = 0, Box, Capsule };
@@ -140,6 +155,13 @@ namespace Fox {
 			void (*ScreenToRay)(const float* point2, float* ray6);
 			int32_t (*WorldToScreen)(const float* point3, float* screen3);
 			void (*GetScreenSize)(float* size2);
+			// Destruction (DestructibleComponent, while playing): strain to the entity's pieces around a point (amount
+			// at the point, nothing at radius; returns the pieces broken off), an explosion (damage to every destructible
+			// around, and every dynamic body within radius thrown away at up to speed m/s; returns the pieces broken
+			// off), and DestructibleAction
+			int32_t (*DamageDestructible)(uint64_t entity, const float* point3, float amount, float radius);
+			int32_t (*Explode)(const float* point3, float radius, float damage, float speed);
+			float (*DestructibleControl)(uint64_t entity, int32_t action, float value);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

@@ -118,8 +118,13 @@ namespace Fox {
 					if (lower == "glowing smoke") return Id(scene->AddSmoke(p, true));
 					if (lower == "agent") return Id(scene->AddNavAgent(p));
 					if (lower == "empty") return Id(scene->CreateEmpty("Entity"));
+					using Preset = MainRayTracingScene::DestructiblePreset;
+					if (lower == "destructible wall") return Id(scene->AddDestructible(p, Preset::Wall));
+					if (lower == "destructible pillar") return Id(scene->AddDestructible(p, Preset::Pillar));
+					if (lower == "destructible crate") return Id(scene->AddDestructible(p, Preset::Crate));
+					if (lower == "glass pane") return Id(scene->AddDestructible(p, Preset::GlassPane));
 					if (std::filesystem::exists(kind)) return Id(scene->AddModel(kind, false, p));
-					std::cout << "Scripts: Spawn(\"" << kind << "\"): not a kind of thing (ball, box, sphere, smoke, glowing smoke, agent, empty) or a model file\n";
+					std::cout << "Scripts: Spawn(\"" << kind << "\"): not a kind of thing (ball, box, sphere, smoke, glowing smoke, agent, empty, destructible wall / pillar / crate, glass pane) or a model file\n";
 					return 0;
 				}
 				static uint64_t Duplicate(uint64_t id) { Entity e; return Valid(id, e) ? Id(scene->DuplicateEntity(e)) : 0; }
@@ -139,6 +144,7 @@ namespace Fox {
 					case ComponentType::Script: return r.Has<ScriptComponent>(e);
 					case ComponentType::Water: return r.Has<WaterComponent>(e);
 					case ComponentType::Sound: return r.Has<SoundComponent>(e);
+					case ComponentType::Destructible: return r.Has<Fox::Scene::DestructibleComponent>(e);
 					}
 					return 0;
 				}
@@ -156,6 +162,7 @@ namespace Fox {
 					case ComponentType::Script: r.Add<ScriptComponent>(e); return 1;
 					case ComponentType::Water: r.Add<WaterComponent>(e); scene->MarkStructureChanged(); return 1;
 					case ComponentType::Sound: r.Add<SoundComponent>(e).playOnStart = false; return 1;
+					case ComponentType::Destructible: r.Add<Fox::Scene::DestructibleComponent>(e); scene->MarkStructureChanged(); return 1;
 					}
 					return 0;
 				}
@@ -172,6 +179,15 @@ namespace Fox {
 					case ComponentType::Camera: r.Remove<CameraComponent>(e); break;
 					case ComponentType::Script: r.Remove<ScriptComponent>(e); break; // Its scripts stop next frame
 					case ComponentType::Sound: scene->StopEntitySound(e); r.Remove<SoundComponent>(e); break;
+					case ComponentType::Destructible:
+						if (auto* d = r.TryGet<Fox::Scene::DestructibleComponent>(e)) {
+							for (size_t object : d->objects) {
+								if (object < scene->GetObjectCount()) scene->SetObjectVisible(object, false); // Until the rebuild takes them out
+							}
+							r.Remove<Fox::Scene::DestructibleComponent>(e);
+							scene->MarkStructureChanged();
+						}
+						break;
 					case ComponentType::Water:
 						if (WaterComponent* water = r.TryGet<WaterComponent>(e)) water->enabled = false;
 						scene->MarkStructureChanged();
@@ -366,6 +382,11 @@ namespace Fox {
 				static Entity EntityOfBody(uint32_t body) {
 					for (const auto& playing : scene->playingBodies) {
 						if (playing.body == body) return playing.entity;
+					}
+					// A destructible's cluster or piece: the destructible
+					auto found = scene->destructionBodies.find(body);
+					if (found != scene->destructionBodies.end() && found->second.first < scene->destructibles.size()) {
+						return scene->destructibles[found->second.first].entity;
 					}
 					return Entity{};
 				}
@@ -683,6 +704,38 @@ namespace Fox {
 					size[1] = scene->scriptInput.displaySize.y;
 				}
 
+				static int32_t DamageDestructible(uint64_t id, const float* point, float amount, float radius) {
+					Entity e;
+					if (!Valid(id, e) || !point) return 0;
+					return scene->DamageDestructible(e, glm::vec3(point[0], point[1], point[2]), amount, radius);
+				}
+				static int32_t Explode(const float* point, float radius, float damage, float speed) {
+					if (!point) return 0;
+					return scene->Explode(glm::vec3(point[0], point[1], point[2]), radius, damage, speed);
+				}
+				static float DestructibleControl(uint64_t id, int32_t action, float value) {
+					Entity e;
+					if (!Valid(id, e)) return 0.0f;
+					auto* d = Graph().GetRegistry().TryGet<Fox::Scene::DestructibleComponent>(e);
+					if (!d) return 0.0f;
+					MainRayTracingScene::DestructibleState state;
+					scene->GetDestructibleState(e, state);
+					using Action = Fox::Scripting::DestructibleAction;
+					switch (static_cast<Action>(action)) {
+					case Action::BreakAll: return static_cast<float>(scene->BreakDestructible(e));
+					case Action::Repair: return scene->RepairDestructible(e) ? 1.0f : 0.0f;
+					case Action::Pieces: return static_cast<float>(state.pieces);
+					case Action::Broken: return static_cast<float>(state.broken);
+					case Action::Clusters: return static_cast<float>(state.clusters);
+					case Action::IsIntact: return state.intact ? 1.0f : 0.0f;
+					case Action::GetStrength: return d->strength;
+					case Action::SetStrength: d->strength = std::max(value, 0.001f); return d->strength;
+					case Action::GetAnchored: return d->anchored ? 1.0f : 0.0f;
+					case Action::SetAnchored: d->anchored = value != 0.0f; return value;
+					}
+					return 0.0f;
+				}
+
 				static void SetUIState(uint64_t id, const char* state) {
 					Entity e;
 					if (!Valid(id, e) || !state) return;
@@ -792,6 +845,9 @@ namespace Fox {
 				api.ScreenToRay = ScriptBindings::ScreenToRay;
 				api.WorldToScreen = ScriptBindings::WorldToScreen;
 				api.GetScreenSize = ScriptBindings::GetScreenSize;
+				api.DamageDestructible = ScriptBindings::DamageDestructible;
+				api.Explode = ScriptBindings::Explode;
+				api.DestructibleControl = ScriptBindings::DestructibleControl;
 
 				// The game's named input
 				std::string inputError;

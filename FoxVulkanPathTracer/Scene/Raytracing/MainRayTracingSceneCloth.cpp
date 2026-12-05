@@ -88,15 +88,22 @@ namespace Fox {
 				material.specularWeight = 0.5f; // Fibres: a soft sheen, not a gloss
 				material.uvScale[0] = std::max(cloth.tiling.x, 0.001f);
 				material.uvScale[1] = std::max(cloth.tiling.y, 0.001f);
-				if (cloth.texture.empty()) {
+				material = MaterialWithMaps(material, cloth.texture, problem);
+				material.alphaCutoff = cloth.texture.empty() ? material.alphaCutoff : std::clamp(cloth.alphaCutoff, 0.0f, 1.0f);
+				return material;
+			}
+
+			Fox::Graphics::Vulkan::Material MainRayTracingScene::MaterialWithMaps(Fox::Graphics::Vulkan::Material material, const std::string& albedo,
+				std::string& problem) {
+				if (albedo.empty()) {
 					return material;
 				}
 				// The albedo, and whatever other maps lie beside it (by their names)
 				Fox::Scene::TextureLibrary& library = *textureLibrary;
 				Fox::Scene::SurfaceTextures maps;
-				maps.albedo = cloth.texture;
+				maps.albedo = albedo;
 				std::error_code ignored;
-				const std::filesystem::path albedoPath(cloth.texture);
+				const std::filesystem::path albedoPath(albedo);
 				std::string stem = albedoPath.stem().string();
 				std::transform(stem.begin(), stem.end(), stem.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 				// Maps of the same set: sharing the name's start before "albedo" / "color" / "diffuse" / "basecolor"
@@ -138,7 +145,6 @@ namespace Fox {
 					material.occlusionTexture = maps.occlusion.empty() ? -1 : texture;
 					material.metallic = 1.0f; // Multiplies the map's metallic (none: 0)
 				}
-				material.alphaCutoff = std::clamp(cloth.alphaCutoff, 0.0f, 1.0f);
 				return material;
 			}
 

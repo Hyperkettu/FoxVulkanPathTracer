@@ -31,7 +31,8 @@ namespace Fox {
 			static constexpr uint32_t ALL_LAYERS = 0xffffu;
 
 			enum class Motion { Static, Dynamic, Kinematic };
-			enum class ShapeType { Box, Sphere, Capsule, ConvexHull, Mesh };
+			// Compound: convex hulls (parts) together as one rigid body (a cluster of fractured pieces)
+			enum class ShapeType { Box, Sphere, Capsule, ConvexHull, Mesh, Compound };
 
 			struct BodyDesc {
 				Motion motion = Motion::Dynamic;
@@ -44,6 +45,9 @@ namespace Fox {
 				std::vector<glm::vec3> points;
 				std::vector<uint32_t> indices;
 				std::string cacheKey;          // Non-empty: the hull or mesh is kept under this key
+				// Compound: each part's hull points (body space); with a cacheKey, part i is kept under cacheKey#i
+				std::vector<std::vector<glm::vec3>> parts;
+				std::vector<int> partIds;      // The cache's number for each part (empty: its index)
 
 				glm::vec3 position{ 0.0f };
 				glm::quat rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
@@ -122,6 +126,8 @@ namespace Fox {
 			void GetTransform(uint32_t body, glm::vec3& position, glm::quat& rotation) const;
 			void SetTransform(uint32_t body, const glm::vec3& position, const glm::quat& rotation);
 			glm::vec3 GetLinearVelocity(uint32_t body) const;
+			// Its centre of mass in the world (its position for symmetric shapes)
+			glm::vec3 GetCenterOfMass(uint32_t body) const;
 			glm::vec3 GetAngularVelocity(uint32_t body) const;
 			// A push at its centre (kg m/s) and a twist (kg m^2/s); wakes it
 			void AddImpulse(uint32_t body, const glm::vec3& linear, const glm::vec3& angular);

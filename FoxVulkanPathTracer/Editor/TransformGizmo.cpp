@@ -142,7 +142,7 @@ namespace Fox {
 
 			const float depth = std::max(glm::dot(frame.pivot - view.position, view.forward), 0.1f);
 			frame.length = depth * view.tanHalfFov * HANDLE_SCREEN_SIZE;
-			frame.uiScale = view.size.y / 1080.0f;
+			frame.uiScale = view.uiScale > 0.0f ? view.uiScale : view.size.y / 1080.0f;
 			return frame;
 		}
 

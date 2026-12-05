@@ -1608,7 +1608,8 @@ namespace Fox {
 
             void RayTracingScene::AddGeneratedSurface(const std::vector<Fox::Graphics::Vulkan::Vertex>& surfaceVertices,
                 const std::vector<uint32_t>& surfaceIndices, const Fox::Graphics::Vulkan::Material& material,
-                const glm::mat4& transform, const std::string& name, bool movable) {
+                const glm::mat4& transform, const std::string& name, bool movable, int* sharedMaterial) {
+                const bool reuse = sharedMaterial && *sharedMaterial >= 0;
                 vertices.insert(vertices.end(), surfaceVertices.begin(), surfaceVertices.end());
                 for (uint32_t index : surfaceIndices) {
                     indices.push_back(vertexOffset + index);
@@ -1619,7 +1620,7 @@ namespace Fox {
                 submesh.indexOffset = indexOffset;
                 submesh.vertexCount = static_cast<uint32_t>(surfaceVertices.size());
                 submesh.indexCount = static_cast<uint32_t>(surfaceIndices.size());
-                submesh.materialIndex = materialOffset;
+                submesh.materialIndex = reuse ? static_cast<uint32_t>(*sharedMaterial) : materialOffset;
 
                 MeshRecord record;
                 record.firstSubmesh = static_cast<uint32_t>(submeshes.size());
@@ -1635,9 +1636,14 @@ namespace Fox {
 
                 submeshes.push_back(submesh);
 
-                Fox::Graphics::Vulkan::Material surfaceMaterial = material;
-                surfaceMaterial.lightIndex = -1;
-                materials.push_back(surfaceMaterial);
+                if (!reuse) {
+                    Fox::Graphics::Vulkan::Material surfaceMaterial = material;
+                    surfaceMaterial.lightIndex = -1;
+                    materials.push_back(surfaceMaterial);
+                    if (sharedMaterial) {
+                        *sharedMaterial = static_cast<int>(materialOffset);
+                    }
+                }
 
                 // Glowing: its triangles are lights
                 MeshRecord& added = meshRecords.back();
@@ -1651,12 +1657,13 @@ namespace Fox {
 
                 vertexOffset += submesh.vertexCount;
                 indexOffset += submesh.indexCount;
-                materialOffset += 1;
+                materialOffset += reuse ? 0 : 1;
             }
 
             size_t RayTracingScene::AddGeneratedObject(const std::vector<Fox::Graphics::Vulkan::Vertex>& surfaceVertices,
-                const std::vector<uint32_t>& surfaceIndices, const Fox::Graphics::Vulkan::Material& material, const glm::mat4& transform, const std::string& name) {
-                AddGeneratedSurface(surfaceVertices, surfaceIndices, material, transform, name, true);
+                const std::vector<uint32_t>& surfaceIndices, const Fox::Graphics::Vulkan::Material& material, const glm::mat4& transform, const std::string& name,
+                int* sharedMaterial) {
+                AddGeneratedSurface(surfaceVertices, surfaceIndices, material, transform, name, true, sharedMaterial);
                 return placements.size() - 1;
             }
 

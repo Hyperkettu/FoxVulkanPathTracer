@@ -1595,6 +1595,108 @@ namespace Fox {
 				ImGui::TextDisabled(used ? "Play (F5) looks through it (F8: free camera)" : "Another camera has a higher priority");
 			}
 
+			void DrawDestructible(Scene& scene, Entity entity, State&) {
+				Fox::Scene::DestructibleComponent& d = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::DestructibleComponent>(entity);
+				ImGui::Checkbox("On", &d.enabled);
+
+				// Playing: how it stands, and breaking or mending it by hand
+				Scene::DestructibleState state;
+				scene.GetDestructibleState(entity, state);
+				if (scene.IsPhysicsPlaying()) {
+					ImGui::Text("%d pieces, %d broken off, %d bodies", state.pieces, state.broken, state.clusters);
+					if (ImGui::Button("Break all")) scene.BreakDestructible(entity);
+					ImGui::SameLine();
+					if (ImGui::Button("Repair")) scene.RepairDestructible(entity);
+					ImGui::SameLine();
+					if (ImGui::Button("Blast its middle")) {
+						const glm::vec3 center(scene.GetSceneGraph().GetWorldMatrix(entity)[3]);
+						scene.Explode(center, std::max({ d.size.x, d.size.y, d.size.z }) * 0.4f, d.strength * 3.0f, 6.0f);
+					}
+				}
+				else {
+					ImGui::TextDisabled("%d pieces. Play (F5): hits, explosions and scripts break it", state.pieces);
+				}
+
+				// What the rebuild makes: edited on a copy, taken once let go of (not a rebuild every frame of a drag)
+				static Fox::Scene::DestructibleComponent draft;
+				static Entity editing{};
+				if (editing != entity || !ImGui::IsAnyItemActive()) {
+					draft = d;
+					editing = entity;
+				}
+				bool commit = false;
+				auto took = [&] { commit |= ImGui::IsItemDeactivatedAfterEdit(); };
+				ImGui::SeparatorText("Shape");
+				ImGui::DragFloat3("Size (m)", &draft.size.x, 0.01f, 0.02f, 50.0f, "%.2f"); took();
+				ImGui::SetItemTooltip("The box, centred on the entity (its scale applies too)");
+				ImGui::SliderInt("Pieces", &draft.pieces, 1, 256); took();
+				ImGui::SetItemTooltip("Voronoi cells it is broken into in advance");
+				ImGui::SliderInt("Chunks", &draft.chunks, 0, 64); took();
+				ImGui::SetItemTooltip("Coarser groups: pieces of a chunk breaking off at once fly as one (0: each alone)");
+				ImGui::InputInt("Seed", &draft.seed); took();
+				ImGui::DragFloat3("Detail centre", &draft.detailCenter.x, 0.01f, -50.0f, 50.0f, "%.2f"); took();
+				ImGui::SetItemTooltip("Where pieces are smaller (in the box's space, metres from its centre)");
+				ImGui::SliderFloat("Detail", &draft.detailBias, 0.0f, 1.0f, "%.2f"); took();
+				ImGui::SetItemTooltip("How many of the pieces crowd round the detail centre (0: spread evenly)");
+
+				ImGui::SeparatorText("Looks");
+				auto material = [&](const char* id, Fox::Scene::SurfaceMaterial& m, std::string& texture) {
+					ImGui::PushID(id);
+					ImGui::ColorEdit3("Colour", &m.color.x); took();
+					ImGui::SliderFloat("Roughness", &m.roughness, 0.0f, 1.0f, "%.2f"); took();
+					ImGui::SliderFloat("Metallic", &m.metallic, 0.0f, 1.0f, "%.2f"); took();
+					ImGui::SliderFloat("Transmission", &m.transmission, 0.0f, 1.0f, "%.2f"); took();
+					ImGui::SetItemTooltip("1: glass (thin: each piece's faces are panes)");
+					commit |= ImageCombo("Texture", texture);
+					ImGui::SetItemTooltip("Albedo image; normal and roughness maps beside it (by name) come with it");
+					ImGui::PopID();
+				};
+				ImGui::TextDisabled("Outside");
+				material("outside", draft.outside, draft.outsideTexture);
+				ImGui::TextDisabled("Inside (broken faces)");
+				material("inside", draft.inside, draft.insideTexture);
+				ImGui::SliderFloat("Tiling (/m)", &draft.tiling, 0.05f, 8.0f, "%.2f", ImGuiSliderFlags_Logarithmic); took();
+				if (commit) {
+					d.size = glm::max(draft.size, glm::vec3(0.02f));
+					d.pieces = std::clamp(draft.pieces, 1, 512);
+					d.chunks = std::max(draft.chunks, 0);
+					d.seed = draft.seed;
+					d.detailCenter = draft.detailCenter;
+					d.detailBias = draft.detailBias;
+					d.outside = draft.outside;
+					d.outsideTexture = draft.outsideTexture;
+					d.inside = draft.inside;
+					d.insideTexture = draft.insideTexture;
+					d.tiling = draft.tiling;
+				}
+
+				// Breaking: taken at once
+				ImGui::SeparatorText("Breaking");
+				ImGui::DragFloat("Strength", &d.strength, 1.0f, 0.1f, 100000.0f, "%.0f", ImGuiSliderFlags_Logarithmic);
+				ImGui::SetItemTooltip("Damage a piece takes before it breaks off (a hit does its momentum, kg m/s, as damage)");
+				ImGui::DragFloat("Impact damage", &d.impactDamage, 0.01f, 0.0f, 100.0f, "%.2f");
+				ImGui::SetItemTooltip("How much of a hit's momentum strains it (0: hits do not break it, only scripts and explosions)");
+				ImGui::DragFloat("Softest hit (m/s)", &d.minImpactSpeed, 0.05f, 0.0f, 50.0f, "%.2f");
+				ImGui::DragFloat("Damage spread (m)", &d.damageRadius, 0.01f, 0.05f, 20.0f, "%.2f");
+				ImGui::SetItemTooltip("How far a hit's strain reaches, falling off");
+				ImGui::Checkbox("Anchored", &d.anchored);
+				ImGui::SetItemTooltip("Pieces on its bottom hold (a wall, a pillar): what still connects to them stays put. Off: the whole box is dynamic (a crate).");
+				ImGui::DragFloat("Break speed (m/s)", &d.breakSpeed, 0.05f, 0.0f, 30.0f, "%.2f");
+				ImGui::SetItemTooltip("How fast freed pieces fly from the damage");
+
+				ImGui::SeparatorText("Pieces");
+				ImGui::DragFloat("Density (kg/m3)", &d.density, 10.0f, 10.0f, 20000.0f, "%.0f");
+				ImGui::SliderFloat("Friction", &d.friction, 0.0f, 1.0f, "%.2f");
+				ImGui::SliderFloat("Bounciness", &d.restitution, 0.0f, 1.0f, "%.2f");
+				ImGui::SliderInt("Layer", &d.layer, 0, Fox::Scene::PhysicsWorld::LAYER_COUNT - 1);
+				ImGui::DragFloat("Debris lifetime (s)", &d.debrisLifetime, 0.1f, 0.0f, 600.0f, "%.1f");
+				ImGui::SetItemTooltip("Loose pieces shrink away after this long (0: they stay)");
+				if (!d.problem.empty()) ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "%s", d.problem.c_str());
+				if (scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::PhysicsComponent>(entity)) {
+					ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.35f, 1.0f), "Its Physics component is left out: the pieces are its bodies");
+				}
+			}
+
 			void DrawDecal(Scene& scene, Entity entity, State&) {
 				Fox::Scene::DecalComponent& decal = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::DecalComponent>(entity);
 				ImGui::Checkbox("On", &decal.enabled);
@@ -1952,6 +2054,21 @@ namespace Fox {
 					DrawCamera,
 				},
 				{
+					"Destructible", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::DestructibleComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Destructible (breaks into pieces)")) {
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::DestructibleComponent>(entity);
+							scene.MarkStructureChanged();
+						}
+					},
+					[](Scene& scene, Entity entity) {
+						scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::DestructibleComponent>(entity);
+						scene.MarkStructureChanged();
+					},
+					DrawDestructible,
+				},
+				{
 					"Decal", true,
 					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::DecalComponent>(entity); },
 					[](Scene& scene, Entity entity) {
@@ -2040,6 +2157,13 @@ namespace Fox {
 				}
 				if (ImGui::MenuItem("Decal")) {
 					gizmo.Select(scene.AddDecal(spawnPosition));
+				}
+				if (ImGui::BeginMenu("Destructible")) {
+					if (ImGui::MenuItem("Wall")) gizmo.Select(scene.AddDestructible(spawnPosition, Scene::DestructiblePreset::Wall));
+					if (ImGui::MenuItem("Pillar")) gizmo.Select(scene.AddDestructible(spawnPosition, Scene::DestructiblePreset::Pillar));
+					if (ImGui::MenuItem("Crate")) gizmo.Select(scene.AddDestructible(spawnPosition, Scene::DestructiblePreset::Crate));
+					if (ImGui::MenuItem("Glass pane")) gizmo.Select(scene.AddDestructible(spawnPosition, Scene::DestructiblePreset::GlassPane));
+					ImGui::EndMenu();
 				}
 				if (ImGui::MenuItem("Area light")) {
 					gizmo.Select(scene.AddLight(LightComponent::Type::Area, spawnPosition + glm::vec3(0.0f, 3.0f, 0.0f)));

@@ -260,8 +260,10 @@ namespace Fox {
                 // Its instances' visibility mask instead of their surface kind's (INSTANCE_MASK_EFFECT: casts no shadow). Before Build.
                 void SetObjectMask(size_t object, uint32_t mask) { placements[object].maskOverride = mask; }
                 // Generated geometry with one material as a movable object (text); returns the object. Before Build.
+                // sharedMaterial: objects of the same material can share its entry: -1 adds it (and sets the index there),
+                // an index uses that one (not for glowing materials)
                 size_t AddGeneratedObject(const std::vector<Fox::Graphics::Vulkan::Vertex>& surfaceVertices, const std::vector<uint32_t>& surfaceIndices,
-                    const Fox::Graphics::Vulkan::Material& material, const glm::mat4& transform, const std::string& name);
+                    const Fox::Graphics::Vulkan::Material& material, const glm::mat4& transform, const std::string& name, int* sharedMaterial = nullptr);
                 void SetObjectSway(size_t object, const glm::mat4& sway) {
                     placements[object].sway = sway;
                     tlasDirty = true;
@@ -649,7 +651,7 @@ namespace Fox {
                 // A record for generated geometry with one submesh and one material, and its placement
                 void AddGeneratedSurface(const std::vector<Fox::Graphics::Vulkan::Vertex>& surfaceVertices,
                     const std::vector<uint32_t>& surfaceIndices, const Fox::Graphics::Vulkan::Material& material,
-                    const glm::mat4& transform, const std::string& name, bool movable);
+                    const glm::mat4& transform, const std::string& name, bool movable, int* sharedMaterial = nullptr);
                 std::vector<MeshRecord> meshRecords;
 
                 // Where each mesh is placed (an object); one TLAS instance per placement and BLAS

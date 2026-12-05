@@ -66,6 +66,17 @@ namespace {
 
 int main(int argc, char* argv[]) {
 
+#ifdef _WIN32
+    // Aware of each monitor's DPI (scaling), before any window: windows, the mouse and the swapchain are in the screen's
+    // own pixels, and the engine scales its user interface itself. Not aware, Windows would stretch a smaller image to
+    // fit (blurry on 125%, 150%... displays). Per monitor v2 is Windows 10 1703+; older ones get the system DPI.
+    using SetContext = BOOL(WINAPI*)(HANDLE);
+    const auto setContext = reinterpret_cast<SetContext>(GetProcAddress(GetModuleHandleA("user32.dll"), "SetProcessDpiAwarenessContext"));
+    if (!setContext || !setContext(reinterpret_cast<HANDLE>(-4) /* DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 */)) {
+        SetProcessDPIAware();
+    }
+#endif
+
     // A published game (Game.json beside the executable): its name, and its output in Game.log only. The editor: its
     // output in Editor.log (in the working directory, the project's folder) and its Log window.
     //

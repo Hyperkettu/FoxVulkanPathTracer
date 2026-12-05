@@ -29,6 +29,7 @@ namespace Fox {
 				glm::vec3 up;
 				float tanHalfFov = 0.5f; // Vertical
 				glm::vec2 size{ 1.0f };  // Pixels
+				float uiScale = 0.0f;    // The editor's (display DPI, window size); 0: from the height (1 at 1080 lines)
 			};
 
 			struct OverlayVertex {

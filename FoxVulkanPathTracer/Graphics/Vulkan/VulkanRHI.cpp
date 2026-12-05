@@ -1585,8 +1585,13 @@ if (!gbuffer) {
 					return;
 				}
 
-				// Bigger on bigger windows: 1 at 1080 lines
-				const float scale = std::clamp(static_cast<float>(capabilities.currentExtent.height) / 1080.0f, 1.0f, 3.0f);
+				// The display's scaling (its DPI: 1.5 at 150%), bigger still on bigger windows (1 at 1080 lines); follows
+				// the window to another display
+				float dpi = 0.0f;
+				SDL_Window* sdlWindow = static_cast<SDL_Window*>(config.windowHandle);
+				const int display = sdlWindow ? SDL_GetWindowDisplayIndex(sdlWindow) : -1;
+				const float dpiScale = display >= 0 && SDL_GetDisplayDPI(display, nullptr, &dpi, nullptr) == 0 && dpi > 0.0f ? dpi / 96.0f : 1.0f;
+				const float scale = std::round(std::clamp(std::max(dpiScale, static_cast<float>(capabilities.currentExtent.height) / 1080.0f), 1.0f, 4.0f) * 20.0f) / 20.0f;
 				if (scale != uiScale) {
 					uiScale = scale;
 					ImGuiStyle style;
@@ -1783,6 +1788,7 @@ if (!gbuffer) {
 				view.up = camera->GetUp();
 				view.tanHalfFov = std::tan(camera->GetFov() * 0.5f);
 				view.size = glm::vec2(capabilities.currentExtent.width, capabilities.currentExtent.height);
+				view.uiScale = uiScale;
 				return view;
 			}
 

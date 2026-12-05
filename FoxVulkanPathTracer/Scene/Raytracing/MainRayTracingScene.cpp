@@ -153,6 +153,7 @@ namespace Fox {
 				PlaceClutter(entities, problems);
 				PlaceParticles(entities, problems);
 				PlaceCloths(entities, problems);
+				PlaceDestructibles(entities, problems);
 				PlaceTexts(entities, problems);
 				PlaceCanvases(entities);
 
@@ -735,6 +736,7 @@ namespace Fox {
 					graph.UpdateTransforms();
 				}
 				SyncMeshes();
+				SyncDestructibles();
 				UpdateClutter(dt);
 				UpdateParticles(step);
 				UpdateCloths(step);
@@ -2392,10 +2394,15 @@ namespace Fox {
 
 					const std::vector<DynamicMeshHandle> handles = RebuildDynamicMeshes(meshes);
 
-					// The previous trees' objects are gone (or someone else's now)
+					// The previous trees' objects are gone (or someone else's now). Only theirs: lights, cloths,
+					// destructibles, texts... keep theirs (clicks in the view select them)
 					for (Entity& entity : objectEntities) {
+						if (!graph.IsValid(entity)) {
+							entity = Entity{};
+							continue;
+						}
 						const MeshComponent* mesh = registry.TryGet<MeshComponent>(entity);
-						if (!mesh || mesh->type == MeshComponent::Type::Tree) {
+						if (mesh && mesh->type == MeshComponent::Type::Tree) {
 							entity = Entity{};
 						}
 					}
@@ -2851,6 +2858,9 @@ namespace Fox {
 				}
 				physics->Reset();
 				playingBodies.clear();
+				destructibles.clear();
+				destructionBodies.clear();
+				breakEvents.clear();
 				playSnapshot.clear();
 				graph.UpdateTransforms();
 
@@ -2886,10 +2896,12 @@ namespace Fox {
 				failedBodies.clear();
 				graph.GetRegistry().Each<Fox::Scene::PhysicsComponent>([&](Entity entity, Fox::Scene::PhysicsComponent& component) {
 					component.body = Fox::Scene::PhysicsWorld::INVALID_BODY;
-					if (component.enabled && graph.IsActiveInHierarchy(entity) && !AddPlayingBody(entity, component)) {
+					if (component.enabled && graph.IsActiveInHierarchy(entity) && !Breaks(entity) && !AddPlayingBody(entity, component)) {
 						failed++;
 					}
 				});
+				// Destructibles: whole, each one body until something breaks it
+				UpdateDestructionMembers();
 				physics->Optimize();
 				physicsPlaying = true;
 				StartNavigation();
@@ -2926,6 +2938,7 @@ namespace Fox {
 				});
 				playSnapshot.clear();
 				playingBodies.clear();
+				StopDestruction();
 				if (physics) {
 					physics->Reset();
 				}
@@ -2944,10 +2957,13 @@ namespace Fox {
 				bool added = false;
 				graph.GetRegistry().Each<Fox::Scene::PhysicsComponent>([&](Entity entity, Fox::Scene::PhysicsComponent& component) {
 					if (component.body == Fox::Scene::PhysicsWorld::INVALID_BODY && component.enabled && graph.IsActiveInHierarchy(entity)
-						&& !failedBodies.count(entity)) {
+						&& !failedBodies.count(entity) && !Breaks(entity)) {
 						added |= AddPlayingBody(entity, component);
 					}
 				});
+				const size_t destructionBodiesBefore = destructionBodies.size();
+				UpdateDestructionMembers();
+				added |= destructionBodies.size() > destructionBodiesBefore;
 				if (added) {
 					physics->Optimize();
 				}
@@ -3007,6 +3023,7 @@ namespace Fox {
 				}
 
 				physics->Step(dt, [&](float step) {
+					DestructionBeforeStep();
 					for (PlayingBody& playing : playingBodies) {
 						if (playing.motion == Motion::Dynamic) {
 							// The state this step starts from: the earlier of the two drawn between
@@ -3083,8 +3100,15 @@ namespace Fox {
 					playing.inWater = inWater;
 				}
 
-				// Last: scripts hear what touched and parted (they may destroy or add things: bodies follow next frame)
-				DispatchContacts(physics->TakeContactEvents());
+				// Destructibles: where their clusters are, debris fading
+				UpdateDestruction(dt);
+
+				// Last: hits strain destructibles; scripts hear what touched and parted, and what broke (they may destroy
+				// or add things: bodies follow next frame)
+				const std::vector<Fox::Scene::PhysicsWorld::ContactEvent> contacts = physics->TakeContactEvents();
+				DestructionContacts(contacts);
+				DispatchContacts(contacts);
+				DispatchBreaks();
 			}
 
 			MainRayTracingScene::Entity MainRayTracingScene::AddPhysicsBall(const glm::vec3& position) {

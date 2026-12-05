@@ -31,6 +31,7 @@
 //   UIAnimationComponent animates the entity's UI element (sprite or screen text): steps in sequence, with easings
 //   UIButtonComponent   makes the entity's UI element a button: hover and press feedback, plays animations on a click
 //   UICanvasComponent   a UI in the world: the UI elements under it drawn onto a panel in the scene (fixed or billboard)
+//   DestructibleComponent a box that breaks into pieces when hit, damaged or blown up (Chaos-style destruction)
 //
 // Adding a component type (e.g. audio):
 //   1. the struct here
@@ -43,6 +44,7 @@ namespace Fox {
 
 		class WaterSimulation;
 		class ClothSimulation;
+		struct Fracture;
 		class NavigationGrid;
 
 		using Transform = Fox::Scene::RayTracing::RayTracingScene::ObjectTransform;
@@ -318,6 +320,52 @@ namespace Fox {
 			// Set by the scene
 			std::string loadedImage, loadedNormalMap;
 			int imageTexture = -1, normalTexture = -1;
+			std::string problem;
+		};
+
+		// The entity is a box that breaks, after Unreal's Chaos destruction (Scene/Fracture.h): fractured in advance into
+		// convex pieces (Voronoi), drawn together as the whole box. While the game plays the pieces are held together in
+		// clusters, each one rigid body; pieces connect where they touch. Damage (hits, explosions, scripts) adds strain
+		// to the pieces it reaches, falling off with distance; a piece strained past its strength breaks off, with the
+		// pieces of its chunk that break at once. What is left splits where it no longer connects: parts still on an
+		// anchor (a piece on the box's bottom, when anchored) stay put, the rest fall as clusters of their own, and
+		// break further when they land hard. Loose debris fades away after a while. Scripts: Entity.Destructible,
+		// Destruction.Explode, and OnBreak.
+		struct DestructibleComponent {
+			bool enabled = true;
+			glm::vec3 size{ 2.0f, 2.0f, 0.3f }; // The box (metres), centred on the entity; its scale applies too
+			int pieces = 48;
+			int chunks = 10;                    // Coarser groups of pieces that break off together (0: each alone)
+			int seed = 1;
+			glm::vec3 detailCenter{ 0.0f };     // Smaller pieces around here (the box's space, metres) ...
+			float detailBias = 0.0f;            // ... by this much (0: even)
+
+			SurfaceMaterial outside{ glm::vec3(0.62f, 0.6f, 0.57f), 0.85f };
+			std::string outsideTexture;         // Albedo image (normal / roughness maps beside it are found by name)
+			SurfaceMaterial inside{ glm::vec3(0.42f, 0.4f, 0.37f), 0.95f };
+			std::string insideTexture;
+			float tiling = 1.0f;                // Texture repeats per metre
+
+			float strength = 400.0f;            // Damage a piece takes before it breaks off
+			float impactDamage = 1.0f;          // Damage per kg m/s of a hit's momentum (above the speed below)
+			float minImpactSpeed = 2.0f;        // m/s: softer hits do nothing
+			float damageRadius = 0.7f;          // m: how far a hit's damage spreads, falling off
+			bool anchored = true;               // Pieces on its bottom hold (a wall); else the whole box is dynamic
+			float breakSpeed = 1.5f;            // m/s: freed pieces fly from the damage at up to this speed
+
+			float density = 2000.0f;            // kg/m^3
+			float friction = 0.6f;
+			float restitution = 0.1f;
+			int layer = 0;
+			float debrisLifetime = 10.0f;       // s: loose single pieces sink away after this (0: they stay)
+
+			// Set by the scene
+			bool placed = false;
+			std::string placedKey;
+			std::shared_ptr<Fracture> fracture;
+			std::vector<size_t> objects;        // Two per piece: outside, inside (SIZE_MAX: none)
+			glm::mat4 placedMatrix{ 1.0f };
+			bool shown = true;
 			std::string problem;
 		};
 

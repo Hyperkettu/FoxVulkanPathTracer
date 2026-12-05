@@ -72,6 +72,9 @@ namespace Fox.Interop
         public delegate* unmanaged<float*, float*, void> ScreenToRay;
         public delegate* unmanaged<float*, float*, int> WorldToScreen;
         public delegate* unmanaged<float*, void> GetScreenSize;
+        public delegate* unmanaged<ulong, float*, float, float, int> DamageDestructible;
+        public delegate* unmanaged<float*, float, float, float, int> Explode;
+        public delegate* unmanaged<ulong, int, float, float> DestructibleControl;
     }
 
     [StructLayout(LayoutKind.Sequential)]

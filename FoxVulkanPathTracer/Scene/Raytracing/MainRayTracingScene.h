@@ -292,6 +292,27 @@ namespace Fox {
                 Entity AddPhysicsBall(const glm::vec3& position);
                 Entity AddPhysicsCrate(const glm::vec3& position);
 
+                // --- Destruction (DestructibleComponent, Scene/Fracture.h) ---
+                enum class DestructiblePreset { Wall, Pillar, Crate, GlassPane };
+                Entity AddDestructible(const glm::vec3& position, DestructiblePreset preset = DestructiblePreset::Wall);
+                // While playing: strain to the entity's pieces around a world point (amount at the point, falling off to
+                // nothing at radius). Returns how many pieces broke off.
+                int DamageDestructible(Entity entity, const glm::vec3& point, float amount, float radius);
+                // While playing: damage to every destructible around the point, and every dynamic body within radius
+                // thrown away from it (speed m/s at the centre, falling off). Returns the pieces broken off.
+                int Explode(const glm::vec3& point, float radius, float damage, float speed);
+                // Every piece off (chunks flying together) / whole again where it stands
+                int BreakDestructible(Entity entity);
+                bool RepairDestructible(Entity entity);
+                struct DestructibleState {
+                    int pieces = 0;   // In all
+                    int broken = 0;   // Broken off (and not yet gone)
+                    int clusters = 0; // Rigid bodies its pieces are in now
+                    bool intact = true;
+                };
+                bool GetDestructibleState(Entity entity, DestructibleState& state) const;
+                size_t GetDestructionBodyCount() const { return destructionBodies.size(); }
+
                 // --- Navigation (NavAgentComponent, Scene/Navigation.h) ---
                 // Agents walk to their targets while the scene plays (F5, with physics), on paths found with A* over
                 // the ground: around meshes in the way, slopes too steep and water too deep. In edit mode their
@@ -433,6 +454,67 @@ namespace Fox {
                 bool clothCutStroke = false;
                 glm::vec3 clothCutOrigin{ 0.0f }, clothCutDirection{ 0.0f, 0.0f, -1.0f };
                 std::unordered_map<uint64_t, glm::vec3> clothColliderPositions; // Where each collider was the last frame
+                // A surface's material: colour and roughness, and with an albedo image whatever maps lie beside it (by name)
+                Fox::Graphics::Vulkan::Material MaterialWithMaps(Fox::Graphics::Vulkan::Material material, const std::string& albedo, std::string& problem);
+
+                // Destruction (MainRayTracingSceneDestruction.cpp): pieces placed with the rebuild (two objects each:
+                // outside and inside), clusters of them as bodies while playing
+                struct DestructionCluster {
+                    std::vector<int> pieces;
+                    uint32_t body = 0xffffffffu;
+                    bool fixed = false;  // Static: on an anchor
+                    bool single = false; // A lone piece: debris, it breaks no further
+                    bool gone = false;
+                    float age = 0.0f;    // Seconds since it broke off
+                    float fade = 0.0f;   // 0..1 shrinking away (debris past its lifetime)
+                    glm::vec3 position{ 0.0f }, previousPosition{ 0.0f };
+                    glm::quat rotation{ 1.0f, 0.0f, 0.0f, 0.0f }, previousRotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+                    bool hasStates = false;
+                    bool moved = true;   // Its pieces need placing
+                };
+                struct PlayingDestructible {
+                    Entity entity;
+                    std::shared_ptr<Fox::Scene::Fracture> fracture;
+                    glm::vec3 scale{ 1.0f };
+                    std::string shapeKey;          // Its pieces' hulls in the shape cache
+                    std::vector<float> damage;     // Per piece
+                    std::vector<int> clusterOf;    // Per piece: its cluster (-1: gone)
+                    std::vector<char> released;    // Per piece: it has broken off
+                    std::vector<DestructionCluster> clusters;
+                    int broken = 0;                // Pieces broken off and still there
+                    void CountBroken() {
+                        broken = 0;
+                        for (size_t i = 0; i < released.size(); i++) broken += released[i] && clusterOf[i] >= 0 ? 1 : 0;
+                    }
+                    bool intact = true;
+                    size_t placedRebuild = 0;      // The rebuild its objects were last placed for
+                };
+                std::vector<PlayingDestructible> destructibles;
+                std::unordered_map<uint32_t, std::pair<size_t, size_t>> destructionBodies; // Body: (destructible, cluster)
+                struct BreakEvent {
+                    Entity entity;
+                    glm::vec3 point{ 0.0f };
+                    int pieces = 0;
+                };
+                std::vector<BreakEvent> breakEvents; // For the scripts (OnBreak), after the contacts
+                std::mt19937 destructionRandom{ 7u };
+                void PlaceDestructibles(const std::vector<Entity>& entities, std::string& problems);
+                // Edit mode: pieces follow their entity, a change of shape or looks rebuilds; playing: drawn as their clusters are
+                void SyncDestructibles();
+                void UpdateDestructionMembers();          // Destructibles join and leave the play (before stepping)
+                void DestructionBeforeStep();             // Each physics step: the states drawn between
+                void UpdateDestruction(float dt);         // After stepping: where the clusters are, debris fading
+                void DestructionContacts(const std::vector<Fox::Scene::PhysicsWorld::ContactEvent>& events);
+                void DispatchBreaks();
+                void StopDestruction();
+                PlayingDestructible* FindDestructible(Entity entity);
+                const PlayingDestructible* FindDestructible(Entity entity) const;
+                bool StartDestructible(Entity entity, Fox::Scene::DestructibleComponent& component);
+                void RemoveDestructible(size_t index);
+                uint32_t AddClusterBody(size_t index, DestructionCluster& cluster, const glm::vec3& position, const glm::quat& rotation);
+                // Pieces broken off: they leave their clusters (flying from point), and the clusters split where they no longer connect
+                void ReleasePieces(size_t index, const std::vector<int>& pieces, const glm::vec3& point);
+                int DamagePieces(size_t index, const glm::vec3& point, float amount, float radius);
                 // Orbs: the slots kept for orbs (the rest are motes)
                 static size_t OrbSlots(const Fox::Scene::ParticleComponent& emitter) {
                     return std::max<size_t>(1, emitter.particles.size() / 4);
@@ -549,6 +631,11 @@ namespace Fox {
                 bool DescribeBody(Entity entity, const Fox::Scene::PhysicsComponent& component, Fox::Scene::PhysicsWorld::BodyDesc& desc);
                 // A body for the entity's component, playing from now; false if its shape could not be made
                 bool AddPlayingBody(Entity entity, Fox::Scene::PhysicsComponent& component);
+                // It has a destructible switched on: that makes its bodies (a Physics component on it is left out)
+                bool Breaks(Entity entity) const {
+                    const auto* d = graph.GetRegistry().TryGet<Fox::Scene::DestructibleComponent>(entity);
+                    return d && d->enabled;
+                }
                 std::unordered_set<Entity> failedBodies; // Not tried again while it plays
                 void UpdatePhysics(float dt);
                 // Contacts and triggers that began or ended this frame, to the entities' scripts
