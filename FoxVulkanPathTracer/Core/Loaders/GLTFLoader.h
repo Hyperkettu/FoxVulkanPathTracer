@@ -1,6 +1,7 @@
 #pragma once
 
 #include <glm/glm.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Raytracing/RaytracingInstance.h"
 
@@ -68,6 +69,34 @@ namespace Fox {
                     int lightIndex = -1; // Index into the light list if this surface is also sampled as a light
                 };
 
+                // The skin of a rigged model (its first skin): the joints (bones) and how each vertex follows them
+                struct SkinJoint {
+                    std::string name;
+                    int parent = -1;                 // Joint index (in any order: a parent may come after its children)
+                    // Its rest pose, local to its parent joint (the glTF node's TRS)
+                    glm::vec3 translation{ 0.0f };
+                    glm::quat rotation{ 1.0f, 0.0f, 0.0f, 0.0f };
+                    glm::vec3 scale{ 1.0f };
+                    glm::mat4 preTransform{ 1.0f };  // Nodes between its parent joint (or the scene) and it that are not joints
+                    glm::mat4 inverseBind{ 1.0f };   // Model space to the joint's space in the bind pose
+                };
+
+                struct SkinData {
+                    std::vector<SkinJoint> joints;
+                    // Per vertex (parallel to the loader's vertices): up to four joints and weights adding up to 1
+                    struct VertexSkin {
+                        uint16_t joints[4] = { 0, 0, 0, 0 };
+                        float weights[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+                    };
+                    std::vector<VertexSkin> vertices;
+                    // Per submesh: what it follows. Skinned (vertices in model space, as the skin's bind pose), a joint
+                    // rigidly (a mesh that is the child of a bone) or nothing (static). Its node's model space matrix.
+                    static constexpr int SKINNED = -2, STATIC = -1;
+                    std::vector<int> submeshFollows;
+                    std::vector<glm::mat4> submeshNodeMatrix;
+                    std::vector<int> submeshNode; // The glTF node of each submesh (while loading)
+                };
+
                 enum class LightType { Directional, Point, Spot, QuadAreaLight, EmissiveTriangle };
 
                 struct LightData {
@@ -109,7 +138,8 @@ namespace Fox {
                         std::vector<MaterialData>& outMaterials, std::vector<TextureData>& outTextures,
                         std::vector<LightData>& outLights, std::vector<CameraData>& outCameras,
                         std::vector<Fox::Graphics::Vulkan::RayTracing::RayTracingInstance>& outInstances,
-                        std::vector<SubmeshData>& outSubmeshes
+                        std::vector<SubmeshData>& outSubmeshes,
+                        SkinData* outSkin = nullptr // Filled when the file has a skin (joints empty when it has none)
                     );
 
                     static VkTransformMatrixKHR glmToVkTransformMatrix(const glm::mat4& matrix)
@@ -140,7 +170,7 @@ namespace Fox {
                         std::vector<MaterialData>& outMaterials, std::vector<TextureData>& outTextures,
                         std::vector<LightData>& outLights, std::vector<CameraData>& outCameras,
                         std::vector<Fox::Graphics::Vulkan::RayTracing::RayTracingInstance>& outInstances,
-                        std::vector<SubmeshData>& outSubmeshes, std::vector<int>& gltfImageMap);
+                        std::vector<SubmeshData>& outSubmeshes, std::vector<int>& gltfImageMap, SkinData* outSkin, int skin);
 
                 };
             }

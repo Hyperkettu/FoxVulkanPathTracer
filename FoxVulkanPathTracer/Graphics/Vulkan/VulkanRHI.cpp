@@ -1976,12 +1976,13 @@ if (!gbuffer) {
 				const bool typing = userInterface && editMode && ImGui::GetIO().WantTextInput;
 				const bool overUi = userInterface && editMode && ImGui::GetIO().WantCaptureMouse;
 				for (int code = 0; code < 512; code++) {
-					input.keys[code] = !typing && inputManager && inputManager->IsKeyDown(static_cast<SDL_Scancode>(code)) ? 1 : 0;
+					input.keys[code] = !typing && inputManager && inputManager->IsKeyDownOrTapped(static_cast<SDL_Scancode>(code)) ? 1 : 0;
 				}
 				const Uint8 buttons[3] = { SDL_BUTTON_LEFT, SDL_BUTTON_MIDDLE, SDL_BUTTON_RIGHT };
 				for (int i = 0; i < 3; i++) {
-					input.buttons[i] = !overUi && inputManager && inputManager->IsMouseDown(buttons[i]) ? 1 : 0;
+					input.buttons[i] = !overUi && inputManager && inputManager->IsMouseDownOrTapped(buttons[i]) ? 1 : 0;
 				}
+				if (inputManager) inputManager->ClearTaps();
 				input.mouseDelta = scriptMouseDelta;
 				input.mousePosition = MouseInDisplayPixels();
 				input.displaySize = glm::vec2(static_cast<float>(capabilities.currentExtent.width), static_cast<float>(capabilities.currentExtent.height));

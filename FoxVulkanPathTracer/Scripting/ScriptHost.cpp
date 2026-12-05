@@ -212,6 +212,12 @@ namespace Fox {
 			}
 		}
 
+		void ScriptHost::Event(uint64_t entity, int32_t kind, const char* name, const char* detail) {
+			if (ready && managed.Event) {
+				managed.Event(entity, kind, name, detail);
+			}
+		}
+
 		void ScriptHost::StopAll() {
 			if (ready) {
 				managed.StopAll();

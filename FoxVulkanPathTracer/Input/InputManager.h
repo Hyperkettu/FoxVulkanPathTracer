@@ -1,6 +1,8 @@
 #pragma once
 
 #include <SDL2/SDL.h>
+#include <algorithm>
+#include <iterator>
 #include <unordered_map>
 
 namespace Fox {
@@ -30,6 +32,21 @@ namespace Fox {
                 {
                     auto it = m_keyStates.find(scancode);
                     return it != m_keyStates.end() && it->second;
+                }
+
+                // Down now, or pressed since the last ClearTaps: a tap shorter than a frame still counts once
+                bool IsKeyDownOrTapped(SDL_Scancode scancode) const
+                {
+                    return IsKeyDown(scancode) || (scancode >= 0 && scancode < 512 && m_keyTapped[scancode]);
+                }
+                bool IsMouseDownOrTapped(Uint8 button) const
+                {
+                    return IsMouseDown(button) || (button < 8 && m_buttonTapped[button]);
+                }
+                void ClearTaps()
+                {
+                    std::fill(std::begin(m_keyTapped), std::end(m_keyTapped), false);
+                    std::fill(std::begin(m_buttonTapped), std::end(m_buttonTapped), false);
                 }
 
                 bool IsMouseDown(Uint8 button) const
@@ -71,6 +88,8 @@ namespace Fox {
                 int m_mouseX = 0, m_mouseY = 0;
                 int m_deltaX = 0, m_deltaY = 0;
                 bool m_relativeMode = false;
+                bool m_keyTapped[512] = {};
+                bool m_buttonTapped[8] = {};
             };
      }
 }

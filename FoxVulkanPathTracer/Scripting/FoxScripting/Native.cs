@@ -75,6 +75,9 @@ namespace Fox.Interop
         public delegate* unmanaged<ulong, float*, float, float, int> DamageDestructible;
         public delegate* unmanaged<float*, float, float, float, int> Explode;
         public delegate* unmanaged<ulong, int, float, float> DestructibleControl;
+        public delegate* unmanaged<ulong, int, byte*, float, float> AnimatorControl;
+        public delegate* unmanaged<ulong, int, int, byte*, int, int> GetAnimatorName;
+        public delegate* unmanaged<ulong, byte*, float*, int> GetJointTransform;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -88,6 +91,7 @@ namespace Fox.Interop
         public delegate* unmanaged<void> StopAll;
         public delegate* unmanaged<byte*, int, int> GetInfo;
         public delegate* unmanaged<ulong, int, ulong, float*, void> Contact;
+        public delegate* unmanaged<ulong, int, byte*, byte*, void> Event;
     }
 
     // Component types and properties (ScriptApi.h)

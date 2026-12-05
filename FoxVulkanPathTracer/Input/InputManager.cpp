@@ -14,6 +14,7 @@ namespace Fox {
                 const auto key = e.key.keysym.scancode;
                 if (!e.key.repeat && !m_keyStates[key]) {
                     m_keyStates[key] = true;
+                    if (key >= 0 && key < 512) m_keyTapped[key] = true;
                     OnKeyChanged(key, true);
                     OnKeyPressed(key);
                 }
@@ -60,6 +61,7 @@ namespace Fox {
                 }
                 if (!m_mouseButtonStates[button]) {
                     m_mouseButtonStates[button] = true;
+                    if (button < 8) m_buttonTapped[button] = true;
                     OnMouseButtonChanged(button, true);
                     OnMouseButtonPressed(button);
                 }

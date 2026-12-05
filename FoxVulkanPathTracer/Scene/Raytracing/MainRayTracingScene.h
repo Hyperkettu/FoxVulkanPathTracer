@@ -313,6 +313,31 @@ namespace Fox {
                 bool GetDestructibleState(Entity entity, DestructibleState& state) const;
                 size_t GetDestructionBodyCount() const { return destructionBodies.size(); }
 
+                // --- Skeletal animation (AnimatorComponent, Animation/SkeletalAnimation.h) ---
+                // Models whose .glb has a skin are placed as skinned meshes (the GPU deforms them, their structures
+                // refitted); an AnimatorComponent on the entity poses them from its clips.
+                bool IsRigged(Entity entity) const { return rigged.count(entity) > 0; }
+                struct AnimatorState {
+                    bool rigged = false;
+                    size_t joints = 0;
+                    std::string clip;             // Playing (or held at its end); empty: the rest pose
+                    float time = 0.0f, duration = 0.0f;
+                    bool playing = false, paused = false;
+                    std::vector<std::string> clips; // The names of its clips (empty name: did not load)
+                };
+                bool GetAnimatorState(Entity entity, AnimatorState& state) const;
+                // A clip of the entity's Animator by name (or by file); fade < 0: its default; loop -1: the clip's own,
+                // 0 once, 1 repeat. False: no such clip.
+                bool PlayAnimation(Entity entity, const std::string& clip, float fade = -1.0f, int loop = -1, float startTime = 0.0f);
+                void StopAnimation(Entity entity, float fade = -1.0f);
+                void PauseAnimation(Entity entity, bool paused);
+                void SeekAnimation(Entity entity, float time);
+                // A joint's world matrix as it is posed now (attach things to hands); false: no such joint
+                bool GetJointTransform(Entity entity, const std::string& joint, glm::mat4& world) const;
+                std::vector<std::string> GetJointNames(Entity entity) const;
+                // New entity: a rigged model with an Animator playing the given clips
+                Entity AddAnimatedModel(const std::string& file, const std::vector<std::string>& clips, const glm::vec3& position);
+
                 // --- Navigation (NavAgentComponent, Scene/Navigation.h) ---
                 // Agents walk to their targets while the scene plays (F5, with physics), on paths found with A* over
                 // the ground: around meshes in the way, slopes too steep and water too deep. In edit mode their
@@ -515,6 +540,32 @@ namespace Fox {
                 // Pieces broken off: they leave their clusters (flying from point), and the clusters split where they no longer connect
                 void ReleasePieces(size_t index, const std::vector<int>& pieces, const glm::vec3& point);
                 int DamagePieces(size_t index, const glm::vec3& point, float amount, float radius);
+
+                // Skeletal animation (MainRayTracingSceneAnimation.cpp): a rig per model file (its skinned mesh, built
+                // once), the entities placed with one, and their Animators posed every frame
+                struct Rig {
+                    Fox::Graphics::Geometry::SkinnedMesh mesh;           // One joint more than the skeleton: static parts
+                    std::shared_ptr<const Fox::Animation::Skeleton> skeleton;
+                };
+                std::map<std::string, std::shared_ptr<Rig>> rigs;        // By model file
+                struct RiggedPlacement {
+                    size_t skinnedMesh = 0;
+                    std::shared_ptr<Rig> rig;
+                    std::vector<glm::mat4> jointModel;                   // Model space, as last posed
+                    std::vector<glm::mat4> skin;
+                    bool posed = false;                                  // Given its joints since it was placed
+                };
+                std::unordered_map<Entity, RiggedPlacement> rigged;
+                bool animatorsPlaying = false;
+                std::shared_ptr<Rig> RigOf(const std::string& file, const Fox::Graphics::Geometry::Vulkan::Mesh& model);
+                // With the rebuild: false when it is not rigged (or could not be placed so: then placed as it is)
+                bool PlaceRigged(Entity entity, const std::string& file, const Fox::Graphics::Geometry::Vulkan::Mesh& model,
+                    const glm::mat4& world, const std::string& name, std::string& problems);
+                void UpdateAnimators(float dt);
+                void LoadAnimatorClips(Fox::Scene::AnimatorComponent& animator);
+                // The index of a clip of the animator, by name or file; -1 if none
+                static int FindClip(const Fox::Scene::AnimatorComponent& animator, const std::string& clip);
+                void PoseRigged(RiggedPlacement& placement, const Fox::Animation::Pose* pose);
                 // Orbs: the slots kept for orbs (the rest are motes)
                 static size_t OrbSlots(const Fox::Scene::ParticleComponent& emitter) {
                     return std::max<size_t>(1, emitter.particles.size() / 4);

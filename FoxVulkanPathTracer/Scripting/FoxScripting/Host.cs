@@ -65,6 +65,7 @@ namespace Fox
             api->StopAll = &StopAll;
             api->GetInfo = &GetInfo;
             api->Contact = &Contact;
+            api->Event = &Event;
             return 1;
         }
 
@@ -180,6 +181,28 @@ namespace Fox
                             Call(instance, "OnBreak", () => script.OnBreak(info));
                             break;
                     }
+                }
+            }
+            catch (Exception e)
+            {
+                Native.Log(2, "Scripts: " + e);
+            }
+        }
+
+        // A named event of the entity (kind 0: its animation passed an event of the clip): its scripts hear of it
+        [UnmanagedCallersOnly]
+        private static void Event(ulong entity, int kind, byte* name, byte* detail)
+        {
+            try
+            {
+                var self = new Entity(entity);
+                string eventName = Marshal.PtrToStringUTF8((IntPtr)name) ?? "";
+                string clip = Marshal.PtrToStringUTF8((IntPtr)detail) ?? "";
+                foreach (Instance instance in instances.Values.ToArray())
+                {
+                    if (instance.Entity != self || !instance.Started || instance.Faulted) continue;
+                    Script script = instance.Script;
+                    if (kind == 0) Call(instance, "OnAnimationEvent", () => script.OnAnimationEvent(eventName, clip));
                 }
             }
             catch (Exception e)

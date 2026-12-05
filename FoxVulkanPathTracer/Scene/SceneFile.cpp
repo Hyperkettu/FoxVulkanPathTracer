@@ -112,6 +112,7 @@ namespace Fox {
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DestructibleComponent, enabled, size, pieces, chunks, seed, detailCenter, detailBias,
 			outside, outsideTexture, inside, insideTexture, tiling, strength, impactDamage, minImpactSpeed, damageRadius, anchored, breakSpeed,
 			density, friction, restitution, layer, debrisLifetime)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AnimatorComponent, enabled, clips, startClip, playOnStart, previewInEditor, speed, fade)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DecalComponent, enabled, image, normalMap, color, opacity, size, roughness,
 			paintRoughness, metallic, paintMetallic, normalStrength, maxAngle, depthFade, layer)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UILayout, anchorMin, anchorMax, offset, size, pivot, rotation, scale, layer)
@@ -721,6 +722,18 @@ namespace Fox {
 						},
 					},
 					{
+						"animator",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::AnimatorComponent* animator = graph.GetRegistry().TryGet<Fox::Scene::AnimatorComponent>(entity);
+							if (!animator) return false;
+							j = *animator;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::AnimatorComponent>(entity, j.get<Fox::Scene::AnimatorComponent>());
+						},
+					},
+					{
 						"destructible",
 						[](const SceneGraph& graph, Entity entity, json& j) {
 							const Fox::Scene::DestructibleComponent* destructible = graph.GetRegistry().TryGet<Fox::Scene::DestructibleComponent>(entity);
@@ -1202,6 +1215,13 @@ namespace Fox {
 					[](const Fox::Scene::DestructibleComponent& now, Fox::Scene::DestructibleComponent& value) {
 						value.placed = now.placed; value.placedKey = now.placedKey; value.fracture = now.fracture; value.objects = now.objects;
 						value.placedMatrix = glm::mat4(0.0f); value.shown = now.shown; value.problem = now.problem;
+					}));
+				// Animators: their settings as they were (scripts change speed); the player carries on, started over
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::AnimatorComponent>(graph,
+					[](const Fox::Scene::AnimatorComponent&, const Fox::Scene::AnimatorComponent&) { return true; },
+					[](const Fox::Scene::AnimatorComponent& now, Fox::Scene::AnimatorComponent& value) {
+						value.player = now.player; value.loaded = now.loaded; value.loadedKey = now.loadedKey; value.problem = now.problem;
+						value.started = false;
 					}));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::TextComponent>(graph,
 					[](const Fox::Scene::TextComponent&, const Fox::Scene::TextComponent&) { return true; },

@@ -1081,6 +1081,36 @@ Both use `Scripts/Demolisher.cs`: left click fires a cannonball through the cros
 explosion, B breaks apart what you aim at, and R repairs everything. `Breakable.cs` reports breaks, and
 `OrbitCamera.cs` moves the camera.
 
+### Skinning and animation
+
+A **Model** whose `.glb` has a glTF skin (a Blender armature) is rigged: it is drawn as a skinned mesh that the GPU
+deforms every frame, and its BLAS is refitted. Parts parented to a bone (a hat on the head) follow that bone rigidly.
+Only opaque materials can be skinned, so glass on a rigged model is drawn opaque.
+
+Animations live in separate **`.foxanim`** files, one clip per file. They are JSON, and the format is described in
+`Animation/FoxAnimationFormat.md`. A clip keys each joint's local translation, rotation (quaternion x y z w) and
+scale, like glTF nodes. It does not store matrices, because transforms can be interpolated and blended cleanly
+while matrices cannot. Keys are evenly spaced at the clip's `fps` unless a channel gives its own `times`. Joints are
+matched by name, so a clip plays on any rig that has the same bone names. A clip can also have named **events** at
+given times, such as footsteps.
+
+- **Animator** component (Add component > Animator): the clips the entity can play, a **Start clip** and
+  **Play on start**, **Speed** and the cross-**Fade** time. With **Preview in editor**, it also plays in edit mode.
+  The inspector plays and pauses clips, has a time slider, and lists the rig's joints.
+- **Scripts**: `Entity.Animator` has `Play(clip, fade)`, `PlayLoop`, `PlayOnce`, `Stop(fade)` (back to the rest
+  pose), `Pause`, `Resume`, `Time`, `Duration`, `Speed`, `Clip`, `ClipName(i)`, `JointName(i)` and
+  `GetJoint(name, out position, out rotation)` (a joint's world transform, to attach things to hands). A clip's events
+  call `OnAnimationEvent(name, clip)` on the entity's scripts.
+- **From Blender**: export the rig and mesh as `.glb` (Animation off), then turn the actions into clips with
+  `python Tools/glb_to_foxanim.py Character.glb Animations/Character/ [--events events.json]`, run on a `.glb`
+  exported with Animation on. `Tools/make_mannequin.py` (`blender --background --python ...`) builds the demo's
+  mannequin, its rig and its four clips.
+
+Demo: `Scenes/animation-demo.json`. Four mannequins play Idle, Walk, Dance and Wave. On the one named Mannequin, keys 1-4 switch
+clips with a cross fade, Space pauses, F and G change the speed, and R returns to the rest pose
+(`Scripts/AnimationDemo.cs`). The walker circles the scene and counts its footstep events (`CircleWalker.cs`), and a
+glowing orb follows a hand joint (`JointFollower.cs`).
+
 ### Navigation
 
 Agents walk from where they are to a target over the ground (the terrain or the ground plane), on paths found with A*.

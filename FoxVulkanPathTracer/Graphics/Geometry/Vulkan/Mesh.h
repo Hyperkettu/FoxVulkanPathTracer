@@ -126,6 +126,8 @@ namespace Fox {
 					const std::vector<Fox::Graphics::Vulkan::Submesh>& GetSubmeshesForGPU() const { return gpuSubmeshes; }
 					const std::vector<Fox::Graphics::Vulkan::Material>& GetMaterials() const { return materials;  }
 					const std::vector<Fox::Graphics::Vulkan::Light>& GetLights() const { return lights; }
+					// A rigged model's skin (null when the file has none): joints, and per vertex its joints and weights
+					const std::shared_ptr<Fox::Core::Loaders::GLTF::SkinData>& GetSkin() const { return skin; }
 
 
 					const std::vector<Fox::Graphics::Vulkan::RayTracing::RayTracingInstance>& GetInstanceData() const {
@@ -133,6 +135,7 @@ namespace Fox {
 					}
 
 				private:
+					std::shared_ptr<Fox::Core::Loaders::GLTF::SkinData> skin;
 					VkDevice device;  
 					VkPhysicalDevice physicalDevice;
 					VkQueue graphicsQueue;

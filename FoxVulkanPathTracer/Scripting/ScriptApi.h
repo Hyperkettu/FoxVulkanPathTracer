@@ -11,7 +11,7 @@ namespace Fox {
 		//
 		// Entities are 64 bit ids: generation << 32 | (index + 1), so 0 is "none".
 
-		enum class ComponentType : int32_t { Mesh = 0, Light, Physics, NavAgent, Volume, Camera, Script, Water, Sound, Destructible };
+		enum class ComponentType : int32_t { Mesh = 0, Light, Physics, NavAgent, Volume, Camera, Script, Water, Sound, Destructible, Animator };
 
 		enum class Property : int32_t {
 			PhysicsVelocity = 0,     // vec3, read / write (playing)
@@ -66,6 +66,25 @@ namespace Fox {
 			SetAnchored,  // value != 0 (takes effect when play starts, or on Repair)
 		};
 
+		// Skeletal animation from scripts (NativeApi::AnimatorControl): the entity's AnimatorComponent
+		enum class AnimatorAction : int32_t {
+			Play = 0,   // name: a clip (its name or file); value: fade seconds (< 0: the Animator's); loops as the clip says. 1 if found
+			PlayLoop,   // ... repeating
+			PlayOnce,   // ... once, holding its last pose
+			Stop,       // Back to the rest pose over value seconds (< 0: the Animator's fade)
+			Pause,
+			Resume,
+			IsPlaying,  // 1: a looping clip, or one not at its end
+			IsPaused,
+			GetTime,    // Seconds into the clip
+			SetTime,    // value
+			Duration,   // Of the clip called name, else of the one playing
+			GetSpeed,
+			SetSpeed,   // value (1: as made; negative: backwards)
+			ClipCount,
+			HasClip,    // name
+			JointCount, // 0: the model is not rigged
+		};
 		// Contact events to scripts (ManagedApi::Contact)
 		// Break: the entity's DestructibleComponent lost pieces (data7 = point (3), how many pieces)
 		enum class ContactKind : int32_t { CollisionEnter = 0, CollisionExit, TriggerEnter, TriggerExit, Break };
@@ -162,6 +181,11 @@ namespace Fox {
 			int32_t (*DamageDestructible)(uint64_t entity, const float* point3, float amount, float radius);
 			int32_t (*Explode)(const float* point3, float radius, float damage, float speed);
 			float (*DestructibleControl)(uint64_t entity, int32_t action, float value);
+			// Skeletal animation (AnimatorAction); names of the clip playing (what 0), of clip index (1) and of joint index (2)
+			// into buffer (their length); a joint's world transform as posed now (transform10 as GetTransform; 0: no joint)
+			float (*AnimatorControl)(uint64_t entity, int32_t action, const char* name, float value);
+			int32_t (*GetAnimatorName)(uint64_t entity, int32_t what, int32_t index, char* buffer, int32_t capacity);
+			int32_t (*GetJointTransform)(uint64_t entity, const char* joint, float* transform10);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)
@@ -175,6 +199,8 @@ namespace Fox {
 			int32_t (*GetInfo)(char* buffer, int32_t capacity);  // JSON of classes, fields and errors (see Host.GetInfo)
 			// A contact or trigger began or ended for the entity (ContactKind): data7 = point, normal (away from other), speed
 			void (*Contact)(uint64_t entity, int32_t kind, uint64_t other, const float* data7);
+			// A named event of the entity: kind 0, an animation event (name; detail: the clip)
+			void (*Event)(uint64_t entity, int32_t kind, const char* name, const char* detail);
 		};
 	}
 }

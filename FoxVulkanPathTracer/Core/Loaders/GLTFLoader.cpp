@@ -35,7 +35,8 @@ namespace Fox {
                 std::vector<MaterialData>& outMaterials, std::vector<TextureData>& outTextures,
                 std::vector<LightData>& outLights, std::vector<CameraData>& outCameras,
                 std::vector<Fox::Graphics::Vulkan::RayTracing::RayTracingInstance>& outInstances,
-                std::vector<SubmeshData>& outSubmeshes
+                std::vector<SubmeshData>& outSubmeshes,
+                SkinData* outSkin
             )
             {
                 tinygltf::Model model;
@@ -56,13 +57,111 @@ namespace Fox {
                 std::vector<int> gltfImageMap(model.images.size(), -1);
                 double identityMatrix[16] = { 1,0,0,0,  0,1,0,0,  0,0,1,0,  0,0,0,1 };
 
+                // The skin: the first one a mesh of the file uses
+                int skin = -1;
+                std::vector<int> nodeParent(model.nodes.size(), -1);
+                for (size_t n = 0; n < model.nodes.size(); n++) {
+                    for (int child : model.nodes[n].children) {
+                        if (child >= 0 && child < static_cast<int>(nodeParent.size())) nodeParent[child] = static_cast<int>(n);
+                    }
+                }
+                if (outSkin) {
+                    *outSkin = SkinData{};
+                    for (const tinygltf::Node& node : model.nodes) {
+                        if (node.mesh >= 0 && node.skin >= 0 && node.skin < static_cast<int>(model.skins.size())) {
+                            skin = node.skin;
+                            break;
+                        }
+                    }
+                }
+
                 int sceneIdx = model.defaultScene >= 0 ? model.defaultScene : 0;
                 if (model.scenes.size() > 0) {
                     const tinygltf::Scene& scene = model.scenes[sceneIdx];
                     for (int rootNodeIdx : scene.nodes) {
                         TraverseNodes(model, rootNodeIdx, identityMatrix,
                             outVertices, outIndices, outMaterials, outTextures,
-                            outLights, outCameras, outInstances, outSubmeshes, gltfImageMap);
+                            outLights, outCameras, outInstances, outSubmeshes, gltfImageMap, outSkin, skin);
+                    }
+                }
+
+                if (outSkin && skin >= 0) {
+                    const tinygltf::Skin& gltfSkin = model.skins[skin];
+                    std::vector<int> jointOfNode(model.nodes.size(), -1);
+                    for (size_t j = 0; j < gltfSkin.joints.size(); j++) {
+                        if (gltfSkin.joints[j] >= 0 && gltfSkin.joints[j] < static_cast<int>(model.nodes.size())) jointOfNode[gltfSkin.joints[j]] = static_cast<int>(j);
+                    }
+                    auto nodeMatrix = [&](int n) {
+                        double m[16];
+                        GetNodeMatrix(model.nodes[n], m);
+                        return ArrayToGlmMat4(m);
+                    };
+
+                    // Inverse bind matrices: a MAT4 float accessor, one per joint (identity when there is none)
+                    std::vector<glm::mat4> inverseBinds(gltfSkin.joints.size(), glm::mat4(1.0f));
+                    if (gltfSkin.inverseBindMatrices >= 0) {
+                        const auto& accessor = model.accessors[gltfSkin.inverseBindMatrices];
+                        const auto& view = model.bufferViews[accessor.bufferView];
+                        const unsigned char* data = &model.buffers[view.buffer].data[view.byteOffset + accessor.byteOffset];
+                        const size_t stride = view.byteStride ? view.byteStride : 16 * sizeof(float);
+                        for (size_t j = 0; j < inverseBinds.size() && j < accessor.count; j++) {
+                            std::memcpy(&inverseBinds[j][0][0], data + j * stride, 16 * sizeof(float));
+                        }
+                    }
+
+                    for (size_t j = 0; j < gltfSkin.joints.size(); j++) {
+                        const int n = gltfSkin.joints[j];
+                        const tinygltf::Node& node = model.nodes[n];
+                        SkinJoint joint;
+                        joint.name = node.name.empty() ? "Joint " + std::to_string(j) : node.name;
+                        joint.inverseBind = inverseBinds[j];
+                        if (node.matrix.size() == 16) {
+                            glm::vec3 skew;
+                            glm::vec4 perspective;
+                            glm::decompose(nodeMatrix(n), joint.scale, joint.rotation, joint.translation, skew, perspective);
+                        }
+                        else {
+                            if (node.translation.size() == 3) joint.translation = glm::vec3(node.translation[0], node.translation[1], node.translation[2]);
+                            if (node.rotation.size() == 4) joint.rotation = glm::quat(static_cast<float>(node.rotation[3]), static_cast<float>(node.rotation[0]),
+                                static_cast<float>(node.rotation[1]), static_cast<float>(node.rotation[2]));
+                            if (node.scale.size() == 3) joint.scale = glm::vec3(node.scale[0], node.scale[1], node.scale[2]);
+                        }
+                        // Up to its parent joint, through any nodes that are not joints (the armature's own node)
+                        glm::mat4 pre(1.0f);
+                        for (int a = nodeParent[n]; a >= 0; a = nodeParent[a]) {
+                            if (jointOfNode[a] >= 0) {
+                                joint.parent = jointOfNode[a];
+                                break;
+                            }
+                            pre = nodeMatrix(a) * pre;
+                        }
+                        joint.preTransform = pre;
+                        outSkin->joints.push_back(joint);
+                    }
+
+                    // What each submesh follows: the skin, the bone it hangs from, or nothing
+                    for (size_t i = 0; i < outSkin->submeshNode.size(); i++) {
+                        const int n = outSkin->submeshNode[i];
+                        int follows = SkinData::STATIC;
+                        if (model.nodes[n].skin == skin) {
+                            follows = SkinData::SKINNED;
+                        }
+                        else {
+                            for (int a = n; a >= 0; a = nodeParent[a]) {
+                                if (jointOfNode[a] >= 0) {
+                                    follows = jointOfNode[a];
+                                    break;
+                                }
+                            }
+                        }
+                        outSkin->submeshFollows.push_back(follows);
+                    }
+                }
+                if (outSkin) {
+                    outSkin->vertices.resize(outVertices.size());
+                    outSkin->submeshNode.clear();
+                    if (outSkin->joints.empty()) {
+                        *outSkin = SkinData{};
                     }
                 }
                 return true;
@@ -204,7 +303,7 @@ namespace Fox {
                 std::vector<MaterialData>& outMaterials, std::vector<TextureData>& outTextures,
                 std::vector<LightData>& outLights, std::vector<CameraData>& outCameras,
                 std::vector<Fox::Graphics::Vulkan::RayTracing::RayTracingInstance>& outInstances,
-                std::vector<SubmeshData>& outSubmeshes, std::vector<int>& gltfImageMap)
+                std::vector<SubmeshData>& outSubmeshes, std::vector<int>& gltfImageMap, SkinData* outSkin, int skin)
             {
                 const tinygltf::Node& node = model.nodes[nodeIdx];
 
@@ -509,12 +608,55 @@ namespace Fox {
 
                         outSubmeshes.push_back(submesh);
                         outInstances.push_back(instanceMetadata);
+
+                        // Skinned: each vertex's joints and weights (JOINTS_0: unsigned bytes or shorts; WEIGHTS_0: floats
+                        // or normalized unsigned bytes or shorts)
+                        if (outSkin && skin >= 0) {
+                            outSkin->submeshNode.push_back(nodeIdx);
+                            outSkin->submeshNodeMatrix.push_back(instanceMetadata.transform);
+                            outSkin->vertices.resize(outVertices.size());
+                            const auto jointsIt = primitive.attributes.find("JOINTS_0");
+                            const auto weightsIt = primitive.attributes.find("WEIGHTS_0");
+                            if (node.skin == skin && jointsIt != primitive.attributes.end() && weightsIt != primitive.attributes.end()) {
+                                const auto& jointAccessor = model.accessors[jointsIt->second];
+                                const auto& jointView = model.bufferViews[jointAccessor.bufferView];
+                                const unsigned char* jointData = &model.buffers[jointView.buffer].data[jointView.byteOffset + jointAccessor.byteOffset];
+                                const size_t jointSize = jointAccessor.componentType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE ? 1 : 2;
+                                const size_t jointStride = jointView.byteStride ? jointView.byteStride : 4 * jointSize;
+
+                                const auto& weightAccessor = model.accessors[weightsIt->second];
+                                const auto& weightView = model.bufferViews[weightAccessor.bufferView];
+                                const unsigned char* weightData = &model.buffers[weightView.buffer].data[weightView.byteOffset + weightAccessor.byteOffset];
+                                const int weightType = weightAccessor.componentType;
+                                const size_t weightSize = weightType == TINYGLTF_COMPONENT_TYPE_FLOAT ? 4 : weightType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT ? 2 : 1;
+                                const size_t weightStride = weightView.byteStride ? weightView.byteStride : 4 * weightSize;
+
+                                for (size_t i = 0; i < posAccessor.count && i < jointAccessor.count && i < weightAccessor.count; i++) {
+                                    SkinData::VertexSkin& vertexSkin = outSkin->vertices[vertexOffset + i];
+                                    float sum = 0.0f;
+                                    for (int k = 0; k < 4; k++) {
+                                        const unsigned char* j = jointData + i * jointStride + k * jointSize;
+                                        vertexSkin.joints[k] = jointSize == 1 ? *j : *reinterpret_cast<const uint16_t*>(j);
+                                        const unsigned char* w = weightData + i * weightStride + k * weightSize;
+                                        float weight = 0.0f;
+                                        if (weightType == TINYGLTF_COMPONENT_TYPE_FLOAT) weight = *reinterpret_cast<const float*>(w);
+                                        else if (weightType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT) weight = *reinterpret_cast<const uint16_t*>(w) / 65535.0f;
+                                        else weight = *w / 255.0f;
+                                        vertexSkin.weights[k] = std::max(weight, 0.0f);
+                                        sum += vertexSkin.weights[k];
+                                    }
+                                    for (int k = 0; k < 4; k++) {
+                                        vertexSkin.weights[k] = sum > 0.0f ? vertexSkin.weights[k] / sum : (k == 0 ? 1.0f : 0.0f);
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
 
                 // Recurse children hierarchies
                 for (int childId : node.children) {
-                    TraverseNodes(model, childId, worldMatrix, outVertices, outIndices, outMaterials, outTextures, outLights, outCameras, outInstances, outSubmeshes, gltfImageMap);
+                    TraverseNodes(model, childId, worldMatrix, outVertices, outIndices, outMaterials, outTextures, outLights, outCameras, outInstances, outSubmeshes, gltfImageMap, outSkin, skin);
                 }
                }
             }

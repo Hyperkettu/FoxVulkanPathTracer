@@ -32,6 +32,7 @@
 //   UIButtonComponent   makes the entity's UI element a button: hover and press feedback, plays animations on a click
 //   UICanvasComponent   a UI in the world: the UI elements under it drawn onto a panel in the scene (fixed or billboard)
 //   DestructibleComponent a box that breaks into pieces when hit, damaged or blown up (Chaos-style destruction)
+//   AnimatorComponent   its rigged model (a skinned .glb) plays animation clips (.foxanim), cross fading between them
 //
 // Adding a component type (e.g. audio):
 //   1. the struct here
@@ -39,6 +40,11 @@
 //   3. how it is saved: COMPONENT_SERIALIZERS in Scene/SceneFile.cpp
 //   4. a system that acts on it (e.g. stepped from MainRayTracingScene::Update, as the mesh sync is)
 namespace Fox {
+
+	namespace Animation {
+		class AnimationPlayer;
+		struct AnimationClip;
+	}
 
 	namespace Scene {
 
@@ -103,6 +109,27 @@ namespace Fox {
 				default: return "Tree";
 				}
 			}
+		};
+
+		// The entity's model is rigged (its MeshComponent's .glb has a skin: an armature from Blender) and plays
+		// animations: clips of its joints, each a .foxanim file (Animation/FoxAnimationFormat.md). The start clip plays
+		// when the game starts (and in the editor, previewed); scripts play others (Entity.Animator), cross faded, and
+		// hear the clips' events (OnAnimationEvent).
+		struct AnimatorComponent {
+			bool enabled = true;
+			std::vector<std::string> clips; // .foxanim files, from the working directory
+			std::string startClip;          // A clip's name; empty: the first clip
+			bool playOnStart = true;        // The start clip plays from the start; off: the rest pose until a script plays one
+			bool previewInEditor = true;    // ... and in edit mode
+			float speed = 1.0f;             // Playback rate (scripts may change it)
+			float fade = 0.2f;              // Seconds of cross fade when a script plays a clip without saying
+
+			// Kept by the scene
+			std::shared_ptr<Fox::Animation::AnimationPlayer> player;
+			std::vector<std::shared_ptr<const Fox::Animation::AnimationClip>> loaded; // Per clip (null: it did not load)
+			std::string loadedKey;          // The clip files loaded is of
+			std::string problem;
+			bool started = false;           // The start clip was started (since play began or stopped)
 		};
 
 		// The entity is a body of water (Scene/WaterSimulation.h): a rectangle of water on the ground, centred where

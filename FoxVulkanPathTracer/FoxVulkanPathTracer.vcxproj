@@ -299,6 +299,7 @@
     <ClCompile Include="Graphics\Vulkan\VulkanRHIEditor.cpp" />
     <ClCompile Include="Graphics\Geometry\TreeGenerator.cpp" />
     <ClCompile Include="Animation\WindSkeleton.cpp" />
+    <ClCompile Include="Animation\SkeletalAnimation.cpp" />
     <ClCompile Include="Graphics\Vulkan\Raytracing\SkinningPass.cpp" />
     <ClCompile Include="Graphics\Vulkan\Raytracing\OpacityMicromap.cpp">
       <!-- Optimized even in Debug: classifying every micro-triangle takes ~20 s unoptimized -->
@@ -349,6 +350,7 @@
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneNavigation.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneCloth.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneDestruction.cpp" />
+    <ClCompile Include="Scene\Raytracing\MainRayTracingSceneAnimation.cpp" />
     <ClCompile Include="Scene\Fracture.cpp" />
     <ClCompile Include="Scene\Cloth.cpp" />
     <ClCompile Include="Graphics\Vulkan\Raytracing\HybridRasterPass.cpp" />
@@ -438,6 +440,7 @@
     <ClInclude Include="Graphics\Geometry\TreeGenerator.h" />
     <ClInclude Include="Graphics\Geometry\Spline.h" />
     <ClInclude Include="Animation\WindSkeleton.h" />
+    <ClInclude Include="Animation\SkeletalAnimation.h" />
     <ClInclude Include="Graphics\Vulkan\Raytracing\SkinningPass.h" />
     <ClInclude Include="Graphics\Vulkan\Raytracing\OpacityMicromap.h" />
     <ClInclude Include="Graphics\Vulkan\DeviceContext.h" />

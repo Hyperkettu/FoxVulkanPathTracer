@@ -145,6 +145,7 @@ namespace Fox {
 					case ComponentType::Water: return r.Has<WaterComponent>(e);
 					case ComponentType::Sound: return r.Has<SoundComponent>(e);
 					case ComponentType::Destructible: return r.Has<Fox::Scene::DestructibleComponent>(e);
+					case ComponentType::Animator: return r.Has<Fox::Scene::AnimatorComponent>(e);
 					}
 					return 0;
 				}
@@ -163,6 +164,7 @@ namespace Fox {
 					case ComponentType::Water: r.Add<WaterComponent>(e); scene->MarkStructureChanged(); return 1;
 					case ComponentType::Sound: r.Add<SoundComponent>(e).playOnStart = false; return 1;
 					case ComponentType::Destructible: r.Add<Fox::Scene::DestructibleComponent>(e); scene->MarkStructureChanged(); return 1;
+					case ComponentType::Animator: r.Add<Fox::Scene::AnimatorComponent>(e).playOnStart = false; return 1;
 					}
 					return 0;
 				}
@@ -188,6 +190,7 @@ namespace Fox {
 							scene->MarkStructureChanged();
 						}
 						break;
+					case ComponentType::Animator: r.Remove<Fox::Scene::AnimatorComponent>(e); break; // Its model goes back to its rest pose
 					case ComponentType::Water:
 						if (WaterComponent* water = r.TryGet<WaterComponent>(e)) water->enabled = false;
 						scene->MarkStructureChanged();
@@ -736,6 +739,75 @@ namespace Fox {
 					return 0.0f;
 				}
 
+				static float AnimatorControl(uint64_t id, int32_t action, const char* name, float value) {
+					Entity e;
+					if (!Valid(id, e)) return 0.0f;
+					auto* animator = Graph().GetRegistry().TryGet<Fox::Scene::AnimatorComponent>(e);
+					if (!animator) return 0.0f;
+					const std::string clip = name ? name : "";
+					MainRayTracingScene::AnimatorState state;
+					scene->GetAnimatorState(e, state);
+					using Action = Fox::Scripting::AnimatorAction;
+					switch (static_cast<Action>(action)) {
+					case Action::Play: return scene->PlayAnimation(e, clip, value, -1) ? 1.0f : 0.0f;
+					case Action::PlayLoop: return scene->PlayAnimation(e, clip, value, 1) ? 1.0f : 0.0f;
+					case Action::PlayOnce: return scene->PlayAnimation(e, clip, value, 0) ? 1.0f : 0.0f;
+					case Action::Stop: scene->StopAnimation(e, value); return 1.0f;
+					case Action::Pause: scene->PauseAnimation(e, true); return 1.0f;
+					case Action::Resume: scene->PauseAnimation(e, false); return 1.0f;
+					case Action::IsPlaying: return state.playing && !state.paused ? 1.0f : 0.0f;
+					case Action::IsPaused: return state.paused ? 1.0f : 0.0f;
+					case Action::GetTime: return state.time;
+					case Action::SetTime: scene->SeekAnimation(e, value); return value;
+					case Action::Duration: {
+						if (clip.empty()) return state.duration;
+						for (const auto& loaded : animator->loaded) {
+							if (loaded && (loaded->name == clip || loaded->file == clip)) return loaded->duration;
+						}
+						return 0.0f;
+					}
+					case Action::GetSpeed: return animator->speed;
+					case Action::SetSpeed: animator->speed = value; return value;
+					case Action::ClipCount: return static_cast<float>(animator->clips.size());
+					case Action::HasClip: {
+						for (const auto& loaded : animator->loaded) {
+							if (loaded && (loaded->name == clip || loaded->file == clip)) return 1.0f;
+						}
+						return 0.0f;
+					}
+					case Action::JointCount: return static_cast<float>(state.joints);
+					}
+					return 0.0f;
+				}
+				static int32_t GetAnimatorName(uint64_t id, int32_t what, int32_t index, char* buffer, int32_t capacity) {
+					Entity e;
+					if (!Valid(id, e) || !buffer || capacity <= 0) return 0;
+					MainRayTracingScene::AnimatorState state;
+					scene->GetAnimatorState(e, state);
+					std::string name;
+					if (what == 0) name = state.clip;
+					else if (what == 1 && index >= 0 && static_cast<size_t>(index) < state.clips.size()) name = state.clips[index];
+					else if (what == 2) {
+						const std::vector<std::string> joints = scene->GetJointNames(e);
+						if (index >= 0 && static_cast<size_t>(index) < joints.size()) name = joints[index];
+					}
+					const int32_t length = static_cast<int32_t>(std::min<size_t>(name.size(), static_cast<size_t>(capacity - 1)));
+					std::memcpy(buffer, name.data(), length);
+					buffer[length] = 0;
+					return length;
+				}
+				static int32_t GetJointTransform(uint64_t id, const char* joint, float* t) {
+					Entity e;
+					glm::mat4 world;
+					if (!Valid(id, e) || !joint || !t || !scene->GetJointTransform(e, joint, world)) return 0;
+					const Transform transform = MainRayTracingScene::Decompose(world);
+					const float values[10] = { transform.position.x, transform.position.y, transform.position.z,
+						transform.rotation.x, transform.rotation.y, transform.rotation.z, transform.rotation.w,
+						transform.scale.x, transform.scale.y, transform.scale.z };
+					std::memcpy(t, values, sizeof(values));
+					return 1;
+				}
+
 				static void SetUIState(uint64_t id, const char* state) {
 					Entity e;
 					if (!Valid(id, e) || !state) return;
@@ -848,6 +920,9 @@ namespace Fox {
 				api.DamageDestructible = ScriptBindings::DamageDestructible;
 				api.Explode = ScriptBindings::Explode;
 				api.DestructibleControl = ScriptBindings::DestructibleControl;
+				api.AnimatorControl = ScriptBindings::AnimatorControl;
+				api.GetAnimatorName = ScriptBindings::GetAnimatorName;
+				api.GetJointTransform = ScriptBindings::GetJointTransform;
 
 				// The game's named input
 				std::string inputError;

@@ -40,6 +40,8 @@ namespace Fox
         public virtual void OnTriggerExit(Entity other) { }
         /// <summary>Its Destructible component lost pieces (hit, damaged, blown up or broken by a script)</summary>
         public virtual void OnBreak(BreakInfo info) { }
+        /// <summary>Its Animator's clip passed one of its events (a footstep): the event's name and the clip's</summary>
+        public virtual void OnAnimationEvent(string name, string clip) { }
 
         // Shortcuts to its entity
         public Vector3 Position { get => Entity.Position; set => Entity.Position = value; }
@@ -58,6 +60,7 @@ namespace Fox
         Water = 7,
         Sound = 8,
         Destructible = 9,
+        Animator = 10,
     }
 
     /// <summary>SDL scancodes: where the key is on a US layout</summary>
@@ -237,6 +240,8 @@ namespace Fox
         public VolumeView Volume => new VolumeView(this);
         public SoundEmitter Sound => new SoundEmitter(this);
         public Destructible Destructible => new Destructible(this);
+        /// <summary>Its Animator: the animation clips its rigged model plays</summary>
+        public Animator Animator => new Animator(this);
 
         /// <summary>A script of this class on it (null: none)</summary>
         public T GetScript<T>() where T : Script => Host.FindScript<T>(this);
@@ -309,6 +314,70 @@ namespace Fox
         public float Strength { get => Control(6); set => Control(7, value); }
         /// <summary>Pieces on its bottom hold (a wall) or the whole box is dynamic (takes effect on play or Repair)</summary>
         public bool Anchored { get => Control(8) != 0.0f; set => Control(9, value ? 1.0f : 0.0f); }
+    }
+
+    /// <summary>
+    /// Its Animator component: its rigged model (a skinned .glb) plays animation clips (.foxanim files), cross fading
+    /// from one to the next. Clips are named as in their files (or by the file).
+    /// </summary>
+    public sealed unsafe class Animator
+    {
+        private readonly Entity entity;
+        internal Animator(Entity entity) { this.entity = entity; }
+        public bool Exists => entity.Has(ComponentType.Animator);
+
+        private float Control(int action, string name = null, float value = 0.0f)
+        {
+            fixed (byte* n = Native.Utf8(name ?? "")) return Native.Api->AnimatorControl(entity.Id, action, n, value);
+        }
+        private string Name(int what, int index)
+        {
+            byte* buffer = stackalloc byte[256];
+            int length = Native.Api->GetAnimatorName(entity.Id, what, index, buffer, 256);
+            return length > 0 ? System.Text.Encoding.UTF8.GetString(buffer, Math.Min(length, 255)) : "";
+        }
+
+        /// <summary>Plays a clip from its start, cross faded over fade seconds (negative: the Animator's fade); it loops
+        /// if the clip says so. False: the Animator has no such clip.</summary>
+        public bool Play(string clip, float fade = -1.0f) => Control(0, clip, fade) != 0.0f;
+        /// <summary>Plays a clip over and over</summary>
+        public bool PlayLoop(string clip, float fade = -1.0f) => Control(1, clip, fade) != 0.0f;
+        /// <summary>Plays a clip once, then holds its last pose</summary>
+        public bool PlayOnce(string clip, float fade = -1.0f) => Control(2, clip, fade) != 0.0f;
+        /// <summary>Back to the rest pose over fade seconds</summary>
+        public void Stop(float fade = -1.0f) => Control(3, null, fade);
+        public void Pause() => Control(4);
+        public void Resume() => Control(5);
+        /// <summary>A looping clip, or one that has not reached its end (and is not paused)</summary>
+        public bool IsPlaying => Control(6) != 0.0f;
+        public bool IsPaused => Control(7) != 0.0f;
+        /// <summary>Seconds into the clip playing</summary>
+        public float Time { get => Control(8); set => Control(9, null, value); }
+        /// <summary>Seconds of the clip playing</summary>
+        public float Duration => Control(10);
+        /// <summary>Seconds of the clip of that name</summary>
+        public float DurationOf(string clip) => Control(10, clip);
+        /// <summary>Playback rate: 1 as made, 2 twice as fast, negative backwards</summary>
+        public float Speed { get => Control(11); set => Control(12, null, value); }
+        /// <summary>The name of the clip playing (empty: the rest pose)</summary>
+        public string Clip => Name(0, 0);
+        public int ClipCount => (int)Control(13);
+        public string ClipName(int index) => Name(1, index);
+        public bool HasClip(string clip) => Control(14, clip) != 0.0f;
+        /// <summary>Joints of its rig (0: its model is not rigged)</summary>
+        public int JointCount => (int)Control(15);
+        public string JointName(int index) => Name(2, index);
+
+        /// <summary>Where a joint (a bone, by name) is in the world as posed now: attach things to hands. False: no such joint.</summary>
+        public bool GetJoint(string joint, out Vector3 position, out Quaternion rotation)
+        {
+            float* t = stackalloc float[10];
+            int found;
+            fixed (byte* n = Native.Utf8(joint ?? "")) found = Native.Api->GetJointTransform(entity.Id, n, t);
+            position = new Vector3(t[0], t[1], t[2]);
+            rotation = new Quaternion(t[3], t[4], t[5], t[6]);
+            return found != 0;
+        }
     }
 
     /// <summary>Explosions: damage to destructibles and a push to every body around a point (while the game plays)</summary>

@@ -1595,6 +1595,118 @@ namespace Fox {
 				ImGui::TextDisabled(used ? "Play (F5) looks through it (F8: free camera)" : "Another camera has a higher priority");
 			}
 
+			// .foxanim files under Animations/ and Models/ (looked for again every few seconds)
+			const std::vector<std::string>& AnimationFiles() {
+				static std::vector<std::string> files;
+				static double listed = -10.0;
+				if (ImGui::GetTime() - listed > 3.0) {
+					listed = ImGui::GetTime();
+					files.clear();
+					for (const char* folder : { "Animations", "Models" }) {
+						std::error_code error;
+						if (!std::filesystem::is_directory(folder, error)) continue;
+						for (auto it = std::filesystem::recursive_directory_iterator(folder, error); !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
+							if (it->is_regular_file(error) && it->path().extension() == ".foxanim") {
+								files.push_back(it->path().generic_string());
+							}
+						}
+					}
+					std::sort(files.begin(), files.end());
+				}
+				return files;
+			}
+
+			void DrawAnimator(Scene& scene, Entity entity, State&) {
+				Fox::Scene::AnimatorComponent& a = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::AnimatorComponent>(entity);
+				Scene::AnimatorState state;
+				scene.GetAnimatorState(entity, state);
+				ImGui::Checkbox("On", &a.enabled);
+				ImGui::SameLine();
+				if (state.rigged) ImGui::TextDisabled("Rig: %zu joints", state.joints);
+				else ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not rigged: give it a Mesh with a skinned .glb");
+
+				// The clips: each playable here, or taken off
+				ImGui::SeparatorText("Clips");
+				int remove = -1;
+				for (size_t i = 0; i < a.clips.size(); i++) {
+					ImGui::PushID(static_cast<int>(i));
+					const bool loaded = i < a.loaded.size() && a.loaded[i];
+					const bool current = loaded && a.loaded[i]->name == state.clip;
+					if (ImGui::SmallButton(current && state.playing && !state.paused ? "||" : ">")) {
+						if (current && state.playing) scene.PauseAnimation(entity, !state.paused);
+						else if (loaded) scene.PlayAnimation(entity, a.loaded[i]->name);
+					}
+					ImGui::SetItemTooltip("Play it (with the Animator's fade); playing: pause");
+					ImGui::SameLine();
+					if (loaded) {
+						ImGui::Text("%s%s", a.loaded[i]->name.c_str(), current ? "  (playing)" : "");
+						ImGui::SameLine();
+						ImGui::TextDisabled("%.2f s, %zu tracks%s", a.loaded[i]->duration, a.loaded[i]->tracks.size(), a.loaded[i]->loop ? ", loops" : "");
+					}
+					else {
+						ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s (did not load)", a.clips[i].c_str());
+					}
+					ImGui::SetItemTooltip("%s", a.clips[i].c_str());
+					ImGui::SameLine(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() + ImGui::GetCursorPosX() - ImGui::GetStyle().ItemSpacing.x);
+					if (ImGui::SmallButton("x")) remove = static_cast<int>(i);
+					ImGui::PopID();
+				}
+				if (remove >= 0) {
+					a.clips.erase(a.clips.begin() + remove);
+				}
+				if (ImGui::BeginCombo("##addClip", "Add clip...", ImGuiComboFlags_HeightLarge)) {
+					const auto& files = AnimationFiles();
+					if (files.empty()) ImGui::TextDisabled("No .foxanim files in Animations/ or Models/");
+					for (const std::string& file : files) {
+						const bool has = std::find(a.clips.begin(), a.clips.end(), file) != a.clips.end();
+						if (ImGui::Selectable(file.c_str(), has, has ? ImGuiSelectableFlags_Disabled : 0)) a.clips.push_back(file);
+					}
+					ImGui::EndCombo();
+				}
+
+				// What plays by itself
+				ImGui::SeparatorText("Playback");
+				const char* start = a.startClip.empty() ? "(the first clip)" : a.startClip.c_str();
+				if (ImGui::BeginCombo("Start clip", start)) {
+					if (ImGui::Selectable("(the first clip)", a.startClip.empty())) { a.startClip.clear(); a.started = false; }
+					for (const auto& clip : a.loaded) {
+						if (clip && ImGui::Selectable(clip->name.c_str(), clip->name == a.startClip)) { a.startClip = clip->name; a.started = false; }
+					}
+					ImGui::EndCombo();
+				}
+				if (ImGui::Checkbox("Play on start", &a.playOnStart)) a.started = false;
+				ImGui::SetItemTooltip("The start clip plays when the game starts; off: the rest pose until a script plays a clip");
+				ImGui::SameLine();
+				if (ImGui::Checkbox("Preview in editor", &a.previewInEditor)) a.started = false;
+				ImGui::DragFloat("Speed", &a.speed, 0.01f, -4.0f, 4.0f, "%.2fx");
+				ImGui::DragFloat("Fade (s)", &a.fade, 0.01f, 0.0f, 3.0f, "%.2f");
+				ImGui::SetItemTooltip("Cross fade when a clip changes (scripts may give their own)");
+
+				// Now: the clip playing, scrubbed by hand
+				if (!state.clip.empty()) {
+					float time = state.time;
+					ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() * 3.0f);
+					if (ImGui::SliderFloat("##time", &time, 0.0f, std::max(state.duration, 0.001f), "%.2f s")) {
+						scene.PauseAnimation(entity, true);
+						scene.SeekAnimation(entity, time);
+					}
+					ImGui::SameLine();
+					if (ImGui::Button(state.paused ? "Resume" : "Pause")) scene.PauseAnimation(entity, !state.paused);
+					ImGui::SameLine();
+					if (ImGui::Button("Rest")) scene.StopAnimation(entity, a.fade);
+					ImGui::SetItemTooltip("Back to the rest pose");
+				}
+				if (!a.problem.empty()) {
+					ImGui::PushTextWrapPos(0.0f);
+					ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", a.problem.c_str());
+					ImGui::PopTextWrapPos();
+				}
+				if (state.rigged && ImGui::TreeNode("Joints")) {
+					for (const std::string& joint : scene.GetJointNames(entity)) ImGui::BulletText("%s", joint.c_str());
+					ImGui::TreePop();
+				}
+			}
+
 			void DrawDestructible(Scene& scene, Entity entity, State&) {
 				Fox::Scene::DestructibleComponent& d = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::DestructibleComponent>(entity);
 				ImGui::Checkbox("On", &d.enabled);
@@ -2052,6 +2164,17 @@ namespace Fox {
 					},
 					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<CameraComponent>(entity); },
 					DrawCamera,
+				},
+				{
+					"Animator", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::AnimatorComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Animator (plays a rigged model's clips)")) {
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::AnimatorComponent>(entity);
+						}
+					},
+					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::AnimatorComponent>(entity); },
+					DrawAnimator,
 				},
 				{
 					"Destructible", true,

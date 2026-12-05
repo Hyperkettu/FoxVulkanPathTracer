@@ -61,6 +61,7 @@
 #include "FoxVulkanPathTracer/Graphics/Geometry/Spline.h"
 #include "FoxVulkanPathTracer/Graphics/Geometry/TreeGenerator.h"
 #include "FoxVulkanPathTracer/Animation/WindSkeleton.h"
+#include "FoxVulkanPathTracer/Animation/SkeletalAnimation.h"
 
 #include "FoxVulkanPathTracer/Graphics/Vulkan/CommandList.h"
 

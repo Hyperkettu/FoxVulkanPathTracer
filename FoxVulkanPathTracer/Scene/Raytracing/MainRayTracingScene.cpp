@@ -83,6 +83,7 @@ namespace Fox {
 				graph.UpdateTransforms();
 				Clear();
 				objectEntities.clear();
+				rigged.clear();
 				std::string problems;
 
 				auto& registry = graph.GetRegistry();
@@ -119,7 +120,11 @@ namespace Fox {
 							continue;
 						}
 						try {
-							AddMesh(LoadModel(mesh->file, mesh->displacement), world, name);
+							// Rigged (the file has a skin): a skinned mesh, posed by its Animator
+							const auto& model = LoadModel(mesh->file, mesh->displacement);
+							if (!model.GetSkin() || !PlaceRigged(entity, mesh->file, model, world, name, problems)) {
+								AddMesh(model, world, name);
+							}
 							placed(entity, *mesh, world);
 						}
 						catch (const std::exception& e) {
@@ -735,6 +740,7 @@ namespace Fox {
 					UpdatePhysics(step);
 					graph.UpdateTransforms();
 				}
+				UpdateAnimators(step);
 				SyncMeshes();
 				SyncDestructibles();
 				UpdateClutter(dt);

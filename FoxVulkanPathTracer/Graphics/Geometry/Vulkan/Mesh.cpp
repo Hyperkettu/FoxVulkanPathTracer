@@ -19,11 +19,14 @@ namespace Fox {
                     std::vector<Fox::Core::Loaders::GLTF::SubmeshData> submeshes;
 
                     Fox::Platform::Splash::SetStatus("Loading " + filePath);
-                    if (!Fox::Core::Loaders::GLTF::GLTFLoader::LoadGLTFBinaryFile(filePath, vertices, indices, materials, textures, lights, cameras, instances, submeshes)) {
+                    auto skinData = std::make_shared<Fox::Core::Loaders::GLTF::SkinData>();
+                    if (!Fox::Core::Loaders::GLTF::GLTFLoader::LoadGLTFBinaryFile(filePath, vertices, indices, materials, textures, lights, cameras, instances, submeshes, skinData.get())) {
                         throw std::runtime_error("Failed to load model: " + filePath);
                     }
+                    // Rigged: its vertices follow the skin (displacement would make new vertices without joints)
+                    skin = skinData->joints.empty() ? nullptr : skinData;
 
-                    if (displacement.enabled) {
+                    if (displacement.enabled && !skin) {
                         Fox::Platform::Splash::SetStatus("Adding surface detail to " + filePath);
                         const auto start = std::chrono::steady_clock::now();
                         const Fox::Graphics::Geometry::DisplacementStats stats =
