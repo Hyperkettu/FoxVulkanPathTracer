@@ -428,6 +428,21 @@ namespace Fox
 
         /// <summary>The entity's UI button (UIButtonComponent) was clicked since the last frame</summary>
         public static bool Clicked(Entity entity) => Native.Api->UIClicked(entity.Id) != 0;
+
+        /// <summary>Takes a UI layout state machine (UIStateMachineComponent, on the entity or above it) to a state, with
+        /// its transition: "Menu", or "Machine: Menu" for the machine on the entity of that name</summary>
+        public static void SetState(Entity entity, string state)
+        {
+            fixed (byte* p = Native.Utf8(state ?? "")) Native.Api->SetUIState(entity.Id, p);
+        }
+
+        /// <summary>The state the entity's UI layout state machine is in (or going to); empty when it drives nothing</summary>
+        public static string GetState(Entity entity)
+        {
+            byte* buffer = stackalloc byte[256];
+            int length = Native.Api->GetUIState(entity.Id, buffer, 256);
+            return length > 0 ? System.Text.Encoding.UTF8.GetString(buffer, Math.Min(length, 255)) : "";
+        }
     }
 
     public static unsafe class Audio

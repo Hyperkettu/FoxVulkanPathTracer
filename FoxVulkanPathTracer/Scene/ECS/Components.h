@@ -511,6 +511,9 @@ namespace Fox {
 			// on). In edit mode and play mode alike, no script needed: e.g. a "Rain" emitter, inactive in the scene.
 			std::string activateOnClick;
 			float activeSeconds = 10.0f;
+			// A UI layout state to go to on a click: "State" (the nearest state machine above the button, else the first
+			// that has the state) or "Machine: State" (the machine on the entity of that name)
+			std::string stateOnClick;
 			glm::vec3 hoverTint{ 1.0f, 0.85f, 0.6f };
 			float hoverScale = 1.06f;
 			float pressedScale = 0.94f;
@@ -521,6 +524,69 @@ namespace Fox {
 			bool clicked = false;         // In the frame it was clicked (until the next UI frame)
 			uint32_t clicks = 0;
 			std::vector<std::pair<Fox::ECS::Entity, float>> activated; // What it switched on, and the seconds left
+		};
+
+		// A layout state machine for the UI elements under its entity: named states, each a layout of the elements (their
+		// UILayout and an alpha), and animated transitions between them. Going to a state (a button's stateOnClick, a
+		// script's UI.SetState, a state's own next after its hold time) moves every element from where it is to where
+		// the state has it, each starting a stagger after the one before (in an order), with an easing, and with combo
+		// effects on the way: an arc (a swoop to the side of its path), spins, a pop (a scale bump) and a fade dip. An
+		// element a state has no pose for keeps its own layout there. The machine drives the layouts only once a state
+		// is chosen (in play mode: its initial state when the game starts); the elements' own layouts are what is
+		// edited, and a state is captured from them (or applied to them to edit it). Step animations (UIAnimation)
+		// still play on top.
+		struct UIStateMachineComponent {
+			using Easing = UIAnimationComponent::Easing;
+			struct Pose {
+				std::string element;      // The name of a UI element under the machine's entity
+				UILayout layout;
+				float alpha = 1.0f;       // 0: hidden in this state (it fades)
+			};
+			struct State {
+				std::string name = "State";
+				std::vector<Pose> poses;
+				std::string next;         // Goes on to this state by itself after hold seconds (a sequence); empty: stays
+				float hold = 1.0f;
+			};
+			enum class Order { InOrder, Reverse, FromCenter, Random };
+			struct Transition {
+				std::string from = "*";   // A state's name, or * for any
+				std::string to;
+				float duration = 0.6f;    // Seconds, each element
+				Easing easing = Easing::CubicInOut;
+				float stagger = 0.05f;    // Seconds between one element's start and the next's
+				Order order = Order::InOrder;
+				float arc = 0.0f;         // Pixels: swoops this far to the side of its path half way (negative: the other side)
+				int spins = 0;            // Whole turns on the way
+				float pop = 0.0f;         // Scale bump half way (0.2: a fifth larger)
+				float fade = 0.0f;        // Alpha dip half way (0..1)
+			};
+
+			bool enabled = true;
+			std::vector<State> states;
+			std::vector<Transition> transitions; // The first matching one; none matching: the default
+			Transition defaultTransition;
+			std::string initial;          // The state the game starts in; empty: the first
+
+			// Set by the UI (and by buttons and scripts: requested)
+			std::string requested;        // Go to this state (taken on the next UI frame)
+			std::string current;          // Empty: not driving the layouts
+			std::string previous;
+			bool transitioning = false;
+			Transition active;            // The transition playing
+			float time = 0.0f;            // Into it
+			float stateTime = 0.0f;       // In the current state since arriving
+			std::vector<Pose> fromPoses;  // Where the elements were when it started (also mid-way: it starts from there)
+			std::vector<Pose> shownPoses; // Where they were drawn last frame
+
+			const State* FindState(const std::string& name) const {
+				for (const State& state : states) if (state.name == name) return &state;
+				return nullptr;
+			}
+			State* FindState(const std::string& name) {
+				for (State& state : states) if (state.name == name) return &state;
+				return nullptr;
+			}
 		};
 
 		// One particle of a ParticleComponent (simulated on the CPU, MainRayTracingScene::UpdateParticles)

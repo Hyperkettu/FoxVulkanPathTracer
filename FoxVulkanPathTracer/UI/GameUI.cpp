@@ -207,6 +207,102 @@ namespace Fox {
 				return placed;
 			}
 
+			// --- Layout state machines ---
+
+			using Machine = Fox::Scene::UIStateMachineComponent;
+
+			// An element's layout and alpha as its state machine has it this frame
+			struct LayoutOverride {
+				UILayout layout;
+				float alpha = 1.0f;
+			};
+
+			UILayout MixLayouts(const UILayout& a, const UILayout& b, float t) {
+				UILayout mixed = b;
+				mixed.anchorMin = glm::mix(a.anchorMin, b.anchorMin, t);
+				mixed.anchorMax = glm::mix(a.anchorMax, b.anchorMax, t);
+				mixed.offset = glm::mix(a.offset, b.offset, t);
+				mixed.size = glm::mix(a.size, b.size, t);
+				mixed.pivot = glm::mix(a.pivot, b.pivot, t);
+				mixed.rotation = glm::mix(a.rotation, b.rotation, t);
+				mixed.scale = glm::mix(a.scale, b.scale, t);
+				mixed.layer = t < 0.5f ? a.layer : b.layer;
+				return mixed;
+			}
+
+			// 0..1 from a name: a fixed "random" order
+			float NameHash(const std::string& name) {
+				uint32_t hash = 2166136261u;
+				for (char c : name) { hash ^= static_cast<uint8_t>(c); hash *= 16777619u; }
+				return static_cast<float>(hash % 100003u) / 100003.0f;
+			}
+
+			// Where each element of the transition is at its time: from where it was to where the state has it, each
+			// starting its stagger after the one before (in the transition's order), with the combo effects on the way.
+			// own: an element's own layout (for one a pose is missing for). done: every element has arrived.
+			std::vector<Machine::Pose> EvaluateTransition(const Machine& machine, const Machine::State& target,
+				const std::function<bool(const std::string&, Machine::Pose&)>& own, bool& done) {
+				const Machine::Transition& t = machine.active;
+				std::vector<std::string> elements;
+				for (const Machine::Pose& pose : target.poses) elements.push_back(pose.element);
+				for (const Machine::Pose& pose : machine.fromPoses) {
+					if (std::find(elements.begin(), elements.end(), pose.element) == elements.end()) elements.push_back(pose.element);
+				}
+				const int n = static_cast<int>(elements.size());
+				std::vector<int> order(n), rank(n);
+				for (int i = 0; i < n; i++) order[i] = i;
+				switch (t.order) {
+				case Machine::Order::Reverse: std::reverse(order.begin(), order.end()); break;
+				case Machine::Order::FromCenter: {
+					const float centre = 0.5f * static_cast<float>(n - 1);
+					std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return std::abs(a - centre) < std::abs(b - centre); });
+					break;
+				}
+				case Machine::Order::Random:
+					std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return NameHash(elements[a]) < NameHash(elements[b]); });
+					break;
+				default: break;
+				}
+				for (int k = 0; k < n; k++) rank[order[k]] = k;
+
+				auto find = [](const std::vector<Machine::Pose>& poses, const std::string& name) -> const Machine::Pose* {
+					for (const Machine::Pose& pose : poses) if (pose.element == name) return &pose;
+					return nullptr;
+				};
+				done = true;
+				std::vector<Machine::Pose> result;
+				const float duration = std::max(t.duration, 1e-3f);
+				for (int i = 0; i < n; i++) {
+					Machine::Pose from, to;
+					if (const Machine::Pose* pose = find(machine.fromPoses, elements[i])) from = *pose;
+					else if (!own(elements[i], from)) continue;
+					if (const Machine::Pose* pose = find(target.poses, elements[i])) to = *pose;
+					else if (!own(elements[i], to)) continue;
+
+					const float linear = std::clamp((machine.time - std::max(t.stagger, 0.0f) * static_cast<float>(rank[i])) / duration, 0.0f, 1.0f);
+					if (linear < 1.0f) done = false;
+					const float eased = Fox::UI::Ease(t.easing, linear);
+					const float bump = std::sin(glm::pi<float>() * linear); // 0 at both ends, 1 half way
+
+					Machine::Pose pose;
+					pose.element = elements[i];
+					pose.layout = MixLayouts(from.layout, to.layout, eased);
+					pose.alpha = glm::mix(from.alpha, to.alpha, std::clamp(eased, 0.0f, 1.0f));
+					// Combo effects on the way
+					if (t.arc != 0.0f) {
+						const glm::vec2 path = to.layout.offset - from.layout.offset;
+						const float length = glm::length(path);
+						const glm::vec2 side = length > 1e-3f ? glm::vec2(-path.y, path.x) / length : glm::vec2(0.0f, -1.0f);
+						pose.layout.offset += side * t.arc * bump;
+					}
+					pose.layout.rotation += 360.0f * static_cast<float>(t.spins) * eased;
+					pose.layout.scale *= 1.0f + t.pop * bump;
+					pose.alpha *= 1.0f - std::clamp(t.fade, 0.0f, 1.0f) * bump;
+					result.push_back(pose);
+				}
+				return result;
+			}
+
 			int TextureOf(Fox::Scene::TextureLibrary& library, const std::string& fill, const std::string& mask, std::string& problem) {
 				if (fill.empty() && mask.empty()) return -1;
 				try {
@@ -534,6 +630,42 @@ namespace Fox {
 			}
 		}
 
+		bool RequestUIState(Fox::Scene::RayTracing::MainRayTracingScene& scene, Fox::ECS::Entity from, const std::string& spec) {
+			auto& graph = scene.GetSceneGraph();
+			auto& registry = graph.GetRegistry();
+			std::string machineName, state = spec;
+			if (const size_t colon = spec.find(':'); colon != std::string::npos) {
+				machineName = spec.substr(0, colon);
+				state = spec.substr(colon + 1);
+			}
+			auto trim = [](std::string& s) { s.erase(0, s.find_first_not_of(" \t")); s.erase(s.find_last_not_of(" \t") + 1); };
+			trim(machineName);
+			trim(state);
+			if (state.empty()) return false;
+			Fox::Scene::UIStateMachineComponent* target = nullptr;
+			if (!machineName.empty()) {
+				// The machine on the entity of that name
+				registry.Each<Fox::Scene::UIStateMachineComponent>([&](Fox::ECS::Entity e, Fox::Scene::UIStateMachineComponent& machine) {
+					if (!target && graph.GetName(e) == machineName) target = &machine;
+				});
+			}
+			else {
+				// The nearest above (or on) the entity, else the first that has the state
+				for (Fox::ECS::Entity up = from; !target && graph.IsValid(up); up = graph.GetParent(up)) {
+					target = registry.TryGet<Fox::Scene::UIStateMachineComponent>(up);
+				}
+				if (target && !target->FindState(state)) target = nullptr;
+				if (!target) {
+					registry.Each<Fox::Scene::UIStateMachineComponent>([&](Fox::ECS::Entity, Fox::Scene::UIStateMachineComponent& machine) {
+						if (!target && machine.FindState(state)) target = &machine;
+					});
+				}
+			}
+			if (!target || !target->FindState(state)) return false;
+			target->requested = state;
+			return true;
+		}
+
 		void Shutdown() {
 			canvasJobs.clear(); // Waits for the pictures being drawn
 			canvasLists.clear();
@@ -612,6 +744,95 @@ namespace Fox {
 				std::stable_sort(list.begin(), list.end(), [&](size_t a, size_t b) { return nodes[a].layer < nodes[b].layer; });
 			};
 
+			// --- Layout state machines: the layouts of the elements under each, this frame ---
+			std::unordered_map<uint64_t, LayoutOverride> overrides;
+			registry.Each<Machine>([&](Entity machineEntity, Machine& machine) {
+				std::unordered_map<std::string, Entity> named;
+				for (Entity e : graph.Subtree(machineEntity)) {
+					if (e != machineEntity && isElement(e)) named.emplace(graph.GetName(e), e);
+				}
+				auto own = [&](const std::string& name, Machine::Pose& pose) {
+					auto it = named.find(name);
+					if (it == named.end()) return false;
+					pose.element = name;
+					pose.alpha = 1.0f;
+					if (const SpriteComponent* sprite = registry.TryGet<SpriteComponent>(it->second)) pose.layout = sprite->layout;
+					else pose.layout = registry.Get<TextComponent>(it->second).layout;
+					return true;
+				};
+				// Play starting: its initial state at once; stopping: the elements' own layouts again
+				if (switched) {
+					machine.transitioning = false;
+					machine.current.clear();
+					machine.previous.clear();
+					machine.requested.clear();
+					machine.shownPoses.clear();
+					machine.stateTime = 0.0f;
+					if (playing && machine.enabled && !machine.states.empty()) {
+						machine.current = machine.FindState(machine.initial) ? machine.initial : machine.states.front().name;
+					}
+				}
+				if (!machine.enabled) {
+					machine.current.clear();
+					machine.transitioning = false;
+					machine.shownPoses.clear();
+					return;
+				}
+				// A state asked for: a transition from where everything is drawn now (also half way through another)
+				if (!machine.requested.empty()) {
+					const std::string to = machine.requested;
+					machine.requested.clear();
+					if (machine.FindState(to) && (to != machine.current || machine.transitioning)) {
+						machine.fromPoses = machine.shownPoses;
+						machine.active = machine.defaultTransition;
+						for (const Machine::Transition& transition : machine.transitions) {
+							if ((transition.from == "*" || transition.from == machine.current) && transition.to == to) {
+								machine.active = transition;
+								break;
+							}
+						}
+						machine.active.to = to;
+						machine.previous = machine.current;
+						machine.current = to;
+						machine.transitioning = true;
+						machine.time = 0.0f;
+						machine.stateTime = 0.0f;
+					}
+				}
+				const Machine::State* state = machine.FindState(machine.current);
+				if (!state) {
+					machine.current.clear();
+					machine.transitioning = false;
+					machine.shownPoses.clear();
+					return;
+				}
+				const float step = std::clamp(deltaTime, 0.0f, 0.25f);
+				std::vector<Machine::Pose> shown;
+				if (machine.transitioning) {
+					machine.time += step;
+					bool done = false;
+					shown = EvaluateTransition(machine, *state, own, done);
+					if (done) {
+						machine.transitioning = false;
+						machine.stateTime = 0.0f;
+						shown = state->poses;
+					}
+				}
+				else {
+					shown = state->poses;
+					// A sequence: on to its next state after its hold
+					machine.stateTime += step;
+					if (!state->next.empty() && machine.stateTime >= state->hold && machine.FindState(state->next)) {
+						machine.requested = state->next;
+					}
+				}
+				machine.shownPoses = shown;
+				for (const Machine::Pose& pose : shown) {
+					auto it = named.find(pose.element);
+					if (it != named.end()) overrides[EntityKey(it->second)] = { pose.layout, pose.alpha };
+				}
+			});
+
 			// --- Buttons: last frame's hover and press shape this one; clicks are the frame's ---
 			struct Hit { Entity entity; glm::mat3 toLocal; glm::vec2 rectMin, rectSize; };
 			registry.Each<Fox::Scene::UIButtonComponent>([&](Entity, Fox::Scene::UIButtonComponent& button) {
@@ -632,6 +853,10 @@ namespace Fox {
 				Node& node = nodes[index];
 				const UIAnimationComponent* animation = registry.TryGet<UIAnimationComponent>(node.entity);
 				Animated animated = animation ? Evaluate(*animation) : Animated{};
+				// Its state machine's layout this frame, if one drives it
+				const auto driven = overrides.find(EntityKey(node.entity));
+				const LayoutOverride* layoutOverride = driven != overrides.end() ? &driven->second : nullptr;
+				if (layoutOverride) animated.alpha *= layoutOverride->alpha;
 				Fox::Scene::UIButtonComponent* button = registry.TryGet<Fox::Scene::UIButtonComponent>(node.entity);
 				if (button && button->enabled && button->hovered) {
 					animated.scale *= button->pressed ? button->pressedScale : button->hoverScale;
@@ -646,7 +871,7 @@ namespace Fox {
 						sprite->texture = TextureOf(library, sprite->image, sprite->mask, sprite->problem);
 						if (sprite->texture >= 0) TextureFiles()[sprite->texture] = { sprite->image, sprite->mask };
 					}
-					UILayout layout = sprite->layout;
+					UILayout layout = layoutOverride ? layoutOverride->layout : sprite->layout;
 					// Keeping the image's proportions: the width from the height (not when stretched across)
 					const auto& textures = Fox::Graphics::Managers::Vulkan::TextureManager::Get().GetBindlessTextureArray();
 					if (sprite->keepAspect && sprite->texture >= 0 && sprite->texture < static_cast<int>(textures.size())
@@ -663,7 +888,7 @@ namespace Fox {
 					glm::vec2 natural(0.0f);
 					const bool ready = PrepareText(text, pixels);
 					if (ready && text.cache) natural = (text.cache->max - text.cache->min) * pixels;
-					placed = Place(text.layout, parent, natural, false, unit, animated);
+					placed = Place(layoutOverride ? layoutOverride->layout : text.layout, parent, natural, false, unit, animated);
 					if (ready) {
 						DrawUIText(text, placed, pixels, library, target, textureOf);
 						if (text.uiTexture >= 0) TextureFiles()[text.uiTexture] = { text.fill, text.mask };
@@ -822,6 +1047,8 @@ namespace Fox {
 								else button.activated.push_back({ e, button.activeSeconds });
 							}
 						});
+						// A layout state to go to
+						if (!button.stateOnClick.empty()) RequestUIState(scene, entity, button.stateOnClick);
 						// Play the named entities' animations (and their children's) from the start
 						std::string names = button.playOnClick;
 						size_t start = 0;

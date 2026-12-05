@@ -22,6 +22,11 @@ namespace Fox {
 		void DrawGameUI(Fox::Scene::RayTracing::MainRayTracingScene& scene, ImDrawList* list, ImVec2 display, float deltaTime,
 			const std::function<ImTextureID(int)>& texture, const glm::vec3& mouseOrigin, const glm::vec3& mouseDirection);
 
+		// Asks a UI layout state machine to go to a state (taken by the next UI frame, with its transition): spec is "State"
+		// (the nearest machine above or on from, else the first that has the state) or "Machine: State" (the machine on
+		// the entity of that name). False if there is no such state.
+		bool RequestUIState(Fox::Scene::RayTracing::MainRayTracingScene& scene, Fox::ECS::Entity from, const std::string& spec);
+
 		// The mouse is over a UI button (last frame): the editor then leaves the click to it (no selecting through it)
 		bool PointerOverButton();
 		// Some UI button is on the screen (last frame): outside edit mode the pointer is then freed to click it

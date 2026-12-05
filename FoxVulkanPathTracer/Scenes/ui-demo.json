@@ -1,0 +1,3434 @@
+{
+  "version": 2,
+  "camera": {
+    "position": [
+      0.5,
+      2.2,
+      -8.5
+    ],
+    "target": [
+      0.5,
+      1.6,
+      1.5
+    ]
+  },
+  "environment": {
+    "ground": true,
+    "groundHeight": 0.0,
+    "groundMaterial": {
+      "color": [
+        0.32,
+        0.3,
+        0.27
+      ],
+      "roughness": 0.8,
+      "metallic": 0.0
+    },
+    "sun": true,
+    "sunDirection": [
+      0.5,
+      0.65,
+      -0.55
+    ],
+    "sunColor": [
+      1.0,
+      0.85,
+      0.7
+    ],
+    "sunIntensity": 12.0,
+    "sunAngularRadius": 0.8
+  },
+  "entities": [
+    {
+      "name": "Curtain",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "transform": {
+          "position": [
+            -2.2,
+            3.2,
+            1.5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "cloth": {
+          "size": [
+            2.0,
+            2.6
+          ],
+          "resolution": 40,
+          "pins": "topEdge",
+          "density": 0.3,
+          "bend": 0.8,
+          "windSpeed": 1.5,
+          "texture": "Textures/fabric/fabric_albedo.png",
+          "tiling": [
+            2.0,
+            2.6
+          ],
+          "color": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "Flag",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "transform": {
+          "position": [
+            4.2,
+            3.6,
+            2.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "cloth": {
+          "size": [
+            1.8,
+            1.2
+          ],
+          "resolution": 36,
+          "pins": "leftEdge",
+          "density": 0.15,
+          "bend": 2.0,
+          "windSpeed": 7.0,
+          "color": [
+            0.75,
+            0.08,
+            0.06
+          ],
+          "roughness": 0.7
+        }
+      }
+    },
+    {
+      "name": "Sheet",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "transform": {
+          "position": [
+            -6.0,
+            1.9,
+            2.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "cloth": {
+          "size": [
+            2.2,
+            2.2
+          ],
+          "resolution": 48,
+          "flat": true,
+          "pins": "none",
+          "density": 0.2,
+          "bend": 1.0,
+          "windSpeed": 0.0,
+          "friction": 0.8,
+          "drag": 0.4,
+          "color": [
+            0.86,
+            0.85,
+            0.82
+          ]
+        }
+      }
+    },
+    {
+      "name": "Sheet ball",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "transform": {
+          "position": [
+            -6.0,
+            0.8,
+            2.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "mesh": {
+          "type": "sphere",
+          "enabled": true,
+          "radius": 0.8,
+          "material": {
+            "color": [
+              0.2,
+              0.35,
+              0.6
+            ],
+            "roughness": 0.4,
+            "metallic": 0.0
+          }
+        },
+        "physics": {
+          "enabled": true,
+          "motion": 0,
+          "shape": 0
+        }
+      }
+    },
+    {
+      "name": "Net",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "transform": {
+          "position": [
+            1.2,
+            1.4,
+            1.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "cloth": {
+          "size": [
+            2.4,
+            2.4
+          ],
+          "resolution": 40,
+          "flat": true,
+          "pins": "corners",
+          "density": 0.35,
+          "bend": 0.3,
+          "windSpeed": 1.0,
+          "tearable": true,
+          "tearStrain": 1.5,
+          "texture": "Textures/fabric/fabric_albedo.png",
+          "tiling": [
+            2.4,
+            2.4
+          ],
+          "color": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "Heavy ball",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "transform": {
+          "position": [
+            1.2,
+            4.5,
+            1.0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "mesh": {
+          "type": "sphere",
+          "enabled": true,
+          "radius": 0.35,
+          "material": {
+            "color": [
+              0.75,
+              0.7,
+              0.62
+            ],
+            "roughness": 0.3,
+            "metallic": 0.0
+          }
+        },
+        "physics": {
+          "enabled": true,
+          "motion": 1,
+          "shape": 0,
+          "density": 3000.0
+        }
+      }
+    },
+    {
+      "name": "UI",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "uiStateMachine": {
+          "enabled": true,
+          "initial": "Hidden",
+          "states": [
+            {
+              "name": "Hidden",
+              "poses": [
+                {
+                  "element": "Logo",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      -760
+                    ],
+                    "size": [
+                      360,
+                      240
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.6,
+                      0.6
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Title",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -1400,
+                      -160
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Subtitle",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      1400,
+                      -95
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Play button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -1300,
+                      10
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Options button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      1300,
+                      110
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Credits button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -1300,
+                      210
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Quit button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      1300,
+                      310
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Options panel",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      1500,
+                      40
+                    ],
+                    "size": [
+                      760,
+                      520
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Credits panel",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      1300
+                    ],
+                    "size": [
+                      820,
+                      480
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Version badge",
+                  "layout": {
+                    "anchorMin": [
+                      1.0,
+                      1.0
+                    ],
+                    "anchorMax": [
+                      1.0,
+                      1.0
+                    ],
+                    "offset": [
+                      -30,
+                      120
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      1.0,
+                      1.0
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                }
+              ],
+              "next": "Main",
+              "hold": 0.35
+            },
+            {
+              "name": "Main",
+              "poses": [
+                {
+                  "element": "Logo",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      -330
+                    ],
+                    "size": [
+                      360,
+                      240
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Title",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      -160
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Subtitle",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      -95
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Play button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      10
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Options button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      110
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Credits button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      210
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Quit button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      310
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Options panel",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      1500,
+                      40
+                    ],
+                    "size": [
+                      760,
+                      520
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Credits panel",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      1300
+                    ],
+                    "size": [
+                      820,
+                      480
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Version badge",
+                  "layout": {
+                    "anchorMin": [
+                      1.0,
+                      1.0
+                    ],
+                    "anchorMax": [
+                      1.0,
+                      1.0
+                    ],
+                    "offset": [
+                      -30,
+                      -24
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      1.0,
+                      1.0
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                }
+              ],
+              "next": "",
+              "hold": 1.0
+            },
+            {
+              "name": "Options",
+              "poses": [
+                {
+                  "element": "Logo",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -640,
+                      -400
+                    ],
+                    "size": [
+                      360,
+                      240
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.45,
+                      0.45
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Title",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -420,
+                      -405
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.55,
+                      0.55
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Subtitle",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -420,
+                      -355
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.8,
+                      0.8
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Play button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -560,
+                      -170
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.75,
+                      0.75
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Options button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -560,
+                      -90
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.75,
+                      0.75
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Credits button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -560,
+                      -10
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.75,
+                      0.75
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Quit button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -560,
+                      70
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.75,
+                      0.75
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Options panel",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      230,
+                      40
+                    ],
+                    "size": [
+                      760,
+                      520
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Credits panel",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      1300
+                    ],
+                    "size": [
+                      820,
+                      480
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Version badge",
+                  "layout": {
+                    "anchorMin": [
+                      1.0,
+                      1.0
+                    ],
+                    "anchorMax": [
+                      1.0,
+                      1.0
+                    ],
+                    "offset": [
+                      -30,
+                      -24
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      1.0,
+                      1.0
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                }
+              ],
+              "next": "",
+              "hold": 1.0
+            },
+            {
+              "name": "Credits",
+              "poses": [
+                {
+                  "element": "Logo",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      -400
+                    ],
+                    "size": [
+                      360,
+                      240
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.62,
+                      0.62
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Title",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      -250
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.75,
+                      0.75
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Subtitle",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      -200
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      0.8,
+                      0.8
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Play button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -480,
+                      720
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": -25,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Options button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -160,
+                      760
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 15,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Credits button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      160,
+                      740
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": -10,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Quit button",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      480,
+                      780
+                    ],
+                    "size": [
+                      420,
+                      84
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 30,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Options panel",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      -1500,
+                      40
+                    ],
+                    "size": [
+                      760,
+                      520
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 0.0
+                },
+                {
+                  "element": "Credits panel",
+                  "layout": {
+                    "anchorMin": [
+                      0.5,
+                      0.5
+                    ],
+                    "anchorMax": [
+                      0.5,
+                      0.5
+                    ],
+                    "offset": [
+                      0,
+                      120
+                    ],
+                    "size": [
+                      820,
+                      480
+                    ],
+                    "pivot": [
+                      0.5,
+                      0.5
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                },
+                {
+                  "element": "Version badge",
+                  "layout": {
+                    "anchorMin": [
+                      1.0,
+                      1.0
+                    ],
+                    "anchorMax": [
+                      1.0,
+                      1.0
+                    ],
+                    "offset": [
+                      -30,
+                      -24
+                    ],
+                    "size": [
+                      128,
+                      128
+                    ],
+                    "pivot": [
+                      1.0,
+                      1.0
+                    ],
+                    "rotation": 0.0,
+                    "scale": [
+                      1.0,
+                      1.0
+                    ],
+                    "layer": 0
+                  },
+                  "alpha": 1.0
+                }
+              ],
+              "next": "",
+              "hold": 1.0
+            }
+          ],
+          "transitions": [
+            {
+              "from": "Hidden",
+              "to": "Main",
+              "duration": 0.75,
+              "easing": "backOut",
+              "stagger": 0.09,
+              "order": "inOrder",
+              "arc": 140.0,
+              "spins": 0,
+              "pop": 0.22,
+              "fade": 0.0
+            },
+            {
+              "from": "Main",
+              "to": "Options",
+              "duration": 0.7,
+              "easing": "cubicInOut",
+              "stagger": 0.045,
+              "order": "reverse",
+              "arc": 240.0,
+              "spins": 0,
+              "pop": 0.0,
+              "fade": 0.25
+            },
+            {
+              "from": "Main",
+              "to": "Credits",
+              "duration": 0.95,
+              "easing": "expoOut",
+              "stagger": 0.05,
+              "order": "random",
+              "arc": 90.0,
+              "spins": 1,
+              "pop": 0.35,
+              "fade": 0.0
+            },
+            {
+              "from": "*",
+              "to": "Main",
+              "duration": 1.05,
+              "easing": "elasticOut",
+              "stagger": 0.045,
+              "order": "fromCenter",
+              "arc": 0.0,
+              "spins": 0,
+              "pop": 0.0,
+              "fade": 0.0
+            },
+            {
+              "from": "*",
+              "to": "Hidden",
+              "duration": 0.55,
+              "easing": "backIn",
+              "stagger": 0.04,
+              "order": "reverse",
+              "arc": 0.0,
+              "spins": -1,
+              "pop": -0.3,
+              "fade": 0.0
+            }
+          ],
+          "defaultTransition": {
+            "from": "*",
+            "to": "",
+            "duration": 0.6,
+            "easing": "cubicInOut",
+            "stagger": 0.05,
+            "order": "inOrder",
+            "arc": 0.0,
+            "spins": 0,
+            "pop": 0.0,
+            "fade": 0.0
+          }
+        }
+      }
+    },
+    {
+      "name": "Logo",
+      "active": true,
+      "parent": 6,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "sprite": {
+          "color": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "keepAspect": true,
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0,
+              -330
+            ],
+            "size": [
+              360,
+              240
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          },
+          "image": "Textures/Fox Engine Logo.png"
+        }
+      }
+    },
+    {
+      "name": "Title",
+      "active": true,
+      "parent": 6,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "FOX ENGINE",
+          "size": 96,
+          "align": 1,
+          "color": [
+            1.0,
+            0.6,
+            0.15,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0,
+              -160
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Subtitle",
+      "active": true,
+      "parent": 6,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "UI LAYOUT STATES",
+          "size": 34,
+          "align": 1,
+          "color": [
+            0.62,
+            0.72,
+            0.9,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0,
+              -95
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Play button",
+      "active": true,
+      "parent": 6,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "sprite": {
+          "color": [
+            0.07,
+            0.14,
+            0.3,
+            0.92
+          ],
+          "keepAspect": false,
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0,
+              10
+            ],
+            "size": [
+              420,
+              84
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        },
+        "uiButton": {
+          "stateOnClick": "Hidden",
+          "hoverTint": [
+            1.0,
+            0.8,
+            0.45
+          ],
+          "hoverScale": 1.07,
+          "pressedScale": 0.93
+        }
+      }
+    },
+    {
+      "name": "Play button label",
+      "active": true,
+      "parent": 10,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "PLAY",
+          "size": 44,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Options button",
+      "active": true,
+      "parent": 6,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "sprite": {
+          "color": [
+            0.07,
+            0.14,
+            0.3,
+            0.92
+          ],
+          "keepAspect": false,
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0,
+              110
+            ],
+            "size": [
+              420,
+              84
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        },
+        "uiButton": {
+          "stateOnClick": "Options",
+          "hoverTint": [
+            1.0,
+            0.8,
+            0.45
+          ],
+          "hoverScale": 1.07,
+          "pressedScale": 0.93
+        }
+      }
+    },
+    {
+      "name": "Options button label",
+      "active": true,
+      "parent": 12,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "OPTIONS",
+          "size": 44,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Credits button",
+      "active": true,
+      "parent": 6,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "sprite": {
+          "color": [
+            0.07,
+            0.14,
+            0.3,
+            0.92
+          ],
+          "keepAspect": false,
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0,
+              210
+            ],
+            "size": [
+              420,
+              84
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        },
+        "uiButton": {
+          "stateOnClick": "Credits",
+          "hoverTint": [
+            1.0,
+            0.8,
+            0.45
+          ],
+          "hoverScale": 1.07,
+          "pressedScale": 0.93
+        }
+      }
+    },
+    {
+      "name": "Credits button label",
+      "active": true,
+      "parent": 14,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "CREDITS",
+          "size": 44,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Quit button",
+      "active": true,
+      "parent": 6,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "sprite": {
+          "color": [
+            0.07,
+            0.14,
+            0.3,
+            0.92
+          ],
+          "keepAspect": false,
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0,
+              310
+            ],
+            "size": [
+              420,
+              84
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        },
+        "uiButton": {
+          "stateOnClick": "Hidden",
+          "hoverTint": [
+            1.0,
+            0.8,
+            0.45
+          ],
+          "hoverScale": 1.07,
+          "pressedScale": 0.93
+        }
+      }
+    },
+    {
+      "name": "Quit button label",
+      "active": true,
+      "parent": 16,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "QUIT",
+          "size": 44,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Options panel",
+      "active": true,
+      "parent": 6,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "sprite": {
+          "color": [
+            0.03,
+            0.06,
+            0.13,
+            0.9
+          ],
+          "keepAspect": false,
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              1500,
+              40
+            ],
+            "size": [
+              760,
+              520
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Options heading",
+      "active": true,
+      "parent": 18,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "OPTIONS",
+          "size": 60,
+          "align": 1,
+          "color": [
+            1.0,
+            0.6,
+            0.15,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.0
+            ],
+            "anchorMax": [
+              0.5,
+              0.0
+            ],
+            "offset": [
+              0,
+              60
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Options row 1",
+      "active": true,
+      "parent": 18,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "MUSIC  ON",
+          "size": 38,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.0
+            ],
+            "anchorMax": [
+              0.5,
+              0.0
+            ],
+            "offset": [
+              0,
+              170
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Options row 2",
+      "active": true,
+      "parent": 18,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "EFFECTS  ON",
+          "size": 38,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.0
+            ],
+            "anchorMax": [
+              0.5,
+              0.0
+            ],
+            "offset": [
+              0,
+              240
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Options row 3",
+      "active": true,
+      "parent": 18,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "PATH TRACING  ULTRA",
+          "size": 38,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.0
+            ],
+            "anchorMax": [
+              0.5,
+              0.0
+            ],
+            "offset": [
+              0,
+              310
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Options back",
+      "active": true,
+      "parent": 18,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "sprite": {
+          "color": [
+            0.07,
+            0.14,
+            0.3,
+            0.92
+          ],
+          "keepAspect": false,
+          "layout": {
+            "anchorMin": [
+              0.5,
+              1.0
+            ],
+            "anchorMax": [
+              0.5,
+              1.0
+            ],
+            "offset": [
+              0,
+              -60
+            ],
+            "size": [
+              260,
+              70
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        },
+        "uiButton": {
+          "stateOnClick": "Main",
+          "hoverTint": [
+            1.0,
+            0.8,
+            0.45
+          ],
+          "hoverScale": 1.07,
+          "pressedScale": 0.93
+        }
+      }
+    },
+    {
+      "name": "Options back label",
+      "active": true,
+      "parent": 23,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "BACK",
+          "size": 44,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Credits panel",
+      "active": true,
+      "parent": 6,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "sprite": {
+          "color": [
+            0.03,
+            0.06,
+            0.13,
+            0.9
+          ],
+          "keepAspect": false,
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0,
+              1300
+            ],
+            "size": [
+              820,
+              480
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Credits heading",
+      "active": true,
+      "parent": 25,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "CREDITS",
+          "size": 60,
+          "align": 1,
+          "color": [
+            1.0,
+            0.6,
+            0.15,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.0
+            ],
+            "anchorMax": [
+              0.5,
+              0.0
+            ],
+            "offset": [
+              0,
+              60
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Credits row 1",
+      "active": true,
+      "parent": 25,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "ENGINE  FOX TEAM",
+          "size": 34,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.0
+            ],
+            "anchorMax": [
+              0.5,
+              0.0
+            ],
+            "offset": [
+              0,
+              160
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Credits row 2",
+      "active": true,
+      "parent": 25,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "RENDERING  VULKAN PATH TRACER",
+          "size": 34,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.0
+            ],
+            "anchorMax": [
+              0.5,
+              0.0
+            ],
+            "offset": [
+              0,
+              224
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Credits row 3",
+      "active": true,
+      "parent": 25,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "MUSIC  DAMN MAD FOX",
+          "size": 34,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.0
+            ],
+            "anchorMax": [
+              0.5,
+              0.0
+            ],
+            "offset": [
+              0,
+              288
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Credits back",
+      "active": true,
+      "parent": 25,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "sprite": {
+          "color": [
+            0.07,
+            0.14,
+            0.3,
+            0.92
+          ],
+          "keepAspect": false,
+          "layout": {
+            "anchorMin": [
+              0.5,
+              1.0
+            ],
+            "anchorMax": [
+              0.5,
+              1.0
+            ],
+            "offset": [
+              0,
+              -60
+            ],
+            "size": [
+              260,
+              70
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        },
+        "uiButton": {
+          "stateOnClick": "Main",
+          "hoverTint": [
+            1.0,
+            0.8,
+            0.45
+          ],
+          "hoverScale": 1.07,
+          "pressedScale": 0.93
+        }
+      }
+    },
+    {
+      "name": "Credits back label",
+      "active": true,
+      "parent": 30,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "BACK",
+          "size": 44,
+          "align": 1,
+          "color": [
+            0.95,
+            0.92,
+            0.85,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              0.5,
+              0.5
+            ],
+            "anchorMax": [
+              0.5,
+              0.5
+            ],
+            "offset": [
+              0.0,
+              0.0
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              0.5,
+              0.5
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "Version badge",
+      "active": true,
+      "parent": 6,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "space": "screen",
+          "style": "flat",
+          "text": "FOX UI v1.0",
+          "size": 26,
+          "align": 1,
+          "color": [
+            0.62,
+            0.72,
+            0.9,
+            1.0
+          ],
+          "layout": {
+            "anchorMin": [
+              1.0,
+              1.0
+            ],
+            "anchorMax": [
+              1.0,
+              1.0
+            ],
+            "offset": [
+              -30,
+              -24
+            ],
+            "size": [
+              128.0,
+              128.0
+            ],
+            "pivot": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "layer": 0
+          }
+        }
+      }
+    }
+  ]
+}

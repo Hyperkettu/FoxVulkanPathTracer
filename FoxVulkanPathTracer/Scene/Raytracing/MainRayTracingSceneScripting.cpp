@@ -584,6 +584,29 @@ namespace Fox {
 					}
 				}
 
+				static void SetUIState(uint64_t id, const char* state) {
+					Entity e;
+					if (!Valid(id, e) || !state) return;
+					if (!Fox::UI::RequestUIState(*scene, e, state)) {
+						std::cout << "Scripts: UI.SetState(\"" << state << "\"): no such state in a UI state machine\n";
+					}
+				}
+
+				static int32_t GetUIState(uint64_t id, char* buffer, int32_t capacity) {
+					Entity e;
+					if (!Valid(id, e) || !buffer || capacity <= 0) return 0;
+					for (Entity up = e; Graph().IsValid(up); up = Graph().GetParent(up)) {
+						if (const auto* machine = Graph().GetRegistry().TryGet<Fox::Scene::UIStateMachineComponent>(up)) {
+							const std::string& name = machine->requested.empty() ? machine->current : machine->requested;
+							const int32_t length = static_cast<int32_t>(std::min<size_t>(name.size(), static_cast<size_t>(capacity - 1)));
+							std::memcpy(buffer, name.data(), length);
+							buffer[length] = 0;
+							return length;
+						}
+					}
+					return 0;
+				}
+
 				static int32_t UIClicked(uint64_t id) {
 					Entity e;
 					if (!Valid(id, e)) return 0;
@@ -664,6 +687,8 @@ namespace Fox {
 				api.SetText = ScriptBindings::SetText;
 				api.PlayUIAnimation = ScriptBindings::PlayUIAnimation;
 				api.UIClicked = ScriptBindings::UIClicked;
+				api.SetUIState = ScriptBindings::SetUIState;
+				api.GetUIState = ScriptBindings::GetUIState;
 
 				// The game's named input
 				std::string inputError;

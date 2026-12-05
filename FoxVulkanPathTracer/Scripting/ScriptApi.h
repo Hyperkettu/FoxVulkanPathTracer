@@ -113,6 +113,10 @@ namespace Fox {
 			void (*SetText)(uint64_t entity, const char* text); // TextComponent (UI or world)
 			void (*PlayUIAnimation)(uint64_t entity, int32_t play); // 1: from the start, 0: stop
 			int32_t (*UIClicked)(uint64_t entity);                  // Its UI button was clicked this frame
+			// UI layout state machines (UIStateMachineComponent): go to a state ("State" or "Machine: State", from the
+			// machine on or above the entity), and the state it is in or going to (its name into buffer; its length)
+			void (*SetUIState)(uint64_t entity, const char* state);
+			int32_t (*GetUIState)(uint64_t entity, char* buffer, int32_t capacity);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

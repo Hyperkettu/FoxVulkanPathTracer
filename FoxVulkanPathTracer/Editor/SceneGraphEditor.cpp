@@ -124,6 +124,9 @@ namespace Fox {
 				if (ImGui::InputText("Switch on click", buffer, sizeof(buffer))) button.activateOnClick = buffer;
 				ImGui::SetItemTooltip("Names of entities made active on a click (comma separated), e.g. an inactive Rain emitter");
 				ImGui::DragFloat("For (s)", &button.activeSeconds, 0.1f, 0.0f, 3600.0f, "%.1f");
+				std::snprintf(buffer, sizeof(buffer), "%s", button.stateOnClick.c_str());
+				if (ImGui::InputText("Go to state on click", buffer, sizeof(buffer))) button.stateOnClick = buffer;
+				ImGui::SetItemTooltip("A UI layout state: \"State\" (the state machine above the button) or \"Machine: State\"");
 				ImGui::SetItemTooltip("Then inactive again (a click meanwhile starts the time over). 0: they stay on");
 				ImGui::ColorEdit3("Hover tint", &button.hoverTint.x);
 				ImGui::SliderFloat("Hover scale", &button.hoverScale, 0.5f, 2.0f, "%.2f");
@@ -132,6 +135,216 @@ namespace Fox {
 				if (!scene.GetSceneGraph().GetRegistry().Has<SpriteComponent>(entity) && !scene.GetSceneGraph().GetRegistry().Has<TextComponent>(entity)) {
 					ImGui::TextDisabled("Needs the entity's sprite or screen text to click");
 				}
+			}
+
+			// The UI elements a state machine lays out: the topmost under its entity (their children follow them)
+			std::vector<Entity> MachineElements(Scene& scene, Entity machineEntity) {
+				Fox::Scene::SceneGraph& graph = scene.GetSceneGraph();
+				auto& registry = graph.GetRegistry();
+				auto isElement = [&](Entity e) {
+					if (registry.Has<SpriteComponent>(e)) return true;
+					const TextComponent* text = registry.TryGet<TextComponent>(e);
+					return text && text->space == TextComponent::Space::Screen && text->style == TextComponent::Style::Flat;
+				};
+				std::vector<Entity> elements;
+				for (Entity e : graph.Subtree(machineEntity)) {
+					if (e == machineEntity || !isElement(e)) continue;
+					bool topmost = true;
+					for (Entity up = graph.GetParent(e); graph.IsValid(up) && up != machineEntity; up = graph.GetParent(up)) {
+						if (isElement(up)) { topmost = false; break; }
+					}
+					if (topmost) elements.push_back(e);
+				}
+				return elements;
+			}
+
+			Fox::Scene::UILayout* ElementLayout(Scene& scene, Entity e) {
+				auto& registry = scene.GetSceneGraph().GetRegistry();
+				if (SpriteComponent* sprite = registry.TryGet<SpriteComponent>(e)) return &sprite->layout;
+				if (TextComponent* text = registry.TryGet<TextComponent>(e)) return &text->layout;
+				return nullptr;
+			}
+
+			void DrawTransitionEditor(Fox::Scene::UIStateMachineComponent& machine, Fox::Scene::UIStateMachineComponent::Transition& t, bool endpoints) {
+				using Machine = Fox::Scene::UIStateMachineComponent;
+				auto stateCombo = [&](const char* label, std::string& value, bool any) {
+					if (ImGui::BeginCombo(label, value.empty() ? "(none)" : value.c_str())) {
+						if (any && ImGui::Selectable("* (any state)", value == "*")) value = "*";
+						for (const Machine::State& state : machine.states) {
+							if (ImGui::Selectable(state.name.c_str(), value == state.name)) value = state.name;
+						}
+						ImGui::EndCombo();
+					}
+				};
+				if (endpoints) {
+					stateCombo("From", t.from, true);
+					stateCombo("To", t.to, false);
+				}
+				ImGui::DragFloat("Duration (s)", &t.duration, 0.01f, 0.0f, 10.0f, "%.2f");
+				ImGui::SetItemTooltip("Each element's way from where it is to where the state has it");
+				if (ImGui::BeginCombo("Easing", Fox::UI::EasingName(t.easing))) {
+					for (int e = 0; e <= static_cast<int>(Machine::Easing::BounceInOut); e++) {
+						const auto easing = static_cast<Machine::Easing>(e);
+						if (ImGui::Selectable(Fox::UI::EasingName(easing), easing == t.easing)) t.easing = easing;
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::DragFloat("Stagger (s)", &t.stagger, 0.005f, 0.0f, 2.0f, "%.3f");
+				ImGui::SetItemTooltip("Between one element's start and the next's: a cascade");
+				int order = static_cast<int>(t.order);
+				const char* orders[] = { "In order", "Reverse", "From the centre", "Random" };
+				if (ImGui::Combo("Order", &order, orders, IM_ARRAYSIZE(orders))) t.order = static_cast<Machine::Order>(order);
+				ImGui::DragFloat("Arc (px)", &t.arc, 1.0f, -2000.0f, 2000.0f, "%.0f");
+				ImGui::SetItemTooltip("Swoops this far to the side of its path half way (negative: the other side)");
+				ImGui::SliderInt("Spins", &t.spins, -4, 4);
+				ImGui::SetItemTooltip("Whole turns on the way");
+				ImGui::SliderFloat("Pop", &t.pop, -0.9f, 2.0f, "%.2f");
+				ImGui::SetItemTooltip("Scale bump half way (0.3: a third larger)");
+				ImGui::SliderFloat("Fade dip", &t.fade, 0.0f, 1.0f, "%.2f");
+				// Combos
+				if (ImGui::BeginCombo("##style", "Style...", ImGuiComboFlags_NoArrowButton)) {
+					using E = Machine::Easing;
+					using O = Machine::Order;
+					auto style = [&](float duration, E easing, float stagger, O o, float arc, int spins, float pop, float fade) {
+						t.duration = duration; t.easing = easing; t.stagger = stagger; t.order = o; t.arc = arc; t.spins = spins; t.pop = pop; t.fade = fade;
+					};
+					if (ImGui::Selectable("Cascade pop (back out, in order)")) style(0.55f, E::BackOut, 0.07f, O::InOrder, 0.0f, 0, 0.25f, 0.0f);
+					if (ImGui::Selectable("Swoop (arc, reverse)")) style(0.8f, E::CubicInOut, 0.05f, O::Reverse, 180.0f, 0, 0.0f, 0.2f);
+					if (ImGui::Selectable("Spin storm (random, a turn)")) style(0.9f, E::ExpoOut, 0.04f, O::Random, 60.0f, 1, 0.35f, 0.0f);
+					if (ImGui::Selectable("Elastic snap (from the centre)")) style(1.1f, E::ElasticOut, 0.05f, O::FromCenter, 0.0f, 0, 0.0f, 0.0f);
+					if (ImGui::Selectable("Bounce drop")) style(0.9f, E::BounceOut, 0.08f, O::InOrder, 0.0f, 0, 0.0f, 0.0f);
+					if (ImGui::Selectable("Soft fade")) style(0.5f, E::SineInOut, 0.02f, O::InOrder, 0.0f, 0, 0.0f, 0.5f);
+					ImGui::EndCombo();
+				}
+			}
+
+			void DrawUIStateMachineInspector(Scene& scene, Entity entity, SceneGraphEditor::InspectorState&) {
+				using Machine = Fox::Scene::UIStateMachineComponent;
+				Machine& machine = scene.GetSceneGraph().GetRegistry().Get<Machine>(entity);
+				ImGui::Checkbox("On", &machine.enabled);
+				if (ImGui::BeginCombo("Initial state", machine.initial.empty() ? "(the first)" : machine.initial.c_str())) {
+					if (ImGui::Selectable("(the first)", machine.initial.empty())) machine.initial.clear();
+					for (const Machine::State& state : machine.states) {
+						if (ImGui::Selectable(state.name.c_str(), machine.initial == state.name)) machine.initial = state.name;
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::SetItemTooltip("The state the game starts in");
+				if (machine.current.empty()) {
+					ImGui::TextDisabled("Not driving the layouts: the elements show their own (Go previews a state)");
+				}
+				else {
+					ImGui::Text("%s %s", machine.transitioning ? "Going to" : "In", machine.current.c_str());
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Stop")) { machine.current.clear(); machine.transitioning = false; machine.shownPoses.clear(); }
+					ImGui::SetItemTooltip("The elements show their own layouts again (to edit them)");
+				}
+
+				const std::vector<Entity> elements = MachineElements(scene, entity);
+				auto capture = [&](Machine::State& state) {
+					std::vector<Machine::Pose> poses;
+					for (Entity e : elements) {
+						Machine::Pose pose;
+						pose.element = scene.GetSceneGraph().GetName(e);
+						if (Fox::Scene::UILayout* layout = ElementLayout(scene, e)) pose.layout = *layout;
+						// Kept: how hidden it was in this state
+						for (const Machine::Pose& old : state.poses) if (old.element == pose.element) pose.alpha = old.alpha;
+						poses.push_back(pose);
+					}
+					state.poses = std::move(poses);
+				};
+
+				ImGui::SeparatorText("States");
+				int remove = -1;
+				for (int i = 0; i < static_cast<int>(machine.states.size()); i++) {
+					Machine::State& state = machine.states[i];
+					ImGui::PushID(i);
+					const bool open = ImGui::TreeNodeEx("##state", ImGuiTreeNodeFlags_DefaultOpen * (i == 0), "%s%s", state.name.c_str(),
+						machine.current == state.name ? "  (current)" : "");
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Go")) machine.requested = state.name;
+					ImGui::SetItemTooltip("Goes there with its transition (also in edit mode)");
+					if (open) {
+						char buffer[128];
+						std::snprintf(buffer, sizeof(buffer), "%s", state.name.c_str());
+						if (ImGui::InputText("Name", buffer, sizeof(buffer))) {
+							const std::string old = state.name;
+							state.name = buffer;
+							// The transitions and sequences that named it follow it
+							for (Machine::Transition& t : machine.transitions) { if (t.from == old) t.from = state.name; if (t.to == old) t.to = state.name; }
+							for (Machine::State& other : machine.states) if (other.next == old) other.next = state.name;
+							if (machine.initial == old) machine.initial = state.name;
+						}
+						if (ImGui::Button("Capture")) capture(state);
+						ImGui::SetItemTooltip("The elements' layouts as they are now become this state");
+						ImGui::SameLine();
+						if (ImGui::Button("Apply to the elements")) {
+							for (const Machine::Pose& pose : state.poses) {
+								for (Entity e : elements) {
+									if (scene.GetSceneGraph().GetName(e) != pose.element) continue;
+									if (Fox::Scene::UILayout* layout = ElementLayout(scene, e)) *layout = pose.layout;
+								}
+							}
+							machine.current.clear();
+							machine.transitioning = false;
+							machine.shownPoses.clear();
+						}
+						ImGui::SetItemTooltip("Lays the elements out as this state has them, to edit it (then Capture)");
+						if (ImGui::BeginCombo("Then", state.next.empty() ? "(stays)" : state.next.c_str())) {
+							if (ImGui::Selectable("(stays)", state.next.empty())) state.next.clear();
+							for (const Machine::State& other : machine.states) {
+								if (&other != &state && ImGui::Selectable(other.name.c_str(), state.next == other.name)) state.next = other.name;
+							}
+							ImGui::EndCombo();
+						}
+						ImGui::SetItemTooltip("Goes on to this state by itself (a sequence: an intro, an attract loop)");
+						if (!state.next.empty()) ImGui::DragFloat("After (s)", &state.hold, 0.01f, 0.0f, 60.0f, "%.2f");
+						for (int p = 0; p < static_cast<int>(state.poses.size()); p++) {
+							ImGui::PushID(p);
+							ImGui::SliderFloat(state.poses[p].element.c_str(), &state.poses[p].alpha, 0.0f, 1.0f, "alpha %.2f");
+							ImGui::PopID();
+						}
+						if (state.poses.empty()) ImGui::TextDisabled("No poses: Capture lays them out");
+						if (ImGui::SmallButton("Remove state")) remove = i;
+						ImGui::TreePop();
+					}
+					ImGui::PopID();
+				}
+				if (remove >= 0) machine.states.erase(machine.states.begin() + remove);
+				if (ImGui::Button("Add a state (captured now)")) {
+					Machine::State state;
+					state.name = "State " + std::to_string(machine.states.size() + 1);
+					capture(state);
+					machine.states.push_back(state);
+				}
+				ImGui::TextDisabled("%zu elements under it are laid out (the topmost; children follow)", elements.size());
+
+				ImGui::SeparatorText("Transitions");
+				int removeTransition = -1;
+				for (int i = 0; i < static_cast<int>(machine.transitions.size()); i++) {
+					Machine::Transition& t = machine.transitions[i];
+					ImGui::PushID(1000 + i);
+					if (ImGui::TreeNodeEx("##transition", 0, "%s -> %s", t.from.c_str(), t.to.empty() ? "?" : t.to.c_str())) {
+						DrawTransitionEditor(machine, t, true);
+						if (ImGui::SmallButton("Remove transition")) removeTransition = i;
+						ImGui::TreePop();
+					}
+					ImGui::PopID();
+				}
+				if (removeTransition >= 0) machine.transitions.erase(machine.transitions.begin() + removeTransition);
+				if (ImGui::Button("Add a transition")) {
+					Machine::Transition t = machine.defaultTransition;
+					t.from = "*";
+					t.to = machine.states.empty() ? std::string() : machine.states.front().name;
+					machine.transitions.push_back(t);
+				}
+				ImGui::PushID("default");
+				if (ImGui::TreeNodeEx("##default", 0, "Any other (the default)")) {
+					DrawTransitionEditor(machine, machine.defaultTransition, false);
+					ImGui::TreePop();
+				}
+				ImGui::PopID();
+				ImGui::TextDisabled("Buttons: Go to state on click. Scripts: UI.SetState(entity, \"State\")");
 			}
 
 			void DrawUIAnimationInspector(Scene& scene, Entity entity, SceneGraphEditor::InspectorState&) {
@@ -1605,6 +1818,17 @@ namespace Fox {
 					},
 					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::UIButtonComponent>(entity); },
 					DrawUIButtonInspector,
+				},
+				{
+					"UI state machine", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::UIStateMachineComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("UI state machine (layout states)")) {
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::UIStateMachineComponent>(entity);
+						}
+					},
+					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::UIStateMachineComponent>(entity); },
+					DrawUIStateMachineInspector,
 				},
 				{
 					"UI animation", true,

@@ -132,7 +132,14 @@ namespace Fox {
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIAnimationComponent::Step, property, to, useFrom, from, duration, delay, easing, withPrevious)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIAnimationComponent, enabled, steps, repeat, speed, playOnStart, previewInEditor)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UICanvasComponent, enabled, resolution, width, billboard, glow, interactDistance)
-		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIButtonComponent, enabled, playOnClick, withChildren, activateOnClick, activeSeconds, hoverTint, hoverScale, pressedScale)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIButtonComponent, enabled, playOnClick, withChildren, activateOnClick, activeSeconds, hoverTint, hoverScale, pressedScale, stateOnClick)
+		NLOHMANN_JSON_SERIALIZE_ENUM(UIStateMachineComponent::Order, {
+			{ UIStateMachineComponent::Order::InOrder, "inOrder" }, { UIStateMachineComponent::Order::Reverse, "reverse" },
+			{ UIStateMachineComponent::Order::FromCenter, "fromCenter" }, { UIStateMachineComponent::Order::Random, "random" } })
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIStateMachineComponent::Pose, element, layout, alpha)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIStateMachineComponent::State, name, poses, next, hold)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIStateMachineComponent::Transition, from, to, duration, easing, stagger, order, arc, spins, pop, fade)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIStateMachineComponent, enabled, states, transitions, defaultTransition, initial)
 		NLOHMANN_JSON_SERIALIZE_ENUM(TextComponent::Space, { { TextComponent::Space::World, "world" }, { TextComponent::Space::Screen, "screen" } })
 		NLOHMANN_JSON_SERIALIZE_ENUM(TextComponent::Style, { { TextComponent::Style::Flat, "flat" }, { TextComponent::Style::Extruded, "extruded" } })
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TextComponent, enabled, text, font, space, style, billboard, size, align, lineSpacing,
@@ -602,6 +609,18 @@ namespace Fox {
 						},
 						[](SceneGraph& graph, Entity entity, const json& j) {
 							graph.GetRegistry().Add<Fox::Scene::UIButtonComponent>(entity, j.get<Fox::Scene::UIButtonComponent>());
+						},
+					},
+					{
+						"uiStateMachine",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::UIStateMachineComponent* machine = graph.GetRegistry().TryGet<Fox::Scene::UIStateMachineComponent>(entity);
+							if (!machine) return false;
+							j = *machine;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::UIStateMachineComponent>(entity, j.get<Fox::Scene::UIStateMachineComponent>());
 						},
 					},
 					{
@@ -1152,6 +1171,7 @@ namespace Fox {
 					[](const Fox::Scene::TextComponent&, Fox::Scene::TextComponent& value) { value.placed = false; }));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::SpriteComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::UIAnimationComponent>(graph));
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::UIStateMachineComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::UIButtonComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::UICanvasComponent>(graph,
 					[](const Fox::Scene::UICanvasComponent&, const Fox::Scene::UICanvasComponent&) { return true; },

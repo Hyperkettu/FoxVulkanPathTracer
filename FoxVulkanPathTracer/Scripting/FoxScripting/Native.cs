@@ -66,6 +66,8 @@ namespace Fox.Interop
         public delegate* unmanaged<ulong, byte*, void> SetText;
         public delegate* unmanaged<ulong, int, void> PlayUIAnimation;
         public delegate* unmanaged<ulong, int> UIClicked;
+        public delegate* unmanaged<ulong, byte*, void> SetUIState;
+        public delegate* unmanaged<ulong, byte*, int, int> GetUIState;
     }
 
     [StructLayout(LayoutKind.Sequential)]
