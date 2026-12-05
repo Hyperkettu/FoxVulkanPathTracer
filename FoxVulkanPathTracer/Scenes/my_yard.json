@@ -8625,20 +8625,20 @@
       "look": {
         "alphaCutoff": 0.5,
         "bark": {
-          "albedo": "Textures/bark/albedo.png",
-          "displacement": "Textures/bark/displacement.png",
+          "albedo": "Textures/birch/albedo.png",
+          "displacement": "Textures/birch/displacement.png",
           "invertDisplacement": false,
-          "metallic": "Textures/bark/metallic.png",
-          "normal": "Textures/bark/normal.png",
+          "metallic": "Textures/birch/metallic.png",
+          "normal": "Textures/birch/normal.png",
           "normalGreenUp": true,
-          "occlusion": "Textures/bark/ao.png",
-          "roughness": "Textures/bark/roughness.png"
+          "occlusion": "Textures/birch/ao.png",
+          "roughness": "Textures/birch/roughness.png"
         },
         "barkRoughness": 1.0,
         "barkTint": [
-          1.6,
-          1.55,
-          1.45
+          1.0,
+          1.0,
+          1.0
         ],
         "leaf": {
           "albedo": "Textures/bark/leaf-albedo.png",
