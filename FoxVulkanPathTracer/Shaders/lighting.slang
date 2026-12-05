@@ -141,7 +141,7 @@ struct Light
     float  v1;
     float  u2;
     float  v2;
-    float  _pad5;
+    float  oneSided;   // Triangle: 1 = gives off light only on its front (the side its normal faces); 0 = both sides
 };
 
 [[vk::binding(7, 0)]] StructuredBuffer<Light> gAllLights;
@@ -242,9 +242,11 @@ LightSample SampleLight(float3 position, uint lightCount, inout uint rng)
         float distance = length(toLight);
         float3 L = toLight / max(distance, 1e-6f);
 
-        // Emissive surfaces emit from both sides
+        // Emissive surfaces emit from both sides; an area light panel only from its front (the point lit is in front
+        // of it when the direction towards the light is against its normal)
         float cosAtLight = abs(dot(light.normal, L));
-        if (cosAtLight > 1e-4f && distance > 1e-4f)
+        bool behind = light.oneSided > 0.5f && dot(light.normal, L) >= 0.0f;
+        if (!behind && cosAtLight > 1e-4f && distance > 1e-4f)
         {
             result.L = L;
             result.distance = distance;

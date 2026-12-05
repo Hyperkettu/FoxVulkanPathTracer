@@ -618,11 +618,15 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
         OrientNormals(hit, V, geometricNormal, N);
 
         // --- Emission ---
-        if (MaxComponent(hit.emission) > 0.0f)
+        int emitterLight = hit.lightIndex >= 0 ? hit.lightIndex + gInstanceMotion[hit.instanceIndex].lights.x : -1;
+        // An area light panel glows on its front only (seen from behind it is dark, as it lights nothing there)
+        bool emitterBehind = emitterLight >= 0 && emitterLight < int(camera.lightCount)
+            && gAllLights[emitterLight].oneSided > 0.5f && dot(hit.geometricNormal, V) <= 0.0f;
+        if (MaxComponent(hit.emission) > 0.0f && !emitterBehind)
         {
             float weight = 1.0f;
             // Light sampling could have found it too (an emissive quad or triangle): weigh the two
-            int lightIndex = hit.lightIndex >= 0 ? hit.lightIndex + gInstanceMotion[hit.instanceIndex].lights.x : -1;
+            int lightIndex = emitterLight;
             if (!sampledDelta && lightIndex >= 0 && lightIndex < int(camera.lightCount))
             {
                 float lightPdf = (1.0f - EnvironmentSelectionProbability())

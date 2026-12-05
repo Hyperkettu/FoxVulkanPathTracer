@@ -27,7 +27,7 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
 * **Refraction** Solid glass bends light where it enters and leaves, with exact dielectric Fresnel reflection, total
   internal reflection, rough (frosted) glass through GGX microfacets and coloured absorption inside (Beer–Lambert).
   The default scene (`Scenes/default.json`) has a glass ball in the foreground.
-* **Lighting** Importance-sampled HDR environment map, emissive quads as area lights, and light components: a sun with soft shadows, point and spot lights.
+* **Lighting** Importance-sampled HDR environment map, emissive quads as area lights, and light components: a sun with soft shadows, point, spot and area lights.
 * **Emissive surfaces** Every surface that glows lights its surroundings:
   * glTF models: `emissiveFactor` × `KHR_materials_emissive_strength` × the emissive map;
   * spheres: Inspector > **Emission**, **Emission strength** and **Emissive map**, or the **Lamp (glowing)** preset; saved with the scene.
@@ -1176,7 +1176,7 @@ entity-component system whose registry keeps each component type in a packed arr
 | --- | --- |
 | Transform | Position, rotation and scale relative to the parent (the world for a root). Every new entity has one |
 | Mesh | The entity is rendered: a glTF model, a sphere or a generated tree. **Rendered** off hides it without a rebuild |
-| Light | The entity gives light: directional (the sun), point or spot. It shines along the entity's -Z axis; point and spot lights are where the entity is. **On** off darkens it without a rebuild |
+| Light | The entity gives light: directional (the sun), point, spot or area. It shines along the entity's -Z axis; point and spot lights are where the entity is. **On** off darkens it without a rebuild. **Area** (Create > Light > Area Light): a glowing rectangle of **Size** (m, along the entity's X and Y) whose surface has the radiance **Colour** x **Intensity**; it is seen, reflected and sampled as a light (its two triangles are importance-sampled emissive triangles), glows towards -Z only unless **Two-sided**, and a click on it selects it. Moving, resizing, recolouring or switching it on and off needs no rebuild |
 | Water | A body of water, simulated and refracting (see *Water*) |
 | Physics | A rigid body, simulated while physics plays (see *Physics*) |
 | Nav Agent | It walks over the ground to a target on a path found with A* (see *Navigation*) |

@@ -739,7 +739,9 @@ namespace Fox {
 		// The entity gives light. It shines along its -Z axis (as glTF lights do): a directional light's entity
 		// is turned to aim it (its position does not matter), point and spot lights are where the entity is.
 		struct LightComponent {
-			enum class Type { Directional, Point, Spot };
+			// Area: a rectangle (size, in the entity's XY plane) that glows, seen and sampled as a light: its emitted
+			// radiance is colour times intensity, towards the entity's -Z (or both ways, twoSided)
+			enum class Type { Directional, Point, Spot, Area };
 
 			bool enabled = true; // Unchecked: dark, without a rebuild
 			Type type = Type::Directional;
@@ -751,11 +753,24 @@ namespace Fox {
 			float radius = 0.0f;           // Point / spot: radius of the bulb in metres. 0 = hard shadows
 			float innerConeAngle = 20.0f;  // Spot: full light within this angle of its axis (degrees)
 			float outerConeAngle = 30.0f;  // Spot: none beyond this one
+			glm::vec2 size{ 1.0f, 1.0f };  // Area: width and height in metres (along the entity's X and Y)
+			bool twoSided = false;         // Area: glows on both sides (else towards -Z only)
 
 			// Set by the scene when it is placed in the ray tracing scene
 			bool placed = false;
 			size_t index = 0;                      // In the scene's light buffer
 			Fox::Graphics::Vulkan::Light uploaded; // As it was last given to the scene
+			// Area: its panel, an emissive object of the scene (its triangles are its lights), as last given
+			size_t object = SIZE_MAX;
+			glm::mat4 placedMatrix{ 0.0f };
+			glm::vec3 placedEmission{ -1.0f };
+			bool placedTwoSided = false;
+
+			glm::vec3 Emission() const { return color * std::max(intensity, 0.0f); }
+			// Area: the panel's matrix, a unit square scaled to its size in the entity's space
+			glm::mat4 PanelMatrix(const glm::mat4& world) const {
+				return world * glm::scale(glm::mat4(1.0f), glm::vec3(std::max(size.x, 0.01f), std::max(size.y, 0.01f), 1.0f));
+			}
 
 			// The shader's light for an entity with this world matrix
 			Fox::Graphics::Vulkan::Light ToLight(const glm::mat4& world, bool shown) const {
@@ -793,6 +808,7 @@ namespace Fox {
 				switch (type) {
 				case Type::Directional: return "Directional light";
 				case Type::Point: return "Point light";
+				case Type::Area: return "Area light";
 				default: return "Spot light";
 				}
 			}

@@ -365,6 +365,8 @@ namespace Fox {
 
                 // Models, spheres and the environment changed: everything is rebuilt (RebuildScene)
                 void MarkStructureChanged() { structureChanged = true; }
+                // An area light's panel, into the scene being built
+                void PlaceAreaLight(Entity entity, LightComponent& light);
                 // A model's mesh placed at once, without a rebuild, when the scene has its mesh (see AddLivePlacement)
                 bool PlaceLive(Entity entity, MeshComponent& mesh);
                 bool HasStructureChanged() const { return structureChanged; }

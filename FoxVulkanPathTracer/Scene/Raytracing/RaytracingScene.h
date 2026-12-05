@@ -270,6 +270,11 @@ namespace Fox {
                 // Takes effect with the next RecordFrameUpdate
                 void SetObjectTransform(size_t object, const ObjectTransform& transform);
 
+                // A generated object's glow (an area light panel): its material's emission and its triangle lights'
+                // radiance, and whether they light only the side their normal faces. No rebuild.
+                void SetObjectEmission(size_t object, const glm::vec3& emission);
+                void SetObjectLightsOneSided(size_t object, bool oneSided);
+
                 // Hidden objects stay in the scene but no ray hits them (instance mask 0) and their lights go dark.
                 // Cheap: takes effect with the next RecordFrameUpdate, no rebuild.
                 void SetObjectVisible(size_t object, bool visible);

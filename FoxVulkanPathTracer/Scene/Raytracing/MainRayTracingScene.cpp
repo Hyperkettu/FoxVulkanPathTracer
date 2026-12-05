@@ -162,6 +162,10 @@ namespace Fox {
 					if (!light) {
 						continue;
 					}
+					if (light->type == LightComponent::Type::Area) {
+						PlaceAreaLight(entity, *light);
+						continue;
+					}
 					light->uploaded = light->ToLight(registry.Get<Fox::Scene::WorldTransformComponent>(entity).matrix,
 						light->enabled && graph.IsActiveInHierarchy(entity));
 					light->index = RayTracingScene::AddLight(light->uploaded);
@@ -219,10 +223,72 @@ namespace Fox {
 				return problems.empty();
 			}
 
+			void MainRayTracingScene::PlaceAreaLight(Entity entity, LightComponent& light) {
+				// A unit square in the entity's XY plane, facing -Z: its normals and its triangles' winding both point
+				// that way (the front a one-sided panel lights)
+				std::vector<Fox::Graphics::Vulkan::Vertex> vertices(4);
+				const glm::vec2 corners[4] = { { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f } };
+				for (int c = 0; c < 4; c++) {
+					auto& v = vertices[c];
+					v = Fox::Graphics::Vulkan::Vertex{};
+					v.position[0] = corners[c].x; v.position[1] = corners[c].y; v.position[3] = 1.0f;
+					v.normal[2] = -1.0f;
+					v.uv[0] = corners[c].x + 0.5f; v.uv[1] = 0.5f - corners[c].y;
+					v.tangent[0] = 1.0f; v.tangent[3] = 1.0f;
+				}
+				const std::vector<uint32_t> indices = { 0, 2, 1, 0, 3, 2 };
+				Fox::Graphics::Vulkan::Material material{};
+				material.baseColor[0] = material.baseColor[1] = material.baseColor[2] = 0.8f; // A white diffuser
+				material.roughness = 0.6f;
+				const glm::vec3 emission = light.Emission();
+				material.emissive[0] = emission.r; material.emissive[1] = emission.g; material.emissive[2] = emission.b;
+
+				const glm::mat4 world = graph.GetRegistry().Get<Fox::Scene::WorldTransformComponent>(entity).matrix;
+				const glm::mat4 panel = light.PanelMatrix(world);
+				light.object = AddGeneratedObject(vertices, indices, material, panel, graph.GetName(entity));
+				SetObjectLightsOneSided(light.object, !light.twoSided);
+				SetObjectVisible(light.object, light.enabled && graph.IsActiveInHierarchy(entity));
+				light.placedMatrix = panel;
+				light.placedEmission = emission;
+				light.placedTwoSided = light.twoSided;
+				light.placed = true;
+				objectEntities.resize(GetObjectCount());
+				objectEntities[light.object] = entity; // A click on the panel selects its light
+			}
+
 			void MainRayTracingScene::SyncLights() {
 				auto& registry = graph.GetRegistry();
 				registry.Each<LightComponent>([&](Entity entity, LightComponent& light) {
 					if (!light.placed) {
+						return;
+					}
+					// An area light: its panel follows the entity, its size, glow and sides, all without a rebuild
+					if (light.type == LightComponent::Type::Area) {
+						if (light.object >= GetObjectCount()) {
+							return;
+						}
+						const glm::mat4 panel = light.PanelMatrix(registry.Get<Fox::Scene::WorldTransformComponent>(entity).matrix);
+						if (panel != light.placedMatrix) {
+							SetObjectTransform(light.object, Decompose(panel));
+							light.placedMatrix = panel;
+							objectsChanged = true;
+						}
+						const bool show = light.enabled && graph.IsActiveInHierarchy(entity);
+						if (show != IsObjectVisible(light.object)) {
+							SetObjectVisible(light.object, show);
+							objectsChanged = true;
+						}
+						const glm::vec3 emission = light.Emission();
+						if (emission != light.placedEmission) {
+							SetObjectEmission(light.object, emission);
+							light.placedEmission = emission;
+							objectsChanged = true;
+						}
+						if (light.twoSided != light.placedTwoSided) {
+							SetObjectLightsOneSided(light.object, !light.twoSided);
+							light.placedTwoSided = light.twoSided;
+							objectsChanged = true;
+						}
 						return;
 					}
 					const Fox::Graphics::Vulkan::Light now = light.ToLight(registry.Get<Fox::Scene::WorldTransformComponent>(entity).matrix,
@@ -270,7 +336,12 @@ namespace Fox {
 				RemoveLightComponent(entity);
 				LightComponent light;
 				light.type = type;
-				if (type != LightComponent::Type::Directional) {
+				if (type == LightComponent::Type::Area) {
+					light.color = glm::vec3(1.0f, 0.95f, 0.88f); // A soft panel, slightly warm
+					light.intensity = 8.0f;                      // Radiance: a 1 m panel lights a floor 2 m below about as a 50 bulb would
+					light.size = glm::vec2(1.0f, 1.0f);
+				}
+				else if (type != LightComponent::Type::Directional) {
 					light.color = glm::vec3(1.0f, 0.85f, 0.65f); // Warm, like a bulb
 					light.intensity = 50.0f;
 					light.radius = 0.05f;
@@ -284,7 +355,13 @@ namespace Fox {
 				if (!light) {
 					return;
 				}
-				if (light->placed) {
+				if (light->placed && light->type == LightComponent::Type::Area) {
+					if (light->object < GetObjectCount()) {
+						SetObjectVisible(light->object, false); // Out of sight (and dark) until the rebuild takes it out
+					}
+					objectsChanged = true;
+				}
+				else if (light->placed) {
 					Fox::Graphics::Vulkan::Light dark = light->uploaded;
 					dark.color = glm::vec3(0.0f); // Dark until the rebuild takes it out
 					SetLight(light->index, dark);

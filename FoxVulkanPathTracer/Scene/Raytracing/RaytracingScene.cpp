@@ -1357,6 +1357,39 @@ namespace Fox {
                 lightsDirty = lightsDirty || !placement.localLights.empty();
             }
 
+            void RayTracingScene::SetObjectEmission(size_t object, const glm::vec3& emission) {
+                if (object >= placements.size()) {
+                    return;
+                }
+                Placement& placement = placements[object];
+                const MeshRecord& record = meshRecords[placement.record];
+                const uint32_t materialIndex = submeshes[record.firstSubmesh].materialIndex;
+                Fox::Graphics::Vulkan::Material material = materials[materialIndex];
+                material.emissive[0] = emission.r;
+                material.emissive[1] = emission.g;
+                material.emissive[2] = emission.b;
+                SetMaterial(materialIndex, material);
+                // Their sampling chance goes by their power
+                for (Fox::Graphics::Vulkan::Light& light : placement.localLights) {
+                    light.color = emission;
+                }
+                lightsDirty = lightsDirty || !placement.localLights.empty();
+            }
+
+            void RayTracingScene::SetObjectLightsOneSided(size_t object, bool oneSided) {
+                if (object >= placements.size()) {
+                    return;
+                }
+                Placement& placement = placements[object];
+                for (size_t i = 0; i < placement.localLights.size(); i++) {
+                    placement.localLights[i].oneSided = oneSided ? 1.0f : 0.0f;
+                    if (placement.firstLight + i < lights.size()) {
+                        lights[placement.firstLight + i].oneSided = placement.localLights[i].oneSided;
+                    }
+                }
+                lightsDirty = lightsDirty || !placement.localLights.empty();
+            }
+
             void RayTracingScene::SetObjectVisible(size_t object, bool visible) {
                 Placement& placement = placements[object];
                 if (placement.visible == visible) {

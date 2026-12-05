@@ -536,9 +536,13 @@ namespace Fox {
 				ImGui::Checkbox("On", &light.enabled);
 
 				int type = static_cast<int>(light.type);
-				const char* types[] = { "Directional (sun)", "Point", "Spot" };
+				const char* types[] = { "Directional (sun)", "Point", "Spot", "Area" };
 				if (ImGui::Combo("Type", &type, types, IM_ARRAYSIZE(types))) {
+					const bool area = light.type == LightComponent::Type::Area;
 					light.type = static_cast<LightComponent::Type>(type); // Same room in the light buffer: no rebuild
+					if (area != (light.type == LightComponent::Type::Area)) {
+						scene.MarkStructureChanged(); // An area light is a panel in the scene, the others an entry in the light buffer
+					}
 				}
 
 				ImGui::ColorEdit3("Colour", &light.color.x);
@@ -562,6 +566,15 @@ namespace Fox {
 						graph.SetWorldTransform(entity, transform);
 					}
 				}
+				else if (light.type == LightComponent::Type::Area) {
+					ImGui::DragFloat("Intensity", &light.intensity, 0.1f, 0.0f, 10000.0f, "%.2f");
+					ImGui::SetItemTooltip("Radiance of its surface (times the colour): how bright it looks. What it lights grows with its size");
+					ImGui::DragFloat2("Size (m)", &light.size.x, 0.01f, 0.01f, 100.0f, "%.2f");
+					ImGui::SetItemTooltip("Width and height, along the entity's X and Y axes. Larger = softer shadows");
+					ImGui::Checkbox("Two-sided", &light.twoSided);
+					ImGui::SetItemTooltip("Glows on both sides; else only on its front, towards the entity's -Z axis");
+					ImGui::TextDisabled("A glowing panel: seen, reflected and sampled as a light");
+				}
 				else {
 					ImGui::DragFloat("Intensity", &light.intensity, 0.5f, 0.0f, 100000.0f, "%.1f");
 					ImGui::SetItemTooltip("Irradiance 1 m away (times the colour); it falls off with the square of the distance");
@@ -575,7 +588,10 @@ namespace Fox {
 					}
 				}
 
-				if (light.placed) {
+				if (light.placed && light.type == LightComponent::Type::Area) {
+					ImGui::TextDisabled("Panel: object %zu", light.object);
+				}
+				else if (light.placed) {
 					ImGui::TextDisabled("Light %zu", light.index);
 				}
 				else {
@@ -1498,6 +1514,9 @@ namespace Fox {
 							if (ImGui::MenuItem("Spot")) {
 								scene.AddLightComponent(entity, LightComponent::Type::Spot);
 							}
+							if (ImGui::MenuItem("Area")) {
+								scene.AddLightComponent(entity, LightComponent::Type::Area);
+							}
 							ImGui::EndMenu();
 						}
 					},
@@ -1754,6 +1773,9 @@ namespace Fox {
 				}
 				if (ImGui::MenuItem("Spot light")) {
 					gizmo.Select(scene.AddLight(LightComponent::Type::Spot, spawnPosition + glm::vec3(0.0f, 4.0f, 0.0f)));
+				}
+				if (ImGui::MenuItem("Area light")) {
+					gizmo.Select(scene.AddLight(LightComponent::Type::Area, spawnPosition + glm::vec3(0.0f, 3.0f, 0.0f)));
 				}
 				ImGui::TextDisabled("Models: drag one in from the Content Browser (Ctrl+Space)");
 				ImGui::EndPopup();

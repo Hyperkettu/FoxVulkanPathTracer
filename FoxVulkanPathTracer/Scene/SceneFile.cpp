@@ -292,7 +292,7 @@ namespace Fox {
 				}
 
 				json LightToJson(const LightComponent& light) {
-					const char* types[] = { "directional", "point", "spot" };
+					const char* types[] = { "directional", "point", "spot", "area" };
 					json j = {
 						{ "type", types[static_cast<int>(light.type)] },
 						{ "enabled", light.enabled },
@@ -301,6 +301,10 @@ namespace Fox {
 					};
 					if (light.type == LightComponent::Type::Directional) {
 						j["angularRadius"] = light.angularRadius;
+					}
+					else if (light.type == LightComponent::Type::Area) {
+						j["size"] = light.size;
+						j["twoSided"] = light.twoSided;
 					}
 					else {
 						j["radius"] = light.radius;
@@ -315,7 +319,10 @@ namespace Fox {
 				LightComponent LightFromJson(const json& j) {
 					LightComponent light;
 					const std::string type = j.value("type", std::string("directional"));
-					light.type = type == "point" ? LightComponent::Type::Point : type == "spot" ? LightComponent::Type::Spot : LightComponent::Type::Directional;
+					light.type = type == "point" ? LightComponent::Type::Point : type == "spot" ? LightComponent::Type::Spot
+						: type == "area" ? LightComponent::Type::Area : LightComponent::Type::Directional;
+					light.size = j.value("size", light.size);
+					light.twoSided = j.value("twoSided", light.twoSided);
 					light.enabled = j.value("enabled", light.enabled);
 					light.color = j.value("color", light.color);
 					light.intensity = j.value("intensity", light.intensity);
@@ -1181,6 +1188,10 @@ namespace Fox {
 						value.placed = now.placed;
 						value.index = now.index;
 						value.uploaded = now.uploaded;
+						value.object = now.object;
+						value.placedMatrix = now.placedMatrix;
+						value.placedEmission = now.placedEmission;
+						value.placedTwoSided = now.placedTwoSided;
 					}));
 				snapshot->restores.push_back(SnapshotOf<WaterComponent>(graph,
 					[](const WaterComponent& now, const WaterComponent& saved) {

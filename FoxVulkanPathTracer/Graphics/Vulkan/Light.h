@@ -25,7 +25,7 @@ namespace Fox {
                 float u0 = 0.0f, v0 = 0.0f;      // Triangle: texture coordinates of its corners (the emissive map)
                 float u1 = 0.0f, v1 = 0.0f;
                 float u2 = 0.0f, v2 = 0.0f;
-                float pad = 0.0f;
+                float oneSided = 0.0f;           // Triangle: 1 = gives off light only on the side its normal faces (an area light panel)
             };
             static_assert(sizeof(Light) == 128 && offsetof(Light, area) == 80, "Light layout must match lighting.slang");
         }

@@ -641,6 +641,9 @@ namespace Fox {
 				shell.Add("Create/Light/Spot Light", [&] {
 					gizmo.Select(scene.AddLight(LightComponent::Type::Spot, spawn + glm::vec3(0.0f, 4.0f, 0.0f)));
 				}, "", true, -1, "lamp cone");
+				shell.Add("Create/Light/Area Light", [&] {
+					gizmo.Select(scene.AddLight(LightComponent::Type::Area, spawn + glm::vec3(0.0f, 3.0f, 0.0f)));
+				}, "", true, -1, "panel rectangle soft box quad emissive window");
 
 				// --- Play ---
 				const bool playing = scene.IsPlaying();
