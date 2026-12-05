@@ -341,6 +341,168 @@
           ]
         }
       }
+    },
+    {
+      "name": "Overview camera",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "transform": {
+          "position": [
+            19.6,
+            22.0,
+            -6.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "camera": {
+          "enabled": true,
+          "fov": 55.0,
+          "priority": 0
+        }
+      }
+    },
+    {
+      "name": "Camera director",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "script": {
+          "enabled": true,
+          "scripts": [
+            {
+              "class": "CameraDirector",
+              "fields": {
+                "path": "Flyover",
+                "otherCamera": "Overview camera",
+                "lookAt": "Player"
+              }
+            }
+          ]
+        }
+      }
     }
-  ]
+  ],
+  "cameraPaths": [
+    {
+      "name": "Flyover",
+      "speed": 6.0,
+      "ease": 1.0,
+      "loop": false,
+      "lookAlongPath": false,
+      "keys": [
+        {
+          "position": [
+            19.6,
+            -0.5,
+            -3.5
+          ],
+          "target": [
+            19.6,
+            -2.5,
+            9.5
+          ]
+        },
+        {
+          "position": [
+            28.79,
+            0.67,
+            0.31
+          ],
+          "target": [
+            19.6,
+            -2.5,
+            9.5
+          ]
+        },
+        {
+          "position": [
+            32.6,
+            0.96,
+            9.5
+          ],
+          "target": [
+            19.6,
+            -2.5,
+            9.5
+          ]
+        },
+        {
+          "position": [
+            28.79,
+            0.14,
+            18.69
+          ],
+          "target": [
+            19.6,
+            -2.5,
+            9.5
+          ]
+        },
+        {
+          "position": [
+            19.6,
+            -1.16,
+            22.5
+          ],
+          "target": [
+            19.6,
+            -2.5,
+            9.5
+          ]
+        },
+        {
+          "position": [
+            10.41,
+            -1.97,
+            18.69
+          ],
+          "target": [
+            19.6,
+            -2.5,
+            9.5
+          ]
+        },
+        {
+          "position": [
+            6.6,
+            -1.66,
+            9.5
+          ],
+          "target": [
+            19.6,
+            -2.5,
+            9.5
+          ]
+        }
+      ]
+    }
+  ],
+  "activeCameraPath": 0
 }

@@ -35,6 +35,21 @@ namespace Fox {
 			SoundPitch,
 			SoundLoop,
 			SoundFile,               // Not a number: see SetSoundFile
+			CameraEnabled,           // The entity's Camera component: on (of the enabled ones, the highest priority is looked through)
+			CameraPriority,
+		};
+
+		// Camera paths from scripts (NativeApi::CameraPathControl)
+		enum class CameraPathAction : int32_t {
+			Play = 0,   // name: that path (else the active one); from where it is, from the start once it ended. 1 if it can be flown
+			Pause,      // Stops where it is (Play goes on from there)
+			Stop,       // Stops and goes back to the start
+			Seek,       // value: seconds into it (paused: the camera is put there)
+			IsPlaying,
+			Time,       // Seconds into the active path
+			Duration,   // Seconds of one flight of the active path (name: of that one)
+			Find,       // The index of the path of that name, -1 if none
+			Count,
 		};
 
 		// Contact events to scripts (ManagedApi::Contact)
@@ -117,6 +132,14 @@ namespace Fox {
 			// machine on or above the entity), and the state it is in or going to (its name into buffer; its length)
 			void (*SetUIState)(uint64_t entity, const char* state);
 			int32_t (*GetUIState)(uint64_t entity, char* buffer, int32_t capacity);
+			// Camera paths (CameraPathAction); while one plays it is what the game looks through (a cutscene)
+			float (*CameraPathControl)(int32_t action, const char* name, float value);
+			// The view (the camera looked through, as last drawn): a point of the screen (pixels, from its top left) to a
+			// ray (origin, direction: 6 floats), a world point to the screen (x, y, distance in front; 0 if behind the
+			// camera), and the screen's size in pixels (width, height)
+			void (*ScreenToRay)(const float* point2, float* ray6);
+			int32_t (*WorldToScreen)(const float* point3, float* screen3);
+			void (*GetScreenSize)(float* size2);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

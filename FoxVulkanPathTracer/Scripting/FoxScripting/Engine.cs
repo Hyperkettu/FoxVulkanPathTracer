@@ -359,6 +359,79 @@ namespace Fox
         public bool Exists => entity.Has(ComponentType.Camera);
         /// <summary>Vertical field of view, degrees</summary>
         public float FieldOfView { get => entity.GetProperty(PropertyId.CameraFov).X; set => entity.SetProperty(PropertyId.CameraFov, Entity.W(value)); }
+        /// <summary>On: of the enabled cameras, the one with the highest priority is looked through (switch cameras with these)</summary>
+        public bool Enabled { get => entity.GetProperty(PropertyId.CameraEnabled).X != 0.0f; set => entity.SetProperty(PropertyId.CameraEnabled, Entity.W(value ? 1.0f : 0.0f)); }
+        public int Priority { get => (int)MathF.Round(entity.GetProperty(PropertyId.CameraPriority).X); set => entity.SetProperty(PropertyId.CameraPriority, Entity.W(value)); }
+    }
+
+    /// <summary>A ray: from an origin along a direction (unit length)</summary>
+    public struct Ray
+    {
+        public Vector3 Origin;
+        public Vector3 Direction;
+        public Ray(Vector3 origin, Vector3 direction) { Origin = origin; Direction = direction; }
+        public Vector3 GetPoint(float distance) => Origin + Direction * distance;
+    }
+
+    /// <summary>The screen and the view through it (the camera looked through, as last drawn). Points of the screen are
+    /// pixels from its top left, as Input.MousePosition gives them.</summary>
+    public static unsafe class Screen
+    {
+        /// <summary>The screen's size in pixels</summary>
+        public static Vector2 Size { get { float* s = stackalloc float[2]; Native.Api->GetScreenSize(s); return new Vector2(s[0], s[1]); } }
+
+        /// <summary>The ray from the camera through a point of the screen (e.g. the mouse)</summary>
+        public static Ray PointToRay(Vector2 point)
+        {
+            float* p = stackalloc float[2] { point.X, point.Y };
+            float* r = stackalloc float[6];
+            Native.Api->ScreenToRay(p, r);
+            return new Ray(new Vector3(r[0], r[1], r[2]), new Vector3(r[3], r[4], r[5]));
+        }
+
+        /// <summary>Where a world point is on the screen (pixels) and how far in front of the camera; false if it is behind it</summary>
+        public static bool FromWorld(Vector3 point, out Vector2 screen, out float depth)
+        {
+            float* p = stackalloc float[3] { point.X, point.Y, point.Z };
+            float* s = stackalloc float[3];
+            bool front = Native.Api->WorldToScreen(p, s) != 0;
+            screen = new Vector2(s[0], s[1]);
+            depth = s[2];
+            return front;
+        }
+
+        /// <summary>What is under a point of the screen (e.g. the mouse): the first physics body or the ground along the ray through it</summary>
+        public static bool Raycast(Vector2 point, float maxDistance, out RaycastHit hit, uint layerMask = Layers.All, Entity ignore = default, bool hitTriggers = false)
+        {
+            Ray ray = PointToRay(point);
+            return Physics.Raycast(ray.Origin, ray.Direction, maxDistance, out hit, layerMask, ignore, hitTriggers);
+        }
+    }
+
+    /// <summary>The scene's camera paths (the Camera Paths window). While one plays, it is what the game looks through
+    /// (a cutscene); when it ends or stops, the game's camera again.</summary>
+    public static unsafe class CameraPaths
+    {
+        private static float Control(int action, string name = null, float value = 0.0f)
+        {
+            fixed (byte* n = Native.Utf8(name ?? "")) return Native.Api->CameraPathControl(action, n, value);
+        }
+
+        /// <summary>Plays the path of that name (else the active one) from where it is: from the start once it has ended. False if it cannot be flown.</summary>
+        public static bool Play(string name = null) => Control(0, name) != 0.0f;
+        /// <summary>Stops where it is: Play goes on from there</summary>
+        public static void Pause() => Control(1);
+        /// <summary>Stops, back at the start</summary>
+        public static void Stop() => Control(2);
+        /// <summary>Seconds into the active path (paused: the view is put there)</summary>
+        public static void Seek(float seconds) => Control(3, null, seconds);
+        public static bool IsPlaying => Control(4) != 0.0f;
+        /// <summary>Seconds into the active path</summary>
+        public static float Time => Control(5);
+        /// <summary>Seconds of one flight of the path of that name (else the active one)</summary>
+        public static float Duration(string name = null) => Control(6, name);
+        public static bool Exists(string name) => Control(7, name) >= 0.0f;
+        public static int Count => (int)Control(8);
     }
 
     public sealed unsafe class VolumeView

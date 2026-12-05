@@ -204,6 +204,8 @@ namespace Fox {
 					case Property::LightEnabled: if (auto* l = r.TryGet<LightComponent>(e)) { v[0] = l->enabled ? 1.0f : 0.0f; return 1; } return 0;
 					case Property::MeshVisible: if (auto* m = r.TryGet<MeshComponent>(e)) { v[0] = m->enabled ? 1.0f : 0.0f; return 1; } return 0;
 					case Property::CameraFov: if (auto* c = r.TryGet<CameraComponent>(e)) { v[0] = c->fov; return 1; } return 0;
+					case Property::CameraEnabled: if (auto* c = r.TryGet<CameraComponent>(e)) { v[0] = c->enabled ? 1.0f : 0.0f; return 1; } return 0;
+					case Property::CameraPriority: if (auto* c = r.TryGet<CameraComponent>(e)) { v[0] = static_cast<float>(c->priority); return 1; } return 0;
 					case Property::VolumeDensity: if (auto* x = r.TryGet<VolumeComponent>(e)) { v[0] = x->density; return 1; } return 0;
 					case Property::VolumeColor: if (auto* x = r.TryGet<VolumeComponent>(e)) return vec(x->color); return 0;
 					case Property::VolumeGlow: if (auto* x = r.TryGet<VolumeComponent>(e)) { v[0] = x->glowStrength; return 1; } return 0;
@@ -246,6 +248,8 @@ namespace Fox {
 					case Property::LightEnabled: if (auto* l = r.TryGet<LightComponent>(e)) { l->enabled = v[0] != 0.0f; return 1; } return 0;
 					case Property::MeshVisible: if (auto* m = r.TryGet<MeshComponent>(e)) { m->enabled = v[0] != 0.0f; return 1; } return 0;
 					case Property::CameraFov: if (auto* c = r.TryGet<CameraComponent>(e)) { c->fov = v[0]; return 1; } return 0;
+					case Property::CameraEnabled: if (auto* c = r.TryGet<CameraComponent>(e)) { c->enabled = v[0] != 0.0f; return 1; } return 0;
+					case Property::CameraPriority: if (auto* c = r.TryGet<CameraComponent>(e)) { c->priority = static_cast<int>(std::lround(v[0])); return 1; } return 0;
 					case Property::VolumeDensity: if (auto* y = r.TryGet<VolumeComponent>(e)) { y->density = std::max(v[0], 0.0f); return 1; } return 0;
 					case Property::VolumeColor: if (auto* y = r.TryGet<VolumeComponent>(e)) { y->color = x; return 1; } return 0;
 					case Property::VolumeGlow: if (auto* y = r.TryGet<VolumeComponent>(e)) { y->glowStrength = std::max(v[0], 0.0f); return 1; } return 0;
@@ -584,6 +588,101 @@ namespace Fox {
 					}
 				}
 
+				static float CameraPathControl(int32_t action, const char* name, float value) {
+					using Action = Fox::Scripting::CameraPathAction;
+					auto& paths = scene->cameraManager;
+					const std::string wanted = name ? name : "";
+					auto find = [&]() {
+						const auto& list = paths.GetPaths();
+						for (int i = 0; i < static_cast<int>(list.size()); i++) if (list[i].name == wanted) return i;
+						return -1;
+					};
+					switch (static_cast<Action>(action)) {
+					case Action::Play: {
+						if (!wanted.empty()) {
+							const int index = find();
+							if (index < 0) {
+								std::cout << "Scripts: CameraPaths.Play(\"" << wanted << "\"): no camera path of that name\n";
+								return 0.0f;
+							}
+							if (index != paths.GetActivePath()) {
+								paths.SetActivePath(index);
+								paths.SetTime(0.0f);
+							}
+						}
+						return paths.Play() ? 1.0f : 0.0f;
+					}
+					case Action::Pause: paths.Stop(); return 1.0f;
+					case Action::Stop: paths.Stop(); paths.SetTime(0.0f); return 1.0f;
+					case Action::Seek: {
+						paths.SetTime(value);
+						// Paused: the view is put there at once
+						if (!paths.IsPlaying() && paths.ActivePath() && paths.ActivePath()->IsFlyable()) {
+							if (auto& camera = Fox::Graphics::Managers::Vulkan::SceneManager::Get().GetCurrentScene()->GetMainCamera()) {
+								paths.ApplyPose(paths.GetTime(), *camera);
+							}
+						}
+						return 1.0f;
+					}
+					case Action::IsPlaying: return paths.IsPlaying() ? 1.0f : 0.0f;
+					case Action::Time: return paths.GetTime();
+					case Action::Duration: {
+						const int index = wanted.empty() ? paths.GetActivePath() : find();
+						return index >= 0 && index < static_cast<int>(paths.GetPaths().size()) ? paths.GetPaths()[index].Duration() : 0.0f;
+					}
+					case Action::Find: return static_cast<float>(find());
+					case Action::Count: return static_cast<float>(paths.GetPaths().size());
+					}
+					return 0.0f;
+				}
+
+				// The view's axes: right, up, and the tangent of half its vertical field of view
+				static void ViewAxes(glm::vec3& right, glm::vec3& up, float& tanHalf) {
+					const auto& view = scene->viewCamera;
+					right = glm::cross(view.forward, view.up);
+					right = glm::dot(right, right) > 1e-12f ? glm::normalize(right) : glm::vec3(1.0f, 0.0f, 0.0f);
+					up = glm::normalize(glm::cross(right, view.forward));
+					tanHalf = std::tan(view.fovY * 0.5f);
+				}
+
+				static void ScreenToRay(const float* point, float* ray) {
+					const auto& view = scene->viewCamera;
+					const glm::vec2 size = glm::max(scene->scriptInput.displaySize, glm::vec2(1.0f));
+					glm::vec3 right, up;
+					float tanHalf;
+					ViewAxes(right, up, tanHalf);
+					const float x = (point[0] / size.x) * 2.0f - 1.0f;
+					const float y = 1.0f - (point[1] / size.y) * 2.0f;
+					const glm::vec3 direction = glm::normalize(view.forward + right * (x * tanHalf * view.aspect) + up * (y * tanHalf));
+					ray[0] = view.position.x; ray[1] = view.position.y; ray[2] = view.position.z;
+					ray[3] = direction.x; ray[4] = direction.y; ray[5] = direction.z;
+				}
+
+				static int32_t WorldToScreen(const float* point, float* screen) {
+					const auto& view = scene->viewCamera;
+					const glm::vec2 size = glm::max(scene->scriptInput.displaySize, glm::vec2(1.0f));
+					glm::vec3 right, up;
+					float tanHalf;
+					ViewAxes(right, up, tanHalf);
+					const glm::vec3 d = glm::vec3(point[0], point[1], point[2]) - view.position;
+					const float depth = glm::dot(d, view.forward);
+					screen[2] = depth;
+					if (depth <= 1e-4f) {
+						screen[0] = screen[1] = -1.0f;
+						return 0;
+					}
+					const float x = glm::dot(d, right) / (depth * tanHalf * view.aspect);
+					const float y = glm::dot(d, up) / (depth * tanHalf);
+					screen[0] = (x + 1.0f) * 0.5f * size.x;
+					screen[1] = (1.0f - y) * 0.5f * size.y;
+					return 1;
+				}
+
+				static void GetScreenSize(float* size) {
+					size[0] = scene->scriptInput.displaySize.x;
+					size[1] = scene->scriptInput.displaySize.y;
+				}
+
 				static void SetUIState(uint64_t id, const char* state) {
 					Entity e;
 					if (!Valid(id, e) || !state) return;
@@ -689,6 +788,10 @@ namespace Fox {
 				api.UIClicked = ScriptBindings::UIClicked;
 				api.SetUIState = ScriptBindings::SetUIState;
 				api.GetUIState = ScriptBindings::GetUIState;
+				api.CameraPathControl = ScriptBindings::CameraPathControl;
+				api.ScreenToRay = ScriptBindings::ScreenToRay;
+				api.WorldToScreen = ScriptBindings::WorldToScreen;
+				api.GetScreenSize = ScriptBindings::GetScreenSize;
 
 				// The game's named input
 				std::string inputError;

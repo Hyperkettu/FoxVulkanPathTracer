@@ -1835,7 +1835,9 @@ if (!gbuffer) {
 			}
 
 			bool VulkanRHI::LooksThroughGameCamera() const {
-				return raytracingScene && raytracingScene->IsPlaying() && !cameraEjected && raytracingScene->FindGameCamera();
+				// A camera path playing (a script's cutscene) is looked through instead, until it ends or stops
+				return raytracingScene && raytracingScene->IsPlaying() && !cameraEjected && raytracingScene->FindGameCamera()
+					&& !raytracingScene->GetCameraManager().IsPlaying();
 			}
 
 			void VulkanRHI::FollowGameCamera() {
@@ -1975,6 +1977,7 @@ if (!gbuffer) {
 				}
 				input.mouseDelta = scriptMouseDelta;
 				input.mousePosition = MouseInDisplayPixels();
+				input.displaySize = glm::vec2(static_cast<float>(capabilities.currentExtent.width), static_cast<float>(capabilities.currentExtent.height));
 				scriptMouseDelta = glm::vec2(0.0f);
 			}
 

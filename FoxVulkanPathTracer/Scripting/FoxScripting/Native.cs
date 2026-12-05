@@ -68,6 +68,10 @@ namespace Fox.Interop
         public delegate* unmanaged<ulong, int> UIClicked;
         public delegate* unmanaged<ulong, byte*, void> SetUIState;
         public delegate* unmanaged<ulong, byte*, int, int> GetUIState;
+        public delegate* unmanaged<int, byte*, float, float> CameraPathControl;
+        public delegate* unmanaged<float*, float*, void> ScreenToRay;
+        public delegate* unmanaged<float*, float*, int> WorldToScreen;
+        public delegate* unmanaged<float*, void> GetScreenSize;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -106,6 +110,9 @@ namespace Fox.Interop
         SoundVolume = 17,
         SoundPitch = 18,
         SoundLoop = 19,
+        // 20: the sound's file (not a number)
+        CameraEnabled = 21,
+        CameraPriority = 22,
     }
 
     internal static unsafe class Native
