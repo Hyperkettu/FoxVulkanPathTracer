@@ -223,6 +223,77 @@ namespace Fox {
 				return problems.empty();
 			}
 
+			MainRayTracingScene::Entity MainRayTracingScene::AddDecal(const glm::vec3& position, const std::string& image) {
+				const Entity entity = graph.CreateEntity("Decal");
+				Fox::Scene::Transform transform;
+				transform.position = position + glm::vec3(0.0f, 0.25f, 0.0f);
+				transform.rotation = RotationTowards(glm::vec3(0.0f, 1.0f, 0.0f)); // Its +Z up: it projects down
+				graph.SetWorldTransform(entity, transform);
+				Fox::Scene::DecalComponent decal;
+				decal.image = image;
+				decal.size = glm::vec3(2.0f, 2.0f, 1.0f);
+				graph.GetRegistry().Add<Fox::Scene::DecalComponent>(entity, decal);
+				return entity;
+			}
+
+			void MainRayTracingScene::SyncDecals() {
+				struct Ordered { int layer; size_t order; GpuDecal decal; };
+				std::vector<Ordered> decals;
+				graph.GetRegistry().Each<Fox::Scene::DecalComponent>([&](Entity entity, Fox::Scene::DecalComponent& decal) {
+					// Its images (loaded once, again when changed)
+					if (decal.image != decal.loadedImage) {
+						decal.loadedImage = decal.image;
+						decal.imageTexture = -1;
+						decal.problem.clear();
+						if (!decal.image.empty()) {
+							try { decal.imageTexture = textureLibrary->Texture(decal.image, true); }
+							catch (const std::exception& e) { decal.problem = e.what(); }
+						}
+					}
+					if (decal.normalMap != decal.loadedNormalMap) {
+						decal.loadedNormalMap = decal.normalMap;
+						decal.normalTexture = -1;
+						if (!decal.normalMap.empty()) {
+							try { decal.normalTexture = textureLibrary->Texture(decal.normalMap, false); }
+							catch (const std::exception& e) { decal.problem = e.what(); }
+						}
+					}
+					if (!decal.enabled || !graph.IsActiveInHierarchy(entity) || decal.opacity <= 0.0f) return;
+					if (decal.imageTexture < 0 && decal.normalTexture < 0) return;
+
+					const glm::mat4 world = graph.GetRegistry().Get<Fox::Scene::WorldTransformComponent>(entity).matrix;
+					const glm::mat4 box = world * glm::scale(glm::mat4(1.0f), glm::max(decal.size, glm::vec3(1e-3f)));
+					const glm::mat4 toBox = glm::inverse(box);
+					GpuDecal gpu;
+					for (int row = 0; row < 3; row++) {
+						gpu.rows[row] = glm::vec4(toBox[0][row], toBox[1][row], toBox[2][row], toBox[3][row]);
+					}
+					auto axis = [&](int a) {
+						const glm::vec3 v(world[a]);
+						return glm::vec4(glm::dot(v, v) > 1e-12f ? glm::normalize(v) : glm::vec3(0.0f), 0.0f);
+					};
+					gpu.axisX = axis(0);
+					gpu.axisY = axis(1);
+					gpu.axisZ = axis(2);
+					gpu.color = glm::vec4(decal.color, std::clamp(decal.opacity, 0.0f, 1.0f));
+					gpu.imageTexture = decal.imageTexture;
+					gpu.normalTexture = decal.normalTexture;
+					gpu.roughness = std::clamp(decal.roughness, 0.0f, 1.0f);
+					gpu.metallic = std::clamp(decal.metallic, 0.0f, 1.0f);
+					gpu.normalStrength = decal.normalStrength;
+					gpu.cosMaxAngle = std::cos(glm::radians(std::clamp(decal.maxAngle, 0.0f, 89.0f)));
+					gpu.depthFade = std::clamp(decal.depthFade, 0.0f, 0.5f);
+					gpu.flags = (decal.paintRoughness ? 1u : 0u) | (decal.paintMetallic ? 2u : 0u);
+					decals.push_back({ decal.layer, decals.size(), gpu });
+				});
+				// By layer, in the hierarchy's order within one (a plain sort on both: the decals' vectors are over-aligned for stable_sort)
+				std::sort(decals.begin(), decals.end(), [](const Ordered& a, const Ordered& b) { return a.layer != b.layer ? a.layer < b.layer : a.order < b.order; });
+				std::vector<GpuDecal> list;
+				list.reserve(decals.size());
+				for (const Ordered& d : decals) list.push_back(d.decal);
+				SetDecals(list);
+			}
+
 			void MainRayTracingScene::PlaceAreaLight(Entity entity, LightComponent& light) {
 				// A unit square in the entity's XY plane, facing -Z: its normals and its triangles' winding both point
 				// that way (the front a one-sided panel lights)
@@ -669,6 +740,7 @@ namespace Fox {
 				UpdateCloths(step);
 				UpdateTexts();
 				SyncLights();
+				SyncDecals();
 				UpdateAudio();
 				UpdateWater(step);
 

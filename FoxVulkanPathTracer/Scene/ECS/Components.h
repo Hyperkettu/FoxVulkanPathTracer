@@ -294,6 +294,33 @@ namespace Fox {
 		// The game looks through the entity while it plays (Play mode, F5): from where it is, along its -Z axis (as
 		// glTF cameras and the lights do), with this field of view. Of several, the enabled one with the highest
 		// priority; F8 lets go of it (a free camera) and takes it again.
+		// A decal: an image projected onto whatever surfaces pass through the entity's box (size: width along X, height
+		// along Y, depth along Z), from its +Z side along -Z, wrapping round corners and curves as a projector would.
+		// The image's alpha cuts it out; colour, roughness, metallic and a normal map are painted over the surface,
+		// fading on surfaces turned away from the projection (maxAngle) and towards the box's front and back (depthFade).
+		// Ray traced: seen in reflections too. Higher layers are painted over lower ones.
+		struct DecalComponent {
+			bool enabled = true;
+			std::string image;            // Colour and alpha (sRGB)
+			std::string normalMap;        // Optional: bumps (green up), relative to the decal's own axes
+			glm::vec3 color{ 1.0f };      // Multiplies the image
+			float opacity = 1.0f;
+			glm::vec3 size{ 1.0f, 1.0f, 0.5f };
+			float roughness = 0.6f;       // Painted where it covers (if paintRoughness)
+			bool paintRoughness = true;
+			float metallic = 0.0f;        // Painted where it covers (if paintMetallic): paint over metal is not metal
+			bool paintMetallic = true;
+			float normalStrength = 1.0f;
+			float maxAngle = 75.0f;       // Degrees between a surface and the projection beyond which it fades out
+			float depthFade = 0.2f;       // Of the box's depth: fades in from its front and out to its back
+			int layer = 0;
+
+			// Set by the scene
+			std::string loadedImage, loadedNormalMap;
+			int imageTexture = -1, normalTexture = -1;
+			std::string problem;
+		};
+
 		struct CameraComponent {
 			bool enabled = true;
 			float fov = 60.0f; // Vertical, degrees

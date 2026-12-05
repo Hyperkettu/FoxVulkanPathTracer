@@ -366,6 +366,10 @@ namespace Fox {
 
                 // Models, spheres and the environment changed: everything is rebuilt (RebuildScene)
                 void MarkStructureChanged() { structureChanged = true; }
+                // A decal above position, projecting down onto what is under it
+                Entity AddDecal(const glm::vec3& position, const std::string& image = "Textures/decals/scorch.png");
+                // The decals of the scene's entities to the shaders (textures loaded as their files change), each frame
+                void SyncDecals();
                 // An area light's panel, into the scene being built
                 void PlaceAreaLight(Entity entity, LightComponent& light);
                 // A model's mesh placed at once, without a rebuild, when the scene has its mesh (see AddLivePlacement)

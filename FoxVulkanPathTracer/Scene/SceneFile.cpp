@@ -109,6 +109,8 @@ namespace Fox {
 	namespace Scene {
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraKey, position, target)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraComponent, enabled, fov, priority)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DecalComponent, enabled, image, normalMap, color, opacity, size, roughness,
+			paintRoughness, metallic, paintMetallic, normalStrength, maxAngle, depthFade, layer)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UILayout, anchorMin, anchorMax, offset, size, pivot, rotation, scale, layer)
 		NLOHMANN_JSON_SERIALIZE_ENUM(UIAnimationComponent::Property, {
 			{ UIAnimationComponent::Property::Position, "position" }, { UIAnimationComponent::Property::Scale, "scale" },
@@ -704,6 +706,18 @@ namespace Fox {
 						},
 					},
 					{
+						"decal",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::DecalComponent* decal = graph.GetRegistry().TryGet<Fox::Scene::DecalComponent>(entity);
+							if (!decal) return false;
+							j = *decal;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::DecalComponent>(entity, j.get<Fox::Scene::DecalComponent>());
+						},
+					},
+					{
 						"camera",
 						[](const SceneGraph& graph, Entity entity, json& j) {
 							const Fox::Scene::CameraComponent* camera = graph.GetRegistry().TryGet<Fox::Scene::CameraComponent>(entity);
@@ -1166,6 +1180,7 @@ namespace Fox {
 				snapshot->restores.push_back(SnapshotOf<PhysicsComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<VolumeComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<CameraComponent>(graph));
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::DecalComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::TextComponent>(graph,
 					[](const Fox::Scene::TextComponent&, const Fox::Scene::TextComponent&) { return true; },
 					[](const Fox::Scene::TextComponent&, Fox::Scene::TextComponent& value) { value.placed = false; }));

@@ -1595,6 +1595,33 @@ namespace Fox {
 				ImGui::TextDisabled(used ? "Play (F5) looks through it (F8: free camera)" : "Another camera has a higher priority");
 			}
 
+			void DrawDecal(Scene& scene, Entity entity, State&) {
+				Fox::Scene::DecalComponent& decal = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::DecalComponent>(entity);
+				ImGui::Checkbox("On", &decal.enabled);
+				ImageCombo("Image", decal.image);
+				ImGui::SetItemTooltip("Its colour and alpha: what it paints, cut out by the alpha");
+				ImageCombo("Normal map", decal.normalMap);
+				ImGui::SetItemTooltip("Optional: bumps (green up) along the decal's own X and Y");
+				ImGui::ColorEdit3("Tint", &decal.color.x);
+				ImGui::SliderFloat("Opacity", &decal.opacity, 0.0f, 1.0f, "%.2f");
+				ImGui::DragFloat3("Box (m)", &decal.size.x, 0.01f, 0.01f, 100.0f, "%.2f");
+				ImGui::SetItemTooltip("Width (X) and height (Y) of the image, and the depth (Z) it reaches: it is projected along the entity's -Z");
+				ImGui::Checkbox("Paint roughness", &decal.paintRoughness);
+				if (decal.paintRoughness) { ImGui::SameLine(); ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f); ImGui::SliderFloat("##roughness", &decal.roughness, 0.0f, 1.0f, "%.2f"); }
+				ImGui::Checkbox("Paint metallic", &decal.paintMetallic);
+				if (decal.paintMetallic) { ImGui::SameLine(); ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f); ImGui::SliderFloat("##metallic", &decal.metallic, 0.0f, 1.0f, "%.2f"); }
+				if (!decal.normalMap.empty()) ImGui::SliderFloat("Bump strength", &decal.normalStrength, 0.0f, 4.0f, "%.2f");
+				ImGui::SliderFloat("Max angle", &decal.maxAngle, 0.0f, 89.0f, "%.0f deg");
+				ImGui::SetItemTooltip("Surfaces turned further than this from the projection fade out (no smearing down the sides)");
+				ImGui::SliderFloat("Depth fade", &decal.depthFade, 0.0f, 0.5f, "%.2f");
+				ImGui::SetItemTooltip("Of its box's depth: it fades in from the front and out towards the back");
+				ImGui::InputInt("Layer", &decal.layer);
+				ImGui::SetItemTooltip("Higher layers are painted over lower ones");
+				if (!decal.problem.empty()) ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "%s", decal.problem.c_str());
+				else if (decal.image.empty() && decal.normalMap.empty()) ImGui::TextDisabled("Pick an image (or a normal map) to paint");
+				else ImGui::TextDisabled("Projected along the entity's -Z onto what is in its box (the outline shows it)");
+			}
+
 			void DrawVolume(Scene& scene, Entity entity, State&) {
 				VolumeComponent& volume = scene.GetSceneGraph().GetRegistry().Get<VolumeComponent>(entity);
 				ImGui::Checkbox("On", &volume.enabled);
@@ -1925,6 +1952,19 @@ namespace Fox {
 					DrawCamera,
 				},
 				{
+					"Decal", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::DecalComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Decal (projected image)")) {
+							Fox::Scene::DecalComponent decal;
+							decal.image = "Textures/decals/scorch.png";
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::DecalComponent>(entity, decal);
+						}
+					},
+					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::DecalComponent>(entity); },
+					DrawDecal,
+				},
+				{
 					"Volume", true,
 					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<VolumeComponent>(entity); },
 					[](Scene& scene, Entity entity) {
@@ -1997,6 +2037,9 @@ namespace Fox {
 				}
 				if (ImGui::MenuItem("Spot light")) {
 					gizmo.Select(scene.AddLight(LightComponent::Type::Spot, spawnPosition + glm::vec3(0.0f, 4.0f, 0.0f)));
+				}
+				if (ImGui::MenuItem("Decal")) {
+					gizmo.Select(scene.AddDecal(spawnPosition));
 				}
 				if (ImGui::MenuItem("Area light")) {
 					gizmo.Select(scene.AddLight(LightComponent::Type::Area, spawnPosition + glm::vec3(0.0f, 3.0f, 0.0f)));

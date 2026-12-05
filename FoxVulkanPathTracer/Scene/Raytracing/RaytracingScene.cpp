@@ -195,6 +195,7 @@ namespace Fox {
                 submeshSSBO = nullptr;
                 materialsSSBO = nullptr;
                 lightsSSBO = nullptr;
+                decalsSSBO = nullptr;
                 instanceMotionSSBO = nullptr;
                 previousPositionsSSBO = nullptr;
                 bindPoseSSBO = nullptr;
@@ -752,6 +753,17 @@ namespace Fox {
                 }
 
                 placements.push_back(std::move(placement));
+            }
+
+            void RayTracingScene::SetDecals(const std::vector<GpuDecal>& decals) {
+                std::vector<GpuDecal> list(1);
+                list.insert(list.end(), decals.begin(), decals.begin() + std::min<size_t>(decals.size(), MAX_DECALS));
+                list[0].flags = static_cast<uint32_t>(list.size() - 1);
+                if (list.size() == decalList.size() && std::memcmp(list.data(), decalList.data(), sizeof(GpuDecal) * list.size()) == 0) {
+                    return;
+                }
+                decalList = std::move(list);
+                decalsDirty = true;
             }
 
             bool RayTracingScene::AddLivePlacement(const Fox::Graphics::Geometry::Vulkan::Mesh& mesh, const glm::mat4& transform, const std::string& name) {
@@ -1469,6 +1481,16 @@ namespace Fox {
                             reinterpret_cast<const uint8_t*>(lights.data()) + done);
                     }
                 }
+                if (decalsDirty && decalsSSBO) {
+                    std::vector<GpuDecal> upload = decalList;
+                    if (upload.empty()) upload.resize(1); // The header alone: none
+                    const VkDeviceSize decalsSize = sizeof(GpuDecal) * upload.size();
+                    for (VkDeviceSize done = 0; done < decalsSize; done += 65536) {
+                        vkCmdUpdateBuffer(cmd, decalsSSBO->GetBuffer().Get(), done, std::min<VkDeviceSize>(65536, decalsSize - done),
+                            reinterpret_cast<const uint8_t*>(upload.data()) + done);
+                    }
+                    decalsDirty = false;
+                }
 
                 // Joint matrices of the skinned meshes (in pieces: vkCmdUpdateBuffer takes up to 64 KiB)
                 if (jointsSSBO) {
@@ -1792,6 +1814,11 @@ namespace Fox {
                 std::vector<Fox::Graphics::Vulkan::Material> materialCapacity = materials;
                 materialCapacity.resize(MAX_MATERIALS);
                 materialsSSBO = ShaderStorageBuffer<Fox::Graphics::Vulkan::Material>::CreateDeviceLocal(device, physicalDevice, pool, queue, "Scene Materials", materialCapacity);
+
+                // Decals: room for all there can be, written each frame they change
+                decalsSSBO = ShaderStorageBuffer<GpuDecal>::CreateDeviceLocal(device, physicalDevice, pool, queue, "Decals",
+                    std::vector<GpuDecal>(MAX_DECALS + 1));
+                decalsDirty = true;
 
                 // Room for more: lights of placements added later without a rebuild (AddLivePlacement)
                 std::vector<Fox::Graphics::Vulkan::Light> lightRoom = lights;

@@ -32,6 +32,68 @@
 [[vk::binding(19, 0)]] Sampler2D gPreviousImage;  // The previous frame's denoised image (screen traces)
 [[vk::binding(20, 0)]] Sampler2D gDepthPyramid;   // Level 0: reversed depth (near / distance), 0 where nothing was drawn
 
+// Decals (Fox::Scene::RayTracing::RayTracingScene::GpuDecal): entry 0's flags is how many follow
+struct Decal
+{
+    float4 rows[3];     // World to its box: x, y, z each -0.5 .. 0.5 inside
+    float4 color;       // Tint, opacity
+    float4 axisZ;       // Its +Z (where it projects from), X and Y in the world
+    float4 axisX;
+    float4 axisY;
+    int imageTexture;
+    int normalTexture;
+    float roughness;
+    float metallic;
+    float normalStrength;
+    float cosMaxAngle;
+    float depthFade;
+    uint flags;         // 1 paints roughness, 2 metallic
+};
+[[vk::binding(21, 0)]] StructuredBuffer<Decal> gDecals;
+
+// Paints the decals whose boxes the point is in over the surface: colour, roughness, metallic and normal, by their
+// image's alpha, faded where the surface turns away from the projection and towards the box's front and back
+void ApplyDecals(inout HitPayload hit, float3 position)
+{
+    uint count = gDecals[0].flags;
+    if (count == 0 || hit.transmission > 0.5f)
+        return;
+    for (uint i = 1; i <= count; i++)
+    {
+        Decal decal = gDecals[i];
+        float3 local = float3(dot(decal.rows[0].xyz, position) + decal.rows[0].w,
+                              dot(decal.rows[1].xyz, position) + decal.rows[1].w,
+                              dot(decal.rows[2].xyz, position) + decal.rows[2].w);
+        if (any(abs(local) > 0.5f))
+            continue;
+        // Facing the projection (either side of a thin surface counts: the normal seen from its +Z)
+        float facing = abs(dot(hit.geometricNormal, decal.axisZ.xyz));
+        float weight = smoothstep(decal.cosMaxAngle - 0.15f, decal.cosMaxAngle, facing);
+        float edge = max(decal.depthFade, 1e-3f);
+        weight *= smoothstep(0.5f, 0.5f - edge, abs(local.z));
+        if (weight <= 0.0f)
+            continue;
+        float2 uv = float2(local.x + 0.5f, 0.5f - local.y);
+        float4 image = decal.imageTexture >= 0 ? SampleTexture(decal.imageTexture, uv) : float4(1.0f);
+        float alpha = saturate(image.a * decal.color.a * weight);
+        if (alpha <= 0.001f)
+            continue;
+        if (decal.imageTexture >= 0)
+            hit.baseColor = lerp(hit.baseColor, image.rgb * decal.color.rgb, alpha);
+        if ((decal.flags & 1u) != 0u)
+            hit.roughness = lerp(hit.roughness, decal.roughness, alpha);
+        if ((decal.flags & 2u) != 0u)
+            hit.metallic = lerp(hit.metallic, decal.metallic, alpha);
+        if (decal.normalTexture >= 0)
+        {
+            // Bumps along its own axes, tilting the surface's normal (the side of the surface the ray sees)
+            float3 bump = SampleTexture(decal.normalTexture, uv).xyz * 2.0f - 1.0f;
+            float3 tilt = (decal.axisX.xyz * bump.x + decal.axisY.xyz * bump.y) * decal.normalStrength * alpha;
+            hit.shadingNormal = normalize(hit.shadingNormal + tilt * (dot(hit.shadingNormal, decal.axisZ.xyz) >= 0.0f ? 1.0f : -1.0f));
+        }
+    }
+}
+
 // G-buffer of the current frame, consumed by the denoiser (see GBuffer.h for the exact contents)
 [[vk::binding(1, 0)]]  [[vk::image_format("rgba16f")]] RWTexture2D<float4> gRadiance;
 [[vk::binding(8, 0)]]  [[vk::image_format("rgba16f")]] RWTexture2D<float4> gAlbedo;
@@ -613,6 +675,7 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
 
         float3 position = origin + direction * hit.hitT;
         float3 V = -direction;
+        ApplyDecals(hit, position);
 
         float3 geometricNormal, N;
         OrientNormals(hit, V, geometricNormal, N);
@@ -755,6 +818,7 @@ PrimarySurface FindPrimarySurface(float3 origin, float3 direction, HitPayload fi
 
         float3 position = origin + direction * hit.hitT;
         float3 V = -direction;
+        ApplyDecals(hit, position);
         pathLength += hit.hitT;
         tint *= exp(-mediumAbsorption * hit.hitT);
 

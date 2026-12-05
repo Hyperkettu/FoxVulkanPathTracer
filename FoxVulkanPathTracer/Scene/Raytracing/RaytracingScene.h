@@ -308,6 +308,28 @@ namespace Fox {
                 //   angularRadius:  apparent radius of the disc in degrees (the real sun: 0.27). Larger = softer shadows
                 void AddSun(const glm::vec3& directionToSun, const glm::vec3& irradiance, float angularRadius);
 
+                // Decals (DecalComponent) for the shaders: Shaders/raygen.slang ApplyDecals, which mirrors this. Entry 0 is a
+                // header (its flags: how many follow); then up to MAX_DECALS, painted in order (later over earlier).
+                struct GpuDecal {
+                    glm::vec4 rows[3];          // World to the decal's box: x, y, z each -0.5 .. 0.5 inside it
+                    glm::vec4 color{ 1.0f };    // Tint, opacity
+                    glm::vec4 axisZ{ 0.0f, 0.0f, 1.0f, 0.0f }; // Its +Z in the world (where it projects from), unit
+                    glm::vec4 axisX{ 1.0f, 0.0f, 0.0f, 0.0f }; // Its X and Y in the world, unit (the normal map's axes)
+                    glm::vec4 axisY{ 0.0f, 1.0f, 0.0f, 0.0f };
+                    int32_t imageTexture = -1;
+                    int32_t normalTexture = -1;
+                    float roughness = 0.6f;
+                    float metallic = 0.0f;
+                    float normalStrength = 1.0f;
+                    float cosMaxAngle = 0.25f;  // Fully painted above this cosine (and fading to nothing 0.15 below it)
+                    float depthFade = 0.2f;
+                    uint32_t flags = 0;         // 1 paints roughness, 2 metallic; the header: the count
+                };
+                static constexpr uint32_t MAX_DECALS = 256;
+                // This frame's decals (uploaded with the next RecordFrameUpdate, if they changed)
+                void SetDecals(const std::vector<GpuDecal>& decals);
+                std::unique_ptr<Fox::Graphics::Vulkan::ShaderStorageBuffer<GpuDecal>> decalsSSBO;
+
                 // Adds an analytic light (directional, point or spot; see Light.h) before Build; returns its index
                 size_t AddLight(const Fox::Graphics::Vulkan::Light& light);
                 // Replaces a light added with AddLight, uploaded with the next RecordFrameUpdate (no rebuild)
@@ -671,6 +693,8 @@ namespace Fox {
                 uint32_t clutterInstances = 0; // Top level instances taken by instanced objects
                 size_t AddInstancedPlacement(size_t record, std::vector<glm::mat4> items, const std::string& name);
                 size_t livePlacements = 0; // Added by AddLivePlacement since the last rebuild
+                std::vector<GpuDecal> decalList;  // Header and decals, as given
+                bool decalsDirty = true;
                 // The light buffer has room for this many more lights than the built scene has: the lights of placements
                 // AddLivePlacement adds (a model with a lamp in it)
                 static constexpr size_t LIVE_LIGHT_ROOM = 1024;

@@ -303,10 +303,20 @@ namespace Fox {
 				auto& graph = raytracingScene->GetSceneGraph();
 				const auto selected = gizmo.GetSelected();
 				const auto* volume = graph.IsValid(selected) ? graph.GetRegistry().TryGet<Fox::Scene::VolumeComponent>(selected) : nullptr;
-				if (!volume) {
+				// A decal's box too, and which way it projects
+				const auto* decal = graph.IsValid(selected) ? graph.GetRegistry().TryGet<Fox::Scene::DecalComponent>(selected) : nullptr;
+				if (!volume && !decal) {
 					return;
 				}
-				const glm::mat4 box = graph.GetWorldMatrix(selected) * glm::scale(glm::mat4(1.0f), volume->size);
+				const glm::mat4 box = graph.GetWorldMatrix(selected) * glm::scale(glm::mat4(1.0f), volume ? volume->size : decal->size);
+				if (decal) {
+					glm::vec2 from, to;
+					if (Fox::Editor::TransformGizmo::Project(GizmoView(), glm::vec3(box * glm::vec4(0.0f, 0.0f, 0.5f, 1.0f)), from)
+						&& Fox::Editor::TransformGizmo::Project(GizmoView(), glm::vec3(box * glm::vec4(0.0f, 0.0f, -0.5f, 1.0f)), to)) {
+						ImGui::GetBackgroundDrawList()->AddLine(ImVec2(from.x, from.y), ImVec2(to.x, to.y), IM_COL32(255, 170, 60, 200), 2.0f * uiScale);
+						ImGui::GetBackgroundDrawList()->AddCircleFilled(ImVec2(to.x, to.y), 4.0f * uiScale, IM_COL32(255, 170, 60, 220));
+					}
+				}
 				glm::vec2 corners[8];
 				for (int i = 0; i < 8; i++) {
 					const glm::vec3 local((i & 1) ? 0.5f : -0.5f, (i & 2) ? 0.5f : -0.5f, (i & 4) ? 0.5f : -0.5f);
@@ -315,7 +325,7 @@ namespace Fox {
 					}
 				}
 				ImDrawList* draw = ImGui::GetBackgroundDrawList();
-				const ImU32 color = IM_COL32(200, 200, 255, 160);
+				const ImU32 color = decal ? IM_COL32(255, 170, 60, 170) : IM_COL32(200, 200, 255, 160);
 				for (int i = 0; i < 8; i++) {
 					for (int axis = 1; axis < 8; axis <<= 1) {
 						if (!(i & axis)) {
@@ -641,6 +651,8 @@ namespace Fox {
 				shell.Add("Create/Light/Spot Light", [&] {
 					gizmo.Select(scene.AddLight(LightComponent::Type::Spot, spawn + glm::vec3(0.0f, 4.0f, 0.0f)));
 				}, "", true, -1, "lamp cone");
+				shell.Add("Create/Decal", [&] { gizmo.Select(scene.AddDecal(spawn)); }, "", true, -1,
+					"decal projected image paint graffiti scorch poster sticker splat");
 				shell.Add("Create/Light/Area Light", [&] {
 					gizmo.Select(scene.AddLight(LightComponent::Type::Area, spawn + glm::vec3(0.0f, 3.0f, 0.0f)));
 				}, "", true, -1, "panel rectangle soft box quad emissive window");

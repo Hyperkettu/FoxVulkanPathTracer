@@ -897,7 +897,7 @@ if (!gbuffer) {
 
 				auto& set = frameResource.perFrameDescriptorSet;
 				set->ClearWrites();
-				set->Reserve(16);
+				set->Reserve(17);
 				set->SetAccelerationStructure(0, tlas);
 				set->SetStorageImage(1, gbuffer->radiance->GetView());
 				set->SetStorageImage(8, gbuffer->albedo->GetView());
@@ -914,6 +914,7 @@ if (!gbuffer) {
 				set->SetStorageBuffer(13, raytracingScene->instanceMotionSSBO->GetBufferUnique());
 				set->SetStorageBuffer(14, pickBuffer);
 				set->SetStorageBuffer(15, raytracingScene->previousPositionsSSBO->GetBufferUnique());
+				set->SetStorageBuffer(21, raytracingScene->decalsSSBO->GetBufferUnique());
 				set->Update();
 				WriteHybridDescriptors(set->Get());
 			}
