@@ -103,6 +103,21 @@ namespace Fox {
                     }
                 };
 
+                // The culling grid (RayTracingScene::CullGrid, saved with the environment): cells over the XZ plane; while
+                // enabled, only objects in the cells the camera's view passes through are in the acceleration structure
+                struct CullingGrid {
+                    bool enabled = false;
+                    bool show = true;            // Its cells drawn over the ground in the editor (seen ones filled)
+                    float originX = -256.0f;     // Its corner (metres)
+                    float originZ = -256.0f;
+                    float cellSizeX = 32.0f;     // Metres
+                    float cellSizeZ = 32.0f;
+                    int columns = 16;            // Cells along x
+                    int rows = 16;               // Cells along z
+                    float viewDistance = 300.0f; // How far along the view cells count as seen
+                    int margin = 1;              // Cells around the seen ones that count too
+                    bool keepOutside = true;     // Objects reaching outside the grid stay in
+                };
                 struct Environment {
                     bool ground = true;
                     bool terrain = false; // A terrain (GetTerrain) instead of the flat ground plane
@@ -116,6 +131,7 @@ namespace Fox {
                     // One wind for every tree: degrees, where it blows to, from +x towards +z. The trees' own wind settings
                     // (Trees window) give its speed, gusts and how they respond.
                     float windDirection = 19.3f;
+                    CullingGrid cullingGrid;
                 };
 
                 // The sun a new scene starts with (an entity with a directional LightComponent)
@@ -429,7 +445,9 @@ namespace Fox {
                 // The camera this frame (set before the frame's update): billboards turn to it, the screen's 3D text is
                 // held in front of it (UpdateViewObjects)
                 void SetViewCamera(const glm::vec3& position, const glm::vec3& forward, const glm::vec3& up, float fovY, float aspect);
-                void UpdateViewObjects();
+                void UpdateViewObjects(); // Also decides what the culling grid keeps in the acceleration structure
+                // The grid's cells around the scene's objects (entities with a mesh), cellSize metres each, plus a cell of room
+                void FitCullingGrid(float cellSize);
 
                 // Whether a placed mesh moved, appeared or disappeared since the last call (for the denoisers)
                 bool TakeObjectsChanged() {

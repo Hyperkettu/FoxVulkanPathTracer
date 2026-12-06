@@ -147,6 +147,48 @@ namespace Fox {
 			}
 			ImGui::TextDisabled("Smoke: Create > Effects > Smoke (a Volume component)");
 
+			// The culling grid: live, no rebuild (the top level structure follows the view every frame)
+			if (ImGui::CollapsingHeader("Culling grid")) {
+				auto& grid = environment.cullingGrid;
+				ImGui::Checkbox("Cull by grid", &grid.enabled);
+				ImGui::SetItemTooltip("Only objects in the grid cells the camera's view passes through are in the acceleration structure:\n"
+					"faster tracing in big scenes; objects out of view cast no shadows and show in no reflections");
+				ImGui::SameLine();
+				ImGui::Checkbox("Show cells", &grid.show);
+				ImGui::SetItemTooltip("Draws the grid over the ground in edit mode: seen cells green, margin cells yellow");
+				ImGui::DragFloat2("Grid corner (x, z)", &grid.originX, 1.0f, -100000.0f, 100000.0f, "%.1f m");
+				float cellSize[2] = { grid.cellSizeX, grid.cellSizeZ };
+				if (ImGui::DragFloat2("Cell size (x, z)", cellSize, 0.25f, 0.5f, 10000.0f, "%.2f m")) {
+					grid.cellSizeX = std::max(cellSize[0], 0.5f);
+					grid.cellSizeZ = std::max(cellSize[1], 0.5f);
+				}
+				int cells[2] = { grid.columns, grid.rows };
+				if (ImGui::DragInt2("Cells (x, z)", cells, 0.25f, 1, 4096)) {
+					grid.columns = std::clamp(cells[0], 1, 4096);
+					grid.rows = std::clamp(cells[1], 1, 4096);
+				}
+				ImGui::TextDisabled("Covers %.0f x %.0f m, from (%.0f, %.0f) to (%.0f, %.0f)", grid.cellSizeX * grid.columns, grid.cellSizeZ * grid.rows,
+					grid.originX, grid.originZ, grid.originX + grid.cellSizeX * grid.columns, grid.originZ + grid.cellSizeZ * grid.rows);
+				ImGui::DragFloat("View distance", &grid.viewDistance, 1.0f, 1.0f, 100000.0f, "%.0f m");
+				ImGui::SetItemTooltip("How far along the view cells count as seen (objects beyond: out)");
+				ImGui::SliderInt("Margin (cells)", &grid.margin, 0, 8);
+				ImGui::SetItemTooltip("Cells around the seen ones that stay in too: shadows and reflections from just out of view, no popping at the edges");
+				ImGui::Checkbox("Keep objects reaching outside the grid", &grid.keepOutside);
+				static float fitCell = 32.0f;
+				ImGui::SetNextItemWidth(110.0f * uiScale);
+				ImGui::DragFloat("##fitCell", &fitCell, 0.5f, 1.0f, 1000.0f, "%.0f m cells");
+				ImGui::SameLine();
+				if (ImGui::Button("Fit to scene")) {
+					scene.FitCullingGrid(fitCell);
+				}
+				ImGui::SetItemTooltip("The grid's corner and cells around every entity with a mesh, with a cell of room");
+				if (grid.enabled) {
+					const auto& stats = scene.GetGridCullStats();
+					ImGui::Text("Cells in use: %u of %u", stats.activeCells, stats.cells);
+					ImGui::Text("Instances: %u in the structure, %u culled (%u objects whole)", stats.keptInstances, stats.culledInstances, stats.culledObjects);
+				}
+			}
+
 			// Volumes (not saved with the scene: they are the listener's, not the scene's)
 			if (auto* audio = scene.GetAudio(); audio && ImGui::CollapsingHeader("Audio")) {
 				using Bus = Fox::Audio::AudioEngine::Bus;

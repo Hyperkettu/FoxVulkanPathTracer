@@ -144,6 +144,7 @@ namespace Fox {
 					DrawAgentPaths();
 				}
 				DrawVolumeBounds();
+				DrawCullingGrid();
 				DrawCameraFrustum();
 				DrawPlayToolbar();
 
@@ -343,6 +344,83 @@ namespace Fox {
 							draw->AddLine(ImVec2(corners[i].x, corners[i].y), ImVec2(corners[i | axis].x, corners[i | axis].y), color, 1.2f * uiScale);
 						}
 					}
+				}
+			}
+
+			void VulkanRHI::DrawCullingGrid() {
+				auto& scene = *raytracingScene;
+				const auto& grid = scene.GetEnvironment().cullingGrid;
+				if (!grid.show) {
+					return;
+				}
+				const int columns = std::clamp(grid.columns, 1, 4096);
+				const int rows = std::clamp(grid.rows, 1, 4096);
+				const glm::vec2 cell(std::max(grid.cellSizeX, 0.5f), std::max(grid.cellSizeZ, 0.5f));
+				const glm::vec2 origin(grid.originX, grid.originZ);
+				const std::vector<uint8_t>& active = scene.GetActiveCells();
+				const bool hasActive = grid.enabled && active.size() == static_cast<size_t>(columns) * rows;
+
+				// The cells around the camera only (a big grid would be thousands of lines)
+				const glm::vec3 eye = Managers::SceneManager::Get().GetCurrentScene()->GetMainCamera()->GetPosition();
+				const int reach = 48;
+				const int cx = static_cast<int>(std::floor((eye.x - origin.x) / cell.x));
+				const int cz = static_cast<int>(std::floor((eye.z - origin.y) / cell.y));
+				const int x0 = std::clamp(cx - reach, 0, columns), x1 = std::clamp(cx + reach + 1, 0, columns);
+				const int z0 = std::clamp(cz - reach, 0, rows), z1 = std::clamp(cz + reach + 1, 0, rows);
+				if (x0 >= x1 || z0 >= z1) {
+					return;
+				}
+				const auto view = GizmoView();
+				ImDrawList* draw = ImGui::GetBackgroundDrawList();
+				auto ground = [&](float x, float z) { return glm::vec3(x, scene.GetGroundHeightAt(x, z) + 0.12f, z); };
+				// The corners' heights once
+				const int nx = x1 - x0 + 1, nz = z1 - z0 + 1;
+				std::vector<glm::vec2> pixels(static_cast<size_t>(nx) * nz);
+				std::vector<uint8_t> shown(pixels.size(), 0);
+				for (int j = 0; j < nz; j++) {
+					for (int i = 0; i < nx; i++) {
+						const glm::vec2 at = origin + glm::vec2(x0 + i, z0 + j) * cell;
+						shown[static_cast<size_t>(j) * nx + i] = Fox::Editor::TransformGizmo::Project(view, ground(at.x, at.y), pixels[static_cast<size_t>(j) * nx + i]) ? 1 : 0;
+					}
+				}
+				// Cells in use: filled (seen green, margin yellow)
+				if (hasActive) {
+					for (int z = z0; z < z1; z++) {
+						for (int x = x0; x < x1; x++) {
+							const uint8_t state = active[static_cast<size_t>(z) * columns + x];
+							if (!state) continue;
+							const size_t a = static_cast<size_t>(z - z0) * nx + (x - x0), b = a + 1, c = a + nx + 1, d = a + nx;
+							if (!shown[a] || !shown[b] || !shown[c] || !shown[d]) continue;
+							draw->AddQuadFilled(ImVec2(pixels[a].x, pixels[a].y), ImVec2(pixels[b].x, pixels[b].y), ImVec2(pixels[c].x, pixels[c].y),
+								ImVec2(pixels[d].x, pixels[d].y), state == 1 ? IM_COL32(80, 230, 120, 45) : IM_COL32(240, 210, 80, 40));
+						}
+					}
+				}
+				// The lines, along the ground in pieces of at most 4 m so they follow it
+				const ImU32 lineColor = grid.enabled ? IM_COL32(120, 220, 255, 110) : IM_COL32(200, 200, 200, 80);
+				const ImU32 edgeColor = IM_COL32(120, 220, 255, 220);
+				auto groundLine = [&](glm::vec2 from, glm::vec2 to, ImU32 color, float width) {
+					const int pieces = std::clamp(static_cast<int>(glm::distance(from, to) / 4.0f), 1, 16);
+					glm::vec2 previous;
+					bool hasPrevious = false;
+					for (int k = 0; k <= pieces; k++) {
+						const glm::vec2 p = glm::mix(from, to, static_cast<float>(k) / pieces);
+						glm::vec2 pixel;
+						const bool ok = Fox::Editor::TransformGizmo::Project(view, ground(p.x, p.y), pixel);
+						if (ok && hasPrevious) {
+							draw->AddLine(ImVec2(previous.x, previous.y), ImVec2(pixel.x, pixel.y), color, width);
+						}
+						previous = pixel;
+						hasPrevious = ok;
+					}
+				};
+				for (int x = x0; x <= x1; x++) {
+					const bool border = x == 0 || x == columns;
+					groundLine(origin + glm::vec2(x, z0) * cell, origin + glm::vec2(x, z1) * cell, border ? edgeColor : lineColor, (border ? 2.5f : 1.0f) * uiScale);
+				}
+				for (int z = z0; z <= z1; z++) {
+					const bool border = z == 0 || z == rows;
+					groundLine(origin + glm::vec2(x0, z) * cell, origin + glm::vec2(x1, z) * cell, border ? edgeColor : lineColor, (border ? 2.5f : 1.0f) * uiScale);
 				}
 			}
 

@@ -10,7 +10,7 @@
 #endif
 
 namespace {
-    // Writes what it is given to several places: the console, a log file, the editor's Log window
+    // Writes what it is given to several places: a log file, the editor's Log window
     class TeeBuffer : public std::streambuf {
     public:
         explicit TeeBuffer(std::vector<std::streambuf*> targets) : targets(std::move(targets)) {}
@@ -38,18 +38,14 @@ namespace {
         std::vector<std::streambuf*> targets;
     };
 
-    // What the engine prints, also in a log file (written as it goes: there after a crash too), and in the editor
-    // also on the console and in its Log window. Never closed: std::cout may still write while the program exits.
-    void LogTo(const char* file, bool console, bool editorWindow) {
+    // What the engine prints goes to a log file (written as it goes: there after a crash too), and in the editor also
+    // to its Log window. Never closed: std::cout may still write while the program exits.
+    void LogTo(const char* file, bool editorWindow) {
         auto* log = new std::ofstream(file);
         std::vector<std::streambuf*> out, err;
         if (*log) {
             out.push_back(log->rdbuf());
             err.push_back(log->rdbuf());
-        }
-        if (console) {
-            out.push_back(std::cout.rdbuf());
-            err.push_back(std::cerr.rdbuf());
         }
         if (editorWindow) {
             out.push_back(Fox::Editor::Log::Capture());
@@ -80,23 +76,13 @@ int main(int argc, char* argv[]) {
     // A published game (Game.json beside the executable): its name, and its output in Game.log only. The editor: its
     // output in Editor.log (in the working directory, the project's folder) and its Log window.
     //
-    // No console window of its own: one Windows opened for it (started from Explorer or Visual Studio) is closed. One
-    // it was started from (a terminal) stays and gets the output too; FOX_CONSOLE=1 keeps it in any case.
+    // No console window: the program is a Windows (GUI) one, so none is opened for it, and nothing is written to one.
     const Fox::Platform::GameConfig& game = Fox::Platform::GetGameConfig();
-    bool console = true;
-#ifdef _WIN32
-    DWORD processes[2];
-    const bool ownConsole = GetConsoleProcessList(processes, 2) == 1; // This process alone on it: opened for it
-    if (game.enabled || (ownConsole && !SDL_getenv("FOX_CONSOLE"))) {
-        FreeConsole();
-        console = false;
-    }
-#endif
     if (game.enabled) {
-        LogTo("Game.log", false, false);
+        LogTo("Game.log", false);
     }
     else {
-        LogTo("Editor.log", console, true);
+        LogTo("Editor.log", true);
     }
 
     Fox::Platform::Vulkan::Application app(game.enabled ? game.name : std::string("Fox Renderer"), 1280, 840);

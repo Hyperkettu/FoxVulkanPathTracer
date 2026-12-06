@@ -209,6 +209,7 @@ namespace Fox {
 				bool showAgentPaths = true;               // Physics > Show Agent Paths: agents' ways in the view
 				void DrawAgentPaths();
 				void DrawVolumeBounds();
+				void DrawCullingGrid(); // Environment > Culling grid > Show cells: the cells over the ground, those in use filled
 				std::vector<std::function<void()>> deferredCommands; // Menu commands run between frames
 
 				// The editor (VulkanRHIEditor.cpp)

@@ -2158,6 +2158,49 @@ namespace Fox {
 						SetObjectTransform(text.object, transform);
 					}
 				});
+
+				// The culling grid: what this view keeps in the acceleration structure (after the moves above)
+				const CullingGrid& settings = environment.cullingGrid;
+				CullGrid grid;
+				grid.enabled = settings.enabled;
+				grid.origin = glm::vec2(settings.originX, settings.originZ);
+				grid.cellSize = glm::vec2(settings.cellSizeX, settings.cellSizeZ);
+				grid.cells = glm::ivec2(settings.columns, settings.rows);
+				grid.viewDistance = settings.viewDistance;
+				grid.margin = settings.margin;
+				grid.keepOutside = settings.keepOutside;
+				CullView cullView;
+				cullView.position = view.position;
+				cullView.forward = view.forward;
+				cullView.up = view.up;
+				cullView.fovY = view.fovY;
+				cullView.aspect = view.aspect;
+				SetGridCulling(grid, cullView);
+			}
+
+			void MainRayTracingScene::FitCullingGrid(float cellSize) {
+				CullingGrid& settings = environment.cullingGrid;
+				cellSize = std::max(cellSize, 0.5f);
+				glm::vec2 lo(std::numeric_limits<float>::max()), hi(-std::numeric_limits<float>::max());
+				graph.GetRegistry().Each<MeshComponent>([&](Entity entity, MeshComponent&) {
+					if (!graph.HasTransform(entity)) return;
+					const glm::vec3 p(graph.GetWorldMatrix(entity)[3]);
+					lo = glm::min(lo, glm::vec2(p.x, p.z));
+					hi = glm::max(hi, glm::vec2(p.x, p.z));
+				});
+				if (lo.x > hi.x) {
+					lo = glm::vec2(-cellSize * 4.0f);
+					hi = glm::vec2(cellSize * 4.0f);
+				}
+				// A cell of room all round (objects reach past their origins)
+				lo = glm::floor(lo / cellSize) * cellSize - glm::vec2(cellSize);
+				hi = glm::ceil(hi / cellSize) * cellSize + glm::vec2(cellSize);
+				settings.originX = lo.x;
+				settings.originZ = lo.y;
+				settings.cellSizeX = cellSize;
+				settings.cellSizeZ = cellSize;
+				settings.columns = std::clamp(static_cast<int>(std::round((hi.x - lo.x) / cellSize)), 1, 4096);
+				settings.rows = std::clamp(static_cast<int>(std::round((hi.y - lo.y) / cellSize)), 1, 4096);
 			}
 
 			float MainRayTracingScene::GetGroundHeight() const {

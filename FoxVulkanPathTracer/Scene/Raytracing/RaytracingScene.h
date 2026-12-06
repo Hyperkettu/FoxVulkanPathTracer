@@ -375,6 +375,40 @@ namespace Fox {
                 };
                 GeometryStats GetGeometryStats() const;
 
+                // --- Grid culling ---
+                // A grid of columns over the XZ plane (cells of any size). While it is on, the top level structure holds
+                // only the instances whose bounds (world space, from their mesh's bounds) overlap a cell that the camera's
+                // view (out to viewDistance) passes through, or one within margin cells of those. The others are made
+                // inactive in that frame's instance upload (no structure reference, mask 0): rays do not see them and the
+                // build skips them, while every instance keeps its index (motion vectors, materials, the hybrid raster).
+                // Objects out of view then cast no shadows into it and show in no reflections: margin and viewDistance
+                // trade that against the cost of tracing.
+                struct CullGrid {
+                    bool enabled = false;
+                    glm::vec2 origin{ -256.0f, -256.0f }; // x, z of its corner (metres)
+                    glm::vec2 cellSize{ 32.0f, 32.0f };   // Metres along x and z
+                    glm::ivec2 cells{ 16, 16 };           // Columns (along x) and rows (along z)
+                    float viewDistance = 300.0f;          // How far along the view cells count as seen
+                    int margin = 1;                       // Cells around the seen ones that count too
+                    bool keepOutside = true;              // Objects reaching outside the grid stay in
+                };
+                struct CullView {
+                    glm::vec3 position{ 0.0f }, forward{ 0.0f, 0.0f, -1.0f }, up{ 0.0f, 1.0f, 0.0f };
+                    float fovY = 1.0f;   // Radians
+                    float aspect = 1.0f; // Width / height
+                };
+                // Every frame, before RecordFrameUpdate: which cells are seen, and which instances leave the structure
+                void SetGridCulling(const CullGrid& grid, const CullView& view);
+                // The cells in use as last decided: one byte per cell, rows along z (cell (x, z) at z * columns + x);
+                // 1 seen, 2 margin. Empty while the grid is off.
+                const std::vector<uint8_t>& GetActiveCells() const { return activeCells; }
+                struct GridCullStats {
+                    uint32_t cells = 0, activeCells = 0;
+                    uint32_t culledInstances = 0, keptInstances = 0;
+                    uint32_t culledObjects = 0;   // Placements with every instance out
+                };
+                const GridCullStats& GetGridCullStats() const { return gridCullStats; }
+
                 // Instance visibility bits, must match the masks in Shaders/common.slang
                 static constexpr uint32_t INSTANCE_MASK_OPAQUE = 0x01;
                 static constexpr uint32_t INSTANCE_MASK_GLASS = 0x02;       // Thin glass (windows)
@@ -648,6 +682,9 @@ namespace Fox {
                     uint32_t count[SurfaceKindCount] = {};
                     int blas[SurfaceKindCount] = { -1, -1, -1 };
                     bool dynamic = false; // Skinned: its acceleration structures are refitted every frame
+                    // Mesh space bounds of its vertices (grid culling); none: it is never culled
+                    bool hasBounds = false;
+                    glm::vec3 boundsMin{ 0.0f }, boundsMax{ 0.0f };
                     int clusterMesh = -1; // Traced through clusters (clusterMeshes): no structures of its own; one submesh per cluster
 
                     // Its emissive triangles, each a light (mesh space), after the mesh's own lights in each placement's.
@@ -692,6 +729,11 @@ namespace Fox {
                     std::vector<glm::mat4> items;
                     std::vector<uint32_t> instanceItems;
                     uint32_t maskOverride = 0; // Non-zero: its instances' mask (SetObjectMask)
+                    // Grid culling: its bounds on the XZ plane (min x, min z, max x, max z), whole or per copy, for the
+                    // matrix they were found for
+                    glm::mat4 cullMatrix{ 0.0f };
+                    glm::vec4 cullBounds{ 0.0f };
+                    std::vector<glm::vec4> cullItemBounds;
 
                     glm::mat4 TracedMatrix() const { return sway * transform.Matrix(); }
                 };
@@ -709,6 +751,11 @@ namespace Fox {
                 void BuildLightSelection();
 
                 bool tlasDirty = false;
+                // Grid culling (SetGridCulling): per top level instance, out of the structure this frame
+                std::vector<uint8_t> instanceCulled;
+                std::vector<uint8_t> activeCells;
+                GridCullStats gridCullStats;
+                void ComputeRecordBounds(); // Records without bounds get them (while the vertices are still in memory)
                 bool lightsDirty = false;
                 uint32_t clutterInstances = 0; // Top level instances taken by instanced objects
                 size_t AddInstancedPlacement(size_t record, std::vector<glm::mat4> items, const std::string& name);

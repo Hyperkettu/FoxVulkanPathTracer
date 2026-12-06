@@ -112,6 +112,9 @@ namespace Fox {
                 livePlacements = 0;
                 tlasDirty = false;
                 lightsDirty = false;
+                instanceCulled.clear();
+                activeCells.clear();
+                gridCullStats = GridCullStats{};
             }
 
             void RayTracingScene::ReleaseGPUResources()
@@ -1236,8 +1239,8 @@ namespace Fox {
                 }
                 stats.tlasInstances = instances.size();
                 for (size_t i = 0; i < instances.size() && i < instanceBlasIndices.size(); i++) {
-                    if (instances[i].mask == 0) {
-                        continue; // Hidden
+                    if (instances[i].mask == 0 || (i < instanceCulled.size() && instanceCulled[i])) {
+                        continue; // Hidden, or out of view of the culling grid
                     }
                     stats.visibleInstances++;
                     const uint32_t b = instanceBlasIndices[i];
@@ -1589,7 +1592,16 @@ namespace Fox {
                         | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, // The cluster pass writes its instances' addresses
                         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
                 }
-                std::memcpy(instanceData->Map(), instances.data(), instancesSize);
+                auto* mapped = static_cast<VkAccelerationStructureInstanceKHR*>(instanceData->Map());
+                std::memcpy(mapped, instances.data(), instancesSize);
+                // Grid culling: instances out of view are inactive (no structure, no mask): the build leaves them out,
+                // and they keep their places, so instance indices stay as the shaders know them
+                for (size_t i = 0; i < instances.size() && i < instanceCulled.size(); i++) {
+                    if (instanceCulled[i]) {
+                        mapped[i].accelerationStructureReference = 0;
+                        mapped[i].mask = 0;
+                    }
+                }
                 instanceData->Unmap();
                 lastInstanceSlot = frameSlot;
                 instancesWrittenThisFrame = true;
@@ -1953,7 +1965,10 @@ namespace Fox {
                 std::vector<Entry> entries;
                 for (size_t p = staticCounts.placements; p < placements.size(); p++) {
                     const Placement& placement = placements[p];
-                    if (meshRecords[placement.record].clusterMesh >= 0 && placement.visible && !placement.instances.empty()) {
+                    // (Not those the culling grid took out: their structures would bring them back)
+                    const bool culled = std::all_of(placement.instances.begin(), placement.instances.end(),
+                        [this](uint32_t i) { return i < instanceCulled.size() && instanceCulled[i]; });
+                    if (meshRecords[placement.record].clusterMesh >= 0 && placement.visible && !placement.instances.empty() && !culled) {
                         const glm::vec3 s = glm::abs(placement.transform.scale);
                         entries.push_back({ p, std::max(s.x, std::max(s.y, s.z)) });
                     }
@@ -2352,6 +2367,7 @@ namespace Fox {
             }
 
             void RayTracingScene::Build() {
+                ComputeRecordBounds(); // Grid culling: while every vertex is still in memory
                 UploadGeometry();
 
                 Fox::Graphics::Vulkan::CommandList cmdList(device, commandPool->Get());

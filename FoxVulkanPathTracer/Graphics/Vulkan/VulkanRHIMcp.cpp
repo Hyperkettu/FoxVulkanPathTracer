@@ -286,6 +286,14 @@ namespace Fox {
 							info["game"] = { { "time", clock.time }, { "frame", clock.frame }, { "paused", clock.paused }, { "time_scale", clock.timeScale } };
 							if (scene.IsCutscenePlaying()) info["cutscene_playing"] = { { "name", scene.GetPlayingCutscene() }, { "time", scene.GetCutsceneTime() } };
 						}
+						if (scene.GetEnvironment().cullingGrid.enabled) {
+							const auto& cull = scene.GetGridCullStats();
+							info["culling_grid"] = { { "cells_in_use", cull.activeCells }, { "cells", cull.cells },
+								{ "instances_kept", cull.keptInstances }, { "instances_culled", cull.culledInstances }, { "objects_culled", cull.culledObjects } };
+						}
+						const auto geometry = scene.GetGeometryStats();
+						info["acceleration_structure"] = { { "tlas_instances", geometry.tlasInstances }, { "visible_instances", geometry.visibleInstances },
+							{ "traced_triangles", geometry.tracedTriangles } };
 						const Entity selected = gizmo.GetSelected();
 						if (graph.IsValid(selected)) info["selected"] = { { "id", IdOf(selected) }, { "name", graph.GetName(selected) } };
 						if (auto* scripts = scene.GetScripts()) {
