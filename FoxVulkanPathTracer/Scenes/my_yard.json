@@ -8104,6 +8104,116 @@
           "followCamera": true
         }
       }
+    },
+    {
+      "active": true,
+      "components": {
+        "animator": {
+          "clips": [
+            "Animations/HyperFox/Idle.foxanim",
+            "Animations/HyperFox/Walk.foxanim"
+          ],
+          "enabled": true,
+          "fade": 0.25,
+          "playOnStart": true,
+          "previewInEditor": true,
+          "speed": 1.0,
+          "startClip": "Idle"
+        },
+        "mesh": {
+          "displacement": false,
+          "enabled": true,
+          "file": "Models/hyperfox.glb",
+          "type": "model"
+        },
+        "navAgent": {
+          "alignToGround": false,
+          "cellSize": 0.5,
+          "enabled": true,
+          "forward": 0,
+          "height": 1.8,
+          "maxSlope": 35.0,
+          "maxStep": 0.3,
+          "maxWaterDepth": 0.4,
+          "radius": 0.4,
+          "speed": 1.1,
+          "turnRate": 360.0
+        },
+        "script": {
+          "enabled": true,
+          "scripts": [
+            {
+              "class": "ClickToMove",
+              "fields": {
+                "walkSpeed": "1.1"
+              }
+            }
+          ]
+        },
+        "transform": {
+          "position": [
+            30.0,
+            2.141,
+            20.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "HyperFox",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "camera": {
+          "enabled": true,
+          "fov": 60.0,
+          "priority": 0
+        },
+        "script": {
+          "enabled": true,
+          "scripts": [
+            {
+              "class": "FollowCamera",
+              "fields": {
+                "distance": "8",
+                "height": "5",
+                "orbitButton": "2",
+                "startYaw": "0",
+                "target": "HyperFox"
+              }
+            }
+          ]
+        },
+        "transform": {
+          "position": [
+            30.0,
+            7.141,
+            12.0
+          ],
+          "rotation": [
+            0.0,
+            180.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Fox camera",
+      "parent": -1
     }
   ],
   "environment": {

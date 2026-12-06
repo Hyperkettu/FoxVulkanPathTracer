@@ -275,6 +275,7 @@ namespace Fox {
                     glm::vec2 mouseDelta{ 0.0f };
                     glm::vec2 mousePosition{ 0.0f };
                     glm::vec2 displaySize{ 1.0f };   // Pixels: what mousePosition is of
+                    bool pointerFree = false;        // A script keeps the mouse pointer free (to click the world) while playing
                 };
                 ScriptInput& GetScriptInput() { return scriptInput; }
                 // Named actions and axes for the scripts (Settings/Input.json; the Input Actions window edits them)

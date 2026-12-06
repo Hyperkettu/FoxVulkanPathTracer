@@ -78,6 +78,8 @@ namespace Fox.Interop
         public delegate* unmanaged<ulong, int, byte*, float, float> AnimatorControl;
         public delegate* unmanaged<ulong, int, int, byte*, int, int> GetAnimatorName;
         public delegate* unmanaged<ulong, byte*, float*, int> GetJointTransform;
+        public delegate* unmanaged<int> PointerOverUI;
+        public delegate* unmanaged<int, int> PointerFree;
     }
 
     [StructLayout(LayoutKind.Sequential)]

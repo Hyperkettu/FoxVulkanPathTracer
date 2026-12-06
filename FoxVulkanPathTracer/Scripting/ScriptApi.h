@@ -186,6 +186,10 @@ namespace Fox {
 			float (*AnimatorControl)(uint64_t entity, int32_t action, const char* name, float value);
 			int32_t (*GetAnimatorName)(uint64_t entity, int32_t what, int32_t index, char* buffer, int32_t capacity);
 			int32_t (*GetJointTransform)(uint64_t entity, const char* joint, float* transform10);
+			// The mouse pointer is over a game UI button (a click there is the button's, not the world's)
+			int32_t (*PointerOverUI)();
+			// value 0 / 1: the mouse pointer is captured (looks around) / free to click, outside edit mode; < 0: just ask
+			int32_t (*PointerFree)(int32_t value);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

@@ -629,6 +629,9 @@ namespace Fox
         /// <summary>The entity's UI button (UIButtonComponent) was clicked since the last frame</summary>
         public static bool Clicked(Entity entity) => Native.Api->UIClicked(entity.Id) != 0;
 
+        /// <summary>The mouse pointer is over a UI button: a click there is the button's (not one on the world)</summary>
+        public static bool PointerOverButton => Native.Api->PointerOverUI() != 0;
+
         /// <summary>Takes a UI layout state machine (UIStateMachineComponent, on the entity or above it) to a state, with
         /// its transition: "Menu", or "Machine: Menu" for the machine on the entity of that name</summary>
         public static void SetState(Entity entity, string state)
@@ -870,6 +873,14 @@ namespace Fox
         public static Vector2 MouseDelta { get { float* m = stackalloc float[4]; Native.Api->GetMouse(m); return new Vector2(m[0], m[1]); } }
         /// <summary>Where the pointer is in the window, pixels</summary>
         public static Vector2 MousePosition { get { float* m = stackalloc float[4]; Native.Api->GetMouse(m); return new Vector2(m[2], m[3]); } }
+
+        /// <summary>On: the mouse pointer stays free while the game plays (to click the world: click to move); off: it is
+        /// captured and looks around, unless UI buttons are shown. Off again when play stops.</summary>
+        public static bool PointerFree
+        {
+            get => Native.Api->PointerFree(-1) != 0;
+            set => Native.Api->PointerFree(value ? 1 : 0);
+        }
     }
 
     public static unsafe class Time

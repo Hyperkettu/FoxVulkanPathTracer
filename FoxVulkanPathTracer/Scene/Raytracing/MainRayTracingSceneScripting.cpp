@@ -831,6 +831,12 @@ namespace Fox {
 					return 0;
 				}
 
+				static int32_t PointerOverUI() { return Fox::UI::PointerOverButton() ? 1 : 0; }
+				static int32_t PointerFree(int32_t value) {
+					if (value >= 0) scene->scriptInput.pointerFree = value != 0;
+					return scene->scriptInput.pointerFree ? 1 : 0;
+				}
+
 				static int32_t UIClicked(uint64_t id) {
 					Entity e;
 					if (!Valid(id, e)) return 0;
@@ -923,6 +929,8 @@ namespace Fox {
 				api.AnimatorControl = ScriptBindings::AnimatorControl;
 				api.GetAnimatorName = ScriptBindings::GetAnimatorName;
 				api.GetJointTransform = ScriptBindings::GetJointTransform;
+				api.PointerOverUI = ScriptBindings::PointerOverUI;
+				api.PointerFree = ScriptBindings::PointerFree;
 
 				// The game's named input
 				std::string inputError;
@@ -1018,6 +1026,7 @@ namespace Fox {
 					host->StopAll();
 				}
 				runningScripts.clear();
+				scriptInput.pointerFree = false;
 				graph.GetRegistry().Each<ScriptComponent>([](Entity, ScriptComponent& component) {
 					for (auto& entry : component.scripts) {
 						entry.instance = 0;

@@ -1185,7 +1185,8 @@ if (!gbuffer) {
 				BuildUserInterface();
 				cpuProfile.Mark("ui");
 				// A game UI with buttons frees the pointer to click them; without, the mouse looks around again
-				uiPointer = !editMode && Fox::UI::ButtonsShown();
+				// (or a script keeps it free: click to move)
+				uiPointer = !editMode && (Fox::UI::ButtonsShown() || (raytracingScene && raytracingScene->GetScriptInput().pointerFree));
 				if (inputManager && !editMode) {
 					inputManager->SetRelativeMode(!uiPointer);
 				}
