@@ -1707,6 +1707,352 @@ namespace Fox {
 				}
 			}
 
+
+			// --- IK ---
+
+			bool EditString(const char* label, std::string& value) {
+				char buffer[256];
+				std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
+				if (ImGui::InputText(label, buffer, sizeof(buffer))) {
+					value = buffer;
+					return true;
+				}
+				return false;
+			}
+
+			// A joint picked from the rig (or typed, when it is not rigged)
+			bool JointCombo(const char* label, std::string& value, const std::vector<std::string>& joints) {
+				if (joints.empty()) {
+					return EditString(label, value);
+				}
+				bool changed = false;
+				const bool known = value.empty() || std::find(joints.begin(), joints.end(), value) != joints.end();
+				if (!known) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.4f, 1.0f));
+				const bool open = ImGui::BeginCombo(label, value.empty() ? "(none)" : value.c_str(), ImGuiComboFlags_HeightLarge);
+				if (!known) ImGui::PopStyleColor();
+				if (open) {
+					if (ImGui::Selectable("(none)", value.empty())) { value.clear(); changed = true; }
+					for (const std::string& joint : joints) {
+						if (ImGui::Selectable(joint.c_str(), joint == value)) { value = joint; changed = true; }
+					}
+					ImGui::EndCombo();
+				}
+				if (!known) ImGui::SetItemTooltip("The rig has no joint \"%s\"", value.c_str());
+				return changed;
+			}
+
+			void LimbEditor(const char* label, Fox::Scene::IKLimb& limb, const std::vector<std::string>& joints) {
+				ImGui::PushID(label);
+				ImGui::TextDisabled("%s", label);
+				JointCombo("Upper", limb.upper, joints);
+				JointCombo("Middle", limb.middle, joints);
+				JointCombo("End", limb.end, joints);
+				ImGui::PopID();
+			}
+
+			// A chain: joints root first, each with a share of the turn when shares is given
+			void ChainEditor(std::vector<std::string>& chain, std::vector<float>* shares, const std::vector<std::string>& joints) {
+				int remove = -1;
+				for (size_t i = 0; i < chain.size(); i++) {
+					ImGui::PushID(static_cast<int>(i));
+					ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * (shares ? 0.55f : 0.85f));
+					JointCombo("##joint", chain[i], joints);
+					if (shares) {
+						if (shares->size() < chain.size()) shares->resize(chain.size(), 0.5f);
+						ImGui::SameLine();
+						ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+						ImGui::DragFloat("##share", &(*shares)[i], 0.01f, 0.0f, 1.0f, "%.2f");
+						ImGui::SetItemTooltip("Its share of the turn (the last joint finishes it)");
+					}
+					ImGui::SameLine();
+					if (ImGui::SmallButton("x")) remove = static_cast<int>(i);
+					ImGui::PopID();
+				}
+				if (remove >= 0) {
+					chain.erase(chain.begin() + remove);
+					if (shares && static_cast<size_t>(remove) < shares->size()) shares->erase(shares->begin() + remove);
+				}
+				if (ImGui::SmallButton("+ joint")) {
+					chain.push_back(std::string());
+					if (shares) shares->resize(chain.size(), 0.5f);
+				}
+			}
+
+			void TargetEditor(Scene& scene, Fox::Scene::IKTarget& target) {
+				ImGui::PushID(&target);
+				if (target.boundSet) {
+					ImGui::TextDisabled("Set by a script");
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Forget")) target.boundSet = false;
+				}
+				if (EditString("Target entity", target.entity)) target.found = Entity{};
+				ImGui::SetItemTooltip("An entity's name; empty: the point below is in the world");
+				std::vector<std::string> targetJoints;
+				Entity other;
+				for (Entity e : scene.GetSceneGraph().DepthFirst()) {
+					if (!target.entity.empty() && scene.GetSceneGraph().GetName(e) == target.entity) { other = e; break; }
+				}
+				if (other) targetJoints = scene.GetJointNames(other);
+				JointCombo("Target joint", target.joint, targetJoints);
+				ImGui::SetItemTooltip("A joint of the target entity (of this one, with no entity)");
+				ImGui::DragFloat3(target.entity.empty() && target.joint.empty() ? "Point (world)" : "Offset", &target.point.x, 0.01f);
+				if (!target.entity.empty() && !other) ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "No entity \"%s\"", target.entity.c_str());
+				ImGui::PopID();
+			}
+
+			// Joint names by the usual conventions (Blender's .L/.R, Mixamo, Unreal's _l/_r)
+			std::string FindJointLike(const std::vector<std::string>& joints, std::initializer_list<const char*> words, int side) {
+				auto lower = [](std::string text) {
+					std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+					return text;
+				};
+				for (const char* word : words) {
+					for (const std::string& joint : joints) {
+						const std::string name = lower(joint);
+						if (name.find(word) == std::string::npos) continue;
+						if (side == 0) {
+							if (name.find("left") == std::string::npos && name.find("right") == std::string::npos
+								&& name.find(".l") == std::string::npos && name.find(".r") == std::string::npos) return joint;
+							continue;
+						}
+						const bool left = name.find("left") != std::string::npos || name.ends_with(".l") || name.ends_with("_l") || name.starts_with("l_");
+						const bool right = name.find("right") != std::string::npos || name.ends_with(".r") || name.ends_with("_r") || name.starts_with("r_");
+						if ((side < 0 && left) || (side > 0 && right)) return joint;
+					}
+				}
+				return std::string();
+			}
+
+			void DetectIKJoints(Fox::Scene::IKComponent& ik, const std::vector<std::string>& joints) {
+				auto set = [](std::string& value, const std::string& found) { if (!found.empty()) value = found; };
+				set(ik.feet.hips, FindJointLike(joints, { "hips", "pelvis", "hip" }, 0));
+				for (int s = 0; s < 2; s++) {
+					Fox::Scene::IKLimb& leg = s == 0 ? ik.feet.left : ik.feet.right;
+					const int side = s == 0 ? -1 : 1;
+					set(leg.upper, FindJointLike(joints, { "upperleg", "upleg", "thigh" }, side));
+					set(leg.middle, FindJointLike(joints, { "lowerleg", "calf", "shin", "leg" }, side));
+					set(leg.end, FindJointLike(joints, { "foot", "ankle" }, side));
+				}
+				const std::string neck = FindJointLike(joints, { "neck" }, 0), head = FindJointLike(joints, { "head" }, 0);
+				if (!neck.empty() && !head.empty()) { ik.lookAt.joints = { neck, head }; ik.lookAt.shares = { 0.4f, 0.6f }; }
+				const std::string spine = FindJointLike(joints, { "spine" }, 0), chest = FindJointLike(joints, { "chest", "spine2", "spine1" }, 0);
+				const std::string upperR = FindJointLike(joints, { "upperarm", "arm" }, 1), handR = FindJointLike(joints, { "hand" }, 1);
+				if (!upperR.empty() && !handR.empty()) {
+					ik.aim.joints.clear();
+					ik.aim.shares.clear();
+					if (!spine.empty()) { ik.aim.joints.push_back(spine); ik.aim.shares.push_back(0.25f); }
+					if (!chest.empty() && chest != spine) { ik.aim.joints.push_back(chest); ik.aim.shares.push_back(0.35f); }
+					ik.aim.joints.push_back(upperR); ik.aim.shares.push_back(0.7f);
+					ik.aim.joints.push_back(handR); ik.aim.shares.push_back(0.5f);
+					ik.aim.hand = handR;
+				}
+				set(ik.aim.support.upper, FindJointLike(joints, { "upperarm", "arm" }, -1));
+				set(ik.aim.support.middle, FindJointLike(joints, { "lowerarm", "forearm" }, -1));
+				set(ik.aim.support.end, FindJointLike(joints, { "hand" }, -1));
+			}
+
+			// Plants in the scene that can give way: clutter and trees (rigged plants are added one by one)
+			bool IsFoliage(Scene& scene, Entity entity) {
+				auto& registry = scene.GetSceneGraph().GetRegistry();
+				if (registry.Has<ClutterComponent>(entity)) return true;
+				const MeshComponent* mesh = registry.TryGet<MeshComponent>(entity);
+				return mesh && mesh->type == MeshComponent::Type::Tree;
+			}
+
+			void DrawFoliage(Scene& scene, Entity entity, State&) {
+				auto& registry = scene.GetSceneGraph().GetRegistry();
+				Fox::Scene::FoliageComponent& foliage = registry.Get<Fox::Scene::FoliageComponent>(entity);
+				ImGui::Checkbox("On", &foliage.enabled);
+				ImGui::SameLine();
+				ImGui::Checkbox("Walk through", &foliage.walkThrough);
+				ImGui::SetItemTooltip("Navigation paths go through it (it bends aside) instead of around it");
+				ImGui::TextDisabled("Bent by moving physics colliders (dynamic or kinematic)");
+				ImGui::SliderFloat("Strength", &foliage.strength, 0.0f, 2.0f, "%.2f");
+				ImGui::SetItemTooltip("1: gives way out of the collider's path; less: pressed against it");
+				ImGui::SliderFloat("Max angle", &foliage.maxAngle, 5.0f, 89.0f, "%.0f deg");
+				ImGui::SliderFloat("Springiness", &foliage.frequency, 0.2f, 6.0f, "%.2f Hz");
+				ImGui::SliderFloat("Damping", &foliage.damping, 0.0f, 1.0f, "%.2f");
+				ImGui::DragFloat("Margin", &foliage.margin, 0.005f, 0.0f, 1.0f, "%.3f m");
+				ImGui::SetItemTooltip("Added to the colliders' radius");
+				ImGui::DragFloat("Height", &foliage.height, 0.01f, 0.05f, 20.0f, "%.2f m");
+				ImGui::SetItemTooltip("Clutter copies and tree instances: how tall a plant is where it is pushed (at least the model's size for trees)");
+				ImGui::SliderInt("Branch joints", &foliage.maxChain, 1, 12);
+				ImGui::SetItemTooltip("Rigged plants: how many joints from each branch tip bend");
+				if (ImGui::Button("Use on all foliage in the scene")) {
+					const Fox::Scene::FoliageComponent settings = foliage;
+					std::vector<Entity> plants;
+					registry.Each<MeshComponent>([&](Entity other, MeshComponent&) { if (IsFoliage(scene, other)) plants.push_back(other); });
+					registry.Each<ClutterComponent>([&](Entity other, ClutterComponent&) { plants.push_back(other); });
+					for (Entity other : plants) {
+						if (other == entity) continue;
+						Fox::Scene::FoliageComponent copy;
+						copy.enabled = settings.enabled; copy.walkThrough = settings.walkThrough; copy.strength = settings.strength;
+						copy.maxAngle = settings.maxAngle; copy.frequency = settings.frequency; copy.damping = settings.damping;
+						copy.margin = settings.margin; copy.height = settings.height; copy.maxChain = settings.maxChain;
+						if (registry.Has<Fox::Scene::FoliageComponent>(other)) registry.Get<Fox::Scene::FoliageComponent>(other) = std::move(copy);
+						else registry.Add<Fox::Scene::FoliageComponent>(other, std::move(copy));
+					}
+				}
+				ImGui::SetItemTooltip("Gives every clutter and tree entity this foliage push, with these settings");
+			}
+
+			void DrawIK(Scene& scene, Entity entity, State&) {
+				Fox::Scene::IKComponent& ik = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::IKComponent>(entity);
+				const std::vector<std::string> joints = scene.GetJointNames(entity);
+				ImGui::Checkbox("On", &ik.enabled);
+				ImGui::SameLine();
+				ImGui::Checkbox("In editor", &ik.inEditor);
+				ImGui::SetItemTooltip("Also in edit mode (not just while the game plays)");
+				ImGui::SameLine();
+				if (joints.empty()) ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "Not rigged");
+				else if (ImGui::SmallButton("Detect joints")) DetectIKJoints(ik, joints);
+				ImGui::SliderFloat("Weight", &ik.weight, 0.0f, 1.0f, "%.2f");
+
+				if (ImGui::CollapsingHeader("Feet on the ground", ImGuiTreeNodeFlags_DefaultOpen)) {
+					ImGui::PushID("feet");
+					auto& f = ik.feet;
+					ImGui::Checkbox("On", &f.enabled);
+					ImGui::SameLine();
+					ImGui::SetNextItemWidth(-FLT_MIN);
+					ImGui::SliderFloat("##weight", &f.weight, 0.0f, 1.0f, "weight %.2f");
+					if (ImGui::TreeNode("Joints")) {
+						JointCombo("Hips", f.hips, joints);
+						LimbEditor("Left leg", f.left, joints);
+						LimbEditor("Right leg", f.right, joints);
+						ImGui::DragFloat3("Knee forward", &f.kneeForward.x, 0.01f, -1.0f, 1.0f);
+						ImGui::SetItemTooltip("Model space, rest pose: where a straight leg's knee bends");
+						ImGui::TreePop();
+					}
+					ImGui::DragFloat("Ray above (m)", &f.rayAbove, 0.01f, 0.0f, 3.0f);
+					ImGui::DragFloat("Ray below (m)", &f.rayBelow, 0.01f, 0.0f, 3.0f);
+					ImGui::DragFloat("Max hips drop (m)", &f.maxHipsDrop, 0.01f, 0.0f, 2.0f);
+					ImGui::DragFloat("Max foot raise (m)", &f.maxFootRaise, 0.01f, 0.0f, 2.0f);
+					ImGui::Checkbox("Tilt with slope", &f.alignToSlope);
+					ImGui::SameLine();
+					ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
+					ImGui::DragFloat("Max (deg)", &f.maxSlope, 0.5f, 0.0f, 80.0f);
+					ImGui::DragFloat("Lifted above (m)", &f.plantHeight, 0.005f, 0.005f, 0.5f);
+					ImGui::SetItemTooltip("An ankle this far above its rest height no longer tilts with the ground");
+					ImGui::DragFloat("Smoothing (1/s)", &f.smoothing, 0.1f, 0.0f, 60.0f);
+					ImGui::PopID();
+				}
+
+				if (ImGui::CollapsingHeader("Look at")) {
+					ImGui::PushID("look");
+					auto& l = ik.lookAt;
+					ImGui::Checkbox("On", &l.enabled);
+					ImGui::SameLine();
+					ImGui::SetNextItemWidth(-FLT_MIN);
+					ImGui::SliderFloat("##weight", &l.weight, 0.0f, 1.0f, "weight %.2f");
+					TargetEditor(scene, l.target);
+					if (ImGui::TreeNode("Joints (root first; the last one looks)")) {
+						ChainEditor(l.joints, &l.shares, joints);
+						ImGui::DragFloat3("Forward", &l.forward.x, 0.01f, -1.0f, 1.0f);
+						ImGui::SetItemTooltip("Where the last joint looks in the rest pose (model space; glTF characters face +Z)");
+						ImGui::TreePop();
+					}
+					ImGui::DragFloat("Max angle (deg)", &l.maxAngle, 0.5f, 0.0f, 180.0f);
+					ImGui::DragFloat("Follow speed", &l.speed, 0.1f, 0.0f, 60.0f);
+					ImGui::DragFloat("Blend time (s)", &l.blendTime, 0.01f, 0.0f, 3.0f);
+					ImGui::PopID();
+				}
+
+				if (ImGui::CollapsingHeader("Aim and weapon")) {
+					ImGui::PushID("aim");
+					auto& a = ik.aim;
+					ImGui::Checkbox("On", &a.enabled);
+					ImGui::SameLine();
+					ImGui::Checkbox("Aiming", &a.aiming);
+					ImGui::SetItemTooltip("Off: the weapon is held (and the support hand on it), not aimed");
+					ImGui::SameLine();
+					ImGui::SetNextItemWidth(-FLT_MIN);
+					ImGui::SliderFloat("##weight", &a.weight, 0.0f, 1.0f, "weight %.2f");
+					TargetEditor(scene, a.target);
+					EditString("Weapon entity", a.weapon);
+					ImGui::SetItemTooltip("An entity held in the hand: moved there every frame. Empty: the hand itself aims");
+					JointCombo("Hand", a.hand, joints);
+					ImGui::DragFloat3("Grip position", &a.gripPosition.x, 0.005f);
+					ImGui::SetItemTooltip("The weapon's place in the hand joint's frame (Blender bones run along +Y)");
+					ImGui::DragFloat3("Grip rotation", &a.gripRotation.x, 0.5f, -180.0f, 180.0f, "%.1f deg");
+					ImGui::DragFloat3("Aim axis", &a.axis.x, 0.01f, -1.0f, 1.0f);
+					ImGui::SetItemTooltip("The weapon's own direction it shoots along (no weapon: the hand's)");
+					ImGui::DragFloat3("Muzzle", &a.muzzle.x, 0.005f);
+					if (ImGui::TreeNode("Turned to aim (root first)")) {
+						ChainEditor(a.joints, &a.shares, joints);
+						ImGui::DragInt("Iterations", &a.iterations, 0.1f, 1, 32);
+						ImGui::TreePop();
+					}
+					ImGui::Checkbox("Support hand on the weapon", &a.supportHand);
+					if (a.supportHand) {
+						LimbEditor("Support arm", a.support, joints);
+						ImGui::DragFloat3("Support grip", &a.supportGrip.x, 0.005f);
+						ImGui::SetItemTooltip("Where the other hand holds it, in the weapon's frame");
+						ImGui::DragFloat3("Elbow out", &a.elbowOut.x, 0.01f, -1.0f, 1.0f);
+					}
+					ImGui::DragFloat("Max angle (deg)", &a.maxAngle, 0.5f, 0.0f, 180.0f);
+					ImGui::SetItemTooltip("Per joint, from the animation's pose");
+					ImGui::DragFloat("Follow speed", &a.speed, 0.1f, 0.0f, 60.0f);
+					ImGui::DragFloat("Blend time (s)", &a.blendTime, 0.01f, 0.0f, 3.0f);
+					ImGui::PopID();
+				}
+
+				if (ImGui::CollapsingHeader("Goals")) {
+					int remove = -1;
+					for (size_t g = 0; g < ik.goals.size(); g++) {
+						auto& goal = ik.goals[g];
+						ImGui::PushID(static_cast<int>(g));
+						const bool open = ImGui::TreeNodeEx("##goal", ImGuiTreeNodeFlags_DefaultOpen, "%s", goal.name.c_str());
+						ImGui::SameLine(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() + ImGui::GetCursorPosX() - ImGui::GetStyle().ItemSpacing.x);
+						if (ImGui::SmallButton("x")) remove = static_cast<int>(g);
+						if (open) {
+							EditString("Name", goal.name);
+							ImGui::SetItemTooltip("Scripts address it by this: Entity.IK.SetGoal(\"%s\", ...)", goal.name.c_str());
+							ImGui::Checkbox("On", &goal.enabled);
+							ImGui::SameLine();
+							ImGui::SetNextItemWidth(-FLT_MIN);
+							ImGui::SliderFloat("##weight", &goal.weight, 0.0f, 1.0f, "weight %.2f");
+							int type = static_cast<int>(goal.type);
+							if (ImGui::Combo("Type", &type, "Two bone (limb)\0Chain (CCD)\0Look at\0")) {
+								goal.type = static_cast<Fox::Scene::IKComponent::Goal::Type>(type);
+								if (goal.type == Fox::Scene::IKComponent::Goal::Type::TwoBone) goal.joints.resize(3);
+							}
+							if (goal.type == Fox::Scene::IKComponent::Goal::Type::TwoBone) {
+								goal.joints.resize(3);
+								JointCombo("Upper", goal.joints[0], joints);
+								JointCombo("Middle", goal.joints[1], joints);
+								JointCombo("End", goal.joints[2], joints);
+								ImGui::DragFloat3("Pole", &goal.pole.x, 0.01f, -1.0f, 1.0f);
+								ImGui::SetItemTooltip("Model space: where the middle joint bends; zero: as animated");
+								ImGui::Checkbox("End takes the target's rotation", &goal.matchRotation);
+							}
+							else {
+								ImGui::TextDisabled(goal.type == Fox::Scene::IKComponent::Goal::Type::Chain ? "Joints, root first, ending at the effector" : "Joints, root first; the last one looks");
+								ChainEditor(goal.joints, nullptr, joints);
+								if (goal.type == Fox::Scene::IKComponent::Goal::Type::LookAt) ImGui::DragFloat3("Forward", &goal.forward.x, 0.01f, -1.0f, 1.0f);
+								else ImGui::DragInt("Iterations", &goal.iterations, 0.1f, 1, 64);
+								ImGui::DragFloat("Max angle (deg)", &goal.maxAngle, 0.5f, 0.0f, 180.0f);
+							}
+							TargetEditor(scene, goal.target);
+							ImGui::DragFloat("Blend time (s)", &goal.blendTime, 0.01f, 0.0f, 3.0f);
+							ImGui::TreePop();
+						}
+						ImGui::PopID();
+					}
+					if (remove >= 0) ik.goals.erase(ik.goals.begin() + remove);
+					if (ImGui::Button("Add goal")) {
+						Fox::Scene::IKComponent::Goal goal;
+						goal.name = "Goal " + std::to_string(ik.goals.size() + 1);
+						goal.joints.resize(3);
+						ik.goals.push_back(goal);
+					}
+				}
+				if (!ik.problem.empty()) {
+					ImGui::PushTextWrapPos(0.0f);
+					ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", ik.problem.c_str());
+					ImGui::PopTextWrapPos();
+				}
+			}
+
 			void DrawDestructible(Scene& scene, Entity entity, State&) {
 				Fox::Scene::DestructibleComponent& d = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::DestructibleComponent>(entity);
 				ImGui::Checkbox("On", &d.enabled);
@@ -2175,6 +2521,30 @@ namespace Fox {
 					},
 					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::AnimatorComponent>(entity); },
 					DrawAnimator,
+				},
+				{
+					"IK", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::IKComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("IK (feet on the ground, look at, aim, goals)")) {
+							auto& ik = scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::IKComponent>(entity);
+							const std::vector<std::string> joints = scene.GetJointNames(entity);
+							if (!joints.empty()) DetectIKJoints(ik, joints);
+						}
+					},
+					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::IKComponent>(entity); },
+					DrawIK,
+				},
+				{
+					"Foliage push", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::FoliageComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Foliage push (bends aside when colliders walk into it)")) {
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::FoliageComponent>(entity);
+						}
+					},
+					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::FoliageComponent>(entity); },
+					DrawFoliage,
 				},
 				{
 					"Destructible", true,

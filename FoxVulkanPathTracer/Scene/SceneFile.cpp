@@ -113,6 +113,21 @@ namespace Fox {
 			outside, outsideTexture, inside, insideTexture, tiling, strength, impactDamage, minImpactSpeed, damageRadius, anchored, breakSpeed,
 			density, friction, restitution, layer, debrisLifetime)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AnimatorComponent, enabled, clips, startClip, playOnStart, previewInEditor, speed, fade)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKTarget, entity, joint, point)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKLimb, upper, middle, end)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKComponent::Feet, enabled, hips, left, right, kneeForward, rayAbove, rayBelow,
+			maxHipsDrop, maxFootRaise, alignToSlope, maxSlope, plantHeight, smoothing, weight)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKComponent::LookAt, enabled, joints, shares, forward, target, maxAngle, speed, blendTime, weight)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKComponent::Aim, enabled, joints, shares, hand, weapon, gripPosition, gripRotation, axis,
+			muzzle, target, aiming, supportHand, support, supportGrip, elbowOut, maxAngle, iterations, speed, blendTime, weight)
+		NLOHMANN_JSON_SERIALIZE_ENUM(IKComponent::Goal::Type, {
+			{ IKComponent::Goal::Type::TwoBone, "twoBone" }, { IKComponent::Goal::Type::Chain, "chain" },
+			{ IKComponent::Goal::Type::LookAt, "lookAt" } })
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKComponent::Goal, name, enabled, type, joints, target, pole, matchRotation, forward,
+			maxAngle, iterations, blendTime, weight)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKComponent, enabled, inEditor, weight, feet, lookAt, aim, goals)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FoliageComponent, enabled, walkThrough, strength, maxAngle, frequency, damping, margin,
+			height, maxChain)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DecalComponent, enabled, image, normalMap, color, opacity, size, roughness,
 			paintRoughness, metallic, paintMetallic, normalStrength, maxAngle, depthFade, layer)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UILayout, anchorMin, anchorMax, offset, size, pivot, rotation, scale, layer)
@@ -734,6 +749,30 @@ namespace Fox {
 						},
 					},
 					{
+						"ik",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::IKComponent* ik = graph.GetRegistry().TryGet<Fox::Scene::IKComponent>(entity);
+							if (!ik) return false;
+							j = *ik;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::IKComponent>(entity, j.get<Fox::Scene::IKComponent>());
+						},
+					},
+					{
+						"foliage",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::FoliageComponent* foliage = graph.GetRegistry().TryGet<Fox::Scene::FoliageComponent>(entity);
+							if (!foliage) return false;
+							j = *foliage;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::FoliageComponent>(entity, j.get<Fox::Scene::FoliageComponent>());
+						},
+					},
+					{
 						"destructible",
 						[](const SceneGraph& graph, Entity entity, json& j) {
 							const Fox::Scene::DestructibleComponent* destructible = graph.GetRegistry().TryGet<Fox::Scene::DestructibleComponent>(entity);
@@ -1222,6 +1261,19 @@ namespace Fox {
 					[](const Fox::Scene::AnimatorComponent& now, Fox::Scene::AnimatorComponent& value) {
 						value.player = now.player; value.loaded = now.loaded; value.loadedKey = now.loadedKey; value.problem = now.problem;
 						value.started = false;
+					}));
+				// IK: its settings as they were (scripts set targets), started over
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::IKComponent>(graph,
+					[](const Fox::Scene::IKComponent&, const Fox::Scene::IKComponent&) { return true; },
+					[](const Fox::Scene::IKComponent&, Fox::Scene::IKComponent& value) { value.state = Fox::Scene::IKComponent::State{}; }));
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::FoliageComponent>(graph,
+					[](const Fox::Scene::FoliageComponent&, const Fox::Scene::FoliageComponent&) { return true; },
+					[](const Fox::Scene::FoliageComponent&, Fox::Scene::FoliageComponent& value) {
+						Fox::Scene::FoliageComponent settings;
+						settings.enabled = value.enabled; settings.walkThrough = value.walkThrough; settings.strength = value.strength;
+						settings.maxAngle = value.maxAngle; settings.frequency = value.frequency; settings.damping = value.damping;
+						settings.margin = value.margin; settings.height = value.height; settings.maxChain = value.maxChain;
+						value = std::move(settings); // The springs, branches and indices start over
 					}));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::TextComponent>(graph,
 					[](const Fox::Scene::TextComponent&, const Fox::Scene::TextComponent&) { return true; },

@@ -770,7 +770,7 @@ namespace Fox {
 				const glm::vec3 windDirection(std::cos(windAngle), 0.0f, std::sin(windAngle));
 				// Instances tilt towards the wind about their base, around the horizontal axis across it
 				const glm::vec3 leanAxis = glm::normalize(glm::cross(glm::vec3(0.0f, 1.0f, 0.0f), windDirection));
-				graph.GetRegistry().Each<MeshComponent>([&](Entity, MeshComponent& mesh) {
+				graph.GetRegistry().Each<MeshComponent>([&](Entity entity, MeshComponent& mesh) {
 					Tree* tree = mesh.type == MeshComponent::Type::Tree ? mesh.tree.get() : nullptr;
 					if (!tree || !tree->placed || !tree->skeleton || !mesh.placed || tree->handle.object >= GetObjectCount()
 						|| !blown.insert(tree).second) {
@@ -790,11 +790,28 @@ namespace Fox {
 					std::vector<size_t> objects{ tree->handle.object };
 					objects.insert(objects.end(), tree->handle.moreObjects.begin(), tree->handle.moreObjects.end());
 					tree->leans.resize(objects.size());
+					// Foliage push: colliders walking into an instance bend it away, on a spring of its own
+					Fox::Scene::FoliageComponent* foliage = graph.GetRegistry().TryGet<Fox::Scene::FoliageComponent>(entity);
+					if (foliage && !graph.IsActiveInHierarchy(entity)) foliage = nullptr;
 					for (size_t i = 0; i < objects.size(); i++) {
 						if (objects[i] >= GetObjectCount()) continue;
-						const glm::vec3 base = GetObjectTransform(objects[i]).position;
+						const ObjectTransform& placed = GetObjectTransform(objects[i]);
+						const glm::vec3 base = placed.position;
 						Fox::Animation::WindSkeleton::UpdateLean(tree->leans[i], tree->wind, base, time, step);
-						const glm::mat4 sway = glm::translate(glm::mat4(1.0f), base) * glm::rotate(glm::mat4(1.0f), tree->leans[i].angle, leanAxis)
+						glm::mat4 push(1.0f);
+						if (foliage) {
+							if (tree->size <= 0.0f && tree->mesh) {
+								for (const auto& vertex : tree->mesh->vertices) {
+									tree->size = std::max(tree->size, glm::length(glm::vec3(vertex.position[0], vertex.position[1], vertex.position[2])));
+								}
+							}
+							const float scale = std::max({ placed.scale.x, placed.scale.y, placed.scale.z });
+							const float height = std::max(foliage->height, tree->size) * scale;
+							const glm::vec3 tilt = PushFoliageInstance(*foliage, i, base, glm::vec3(0.0f, 1.0f, 0.0f), height, step);
+							const float angle = glm::length(tilt);
+							if (angle > 1e-6f) push = glm::rotate(glm::mat4(1.0f), angle, tilt / angle);
+						}
+						const glm::mat4 sway = glm::translate(glm::mat4(1.0f), base) * push * glm::rotate(glm::mat4(1.0f), tree->leans[i].angle, leanAxis)
 							* glm::translate(glm::mat4(1.0f), -base);
 						SetObjectSway(objects[i], sway);
 					}
@@ -1079,6 +1096,12 @@ namespace Fox {
 					if (show != IsObjectVisible(clutter.object)) {
 						SetObjectVisible(clutter.object, show);
 					}
+					// Copies pushed aside by what moves through them (FoliageComponent): their tilts this frame
+					std::vector<std::pair<uint32_t, glm::vec3>> pushed;
+					if (Fox::Scene::FoliageComponent* foliage = graph.GetRegistry().TryGet<Fox::Scene::FoliageComponent>(entity);
+						foliage && show && (foliage->enabled || !foliage->copies.empty())) {
+						PushFoliageCopies(entity, clutter, *foliage, dt, pushed);
+					}
 
 					// Moved: the copies follow at once, and are scattered again over the ground there once it stops
 					const glm::mat4& world = graph.GetRegistry().Get<Fox::Scene::WorldTransformComponent>(entity).matrix;
@@ -1099,17 +1122,34 @@ namespace Fox {
 					}
 
 					// Turning to the camera and swaying: each copy's matrix, rebuilt
-					if (!show || (!clutter.faceCamera && clutter.sway <= 0.0f)) {
+					if (!show || (!clutter.faceCamera && clutter.sway <= 0.0f && pushed.empty())) {
 						return;
 					}
 					std::vector<glm::mat4>& items = EditObjectItems(clutter.object);
 					const glm::mat4 toPlaced = glm::inverse(GetObjectTransform(clutter.object).Matrix());
 					const glm::vec3 view = glm::vec3(toPlaced * glm::vec4(camera, 1.0f)); // The camera where the copies were placed
-					for (size_t i = 0; i < items.size() && i < clutter.positions.size(); i++) {
+					std::unordered_map<uint32_t, glm::vec3> tilts(pushed.begin(), pushed.end());
+					// A pushed copy tilts about its base, away from the pusher (its world axis, turned into the placed space)
+					auto pushTilt = [&](size_t i) {
+						auto found = tilts.find(static_cast<uint32_t>(i));
+						if (found == tilts.end()) return glm::mat4(1.0f);
+						const float angle = glm::length(found->second);
+						if (angle < 1e-6f) return glm::mat4(1.0f);
+						glm::vec3 axis = glm::mat3(toPlaced) * (found->second / angle);
+						return glm::length(axis) > 1e-8f ? glm::rotate(glm::mat4(1.0f), angle, glm::normalize(axis)) : glm::mat4(1.0f);
+					};
+					const bool onlyPushed = !clutter.faceCamera && clutter.sway <= 0.0f;
+					const size_t count = onlyPushed ? pushed.size() : std::min(items.size(), clutter.positions.size());
+					for (size_t k = 0; k < count; k++) {
+						const size_t i = onlyPushed ? pushed[k].first : k;
+						if (i >= items.size() || i >= clutter.positions.size()) {
+							continue;
+						}
 						const glm::vec3& p = clutter.positions[i];
 						const float distanceSquared = glm::dot(p - view, p - view);
 						const bool sways = clutter.sway > 0.0f && distanceSquared < SWAY_RANGE * SWAY_RANGE;
-						if (!clutter.faceCamera && !sways) {
+						const bool tilted = tilts.count(static_cast<uint32_t>(i)) > 0;
+						if (!clutter.faceCamera && !sways && !tilted) {
 							continue;
 						}
 						const float turn = clutter.faceCamera ? std::atan2(view.x - p.x, view.z - p.z) : clutter.turns[i];
@@ -1119,6 +1159,9 @@ namespace Fox {
 							const float lean = clutter.sway * (2.5f * Fox::Animation::WindSkeleton::LeanTarget(wind, p, time)
 								+ 0.05f * std::sin(glm::two_pi<float>() * 1.4f * time + clutter.phases[i]));
 							matrix = glm::rotate(glm::mat4(1.0f), lean, leanAxis) * matrix;
+						}
+						if (tilted) {
+							matrix = pushTilt(i) * matrix;
 						}
 						items[i] = glm::translate(glm::mat4(1.0f), p) * matrix;
 					}

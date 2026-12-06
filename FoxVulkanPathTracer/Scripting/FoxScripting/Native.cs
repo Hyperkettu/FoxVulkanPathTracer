@@ -80,6 +80,7 @@ namespace Fox.Interop
         public delegate* unmanaged<ulong, byte*, float*, int> GetJointTransform;
         public delegate* unmanaged<int> PointerOverUI;
         public delegate* unmanaged<int, int> PointerFree;
+        public delegate* unmanaged<ulong, int, byte*, float*, ulong, float, float> IKControl;
     }
 
     [StructLayout(LayoutKind.Sequential)]

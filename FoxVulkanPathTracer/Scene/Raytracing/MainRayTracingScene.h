@@ -555,6 +555,8 @@ namespace Fox {
                     std::vector<glm::mat4> jointModel;                   // Model space, as last posed
                     std::vector<glm::mat4> skin;
                     bool posed = false;                                  // Given its joints since it was placed
+                    Fox::Animation::Pose ikPose;                         // The Animator's pose with the IK applied
+                    bool ikApplied = false;                              // Last posed with IK (without: pose it again)
                 };
                 std::unordered_map<Entity, RiggedPlacement> rigged;
                 bool animatorsPlaying = false;
@@ -563,6 +565,37 @@ namespace Fox {
                 bool PlaceRigged(Entity entity, const std::string& file, const Fox::Graphics::Geometry::Vulkan::Mesh& model,
                     const glm::mat4& world, const std::string& name, std::string& problems);
                 void UpdateAnimators(float dt);
+                // Inverse kinematics (MainRayTracingSceneIK.cpp): on the pose an Animator gave, each frame
+                bool IKActive(Entity entity, const Fox::Scene::IKComponent& ik) const;
+                void SolveIK(Entity entity, RiggedPlacement& placement, Fox::Scene::IKComponent& ik, Fox::Animation::Pose& pose, float dt);
+                // A target's world position (and rotation); false: it is not there (no such entity or joint)
+                bool ResolveIKTarget(Entity self, Fox::Scene::IKTarget& target, const glm::mat4& selfWorld, Fox::Animation::PoseEditor& editor,
+                    glm::vec3& position, glm::quat* rotation);
+                Entity FindNamedEntity(const std::string& name, Entity& found, std::string& foundName) const;
+                // The ground under a point (physics bodies while playing, else the terrain): straight down from origin
+                bool CastIKGround(Entity self, const glm::vec3& origin, float length, glm::vec3& hit, glm::vec3& normal) const;
+                bool ikMovedEntities = false;                            // A held weapon was moved this frame
+
+                // Foliage pushed aside (FoliageComponent, MainRayTracingSceneFoliage.cpp): what pushes, gathered once a
+                // frame from the moving physics bodies (a capsule each: from a to b, radius)
+                struct FoliagePusher {
+                    Entity entity;
+                    glm::vec3 a{ 0.0f }, b{ 0.0f };
+                    float radius = 0.0f;
+                };
+                std::vector<FoliagePusher> foliagePushers;
+                void CollectFoliagePushers();
+                // Rigged foliage: its branches bent on their springs (pose: the pose to bend). True while it moves.
+                bool PushFoliageBranches(Entity entity, RiggedPlacement& placement, Fox::Scene::FoliageComponent& foliage,
+                    Fox::Animation::Pose& pose, float dt);
+                // Clutter: the copies' tilt springs; tilts receives each copy to rebuild this frame and its tilt (world
+                // space axis times angle; zero: back upright)
+                void PushFoliageCopies(Entity entity, Fox::Scene::ClutterComponent& clutter, Fox::Scene::FoliageComponent& foliage,
+                    float dt, std::vector<std::pair<uint32_t, glm::vec3>>& tilts);
+                // A tree's (or anything's) instance standing at base, height tall: its tilt spring, stepped (world axis times angle)
+                glm::vec3 PushFoliageInstance(Fox::Scene::FoliageComponent& foliage, size_t instance, const glm::vec3& base,
+                    const glm::vec3& up, float height, float dt);
+                bool WalksThroughFoliage(Entity entity) const;
                 void LoadAnimatorClips(Fox::Scene::AnimatorComponent& animator);
                 // The index of a clip of the animator, by name or file; -1 if none
                 static int FindClip(const Fox::Scene::AnimatorComponent& animator, const std::string& clip);

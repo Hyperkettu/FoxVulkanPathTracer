@@ -61,6 +61,7 @@ namespace Fox
         Sound = 8,
         Destructible = 9,
         Animator = 10,
+        IK = 11,
     }
 
     /// <summary>SDL scancodes: where the key is on a US layout</summary>
@@ -242,6 +243,8 @@ namespace Fox
         public Destructible Destructible => new Destructible(this);
         /// <summary>Its Animator: the animation clips its rigged model plays</summary>
         public Animator Animator => new Animator(this);
+        /// <summary>Its IK: feet on the ground, looking and aiming at things, goals of its own for hands and chains</summary>
+        public IK IK => new IK(this);
 
         /// <summary>A script of this class on it (null: none)</summary>
         public T GetScript<T>() where T : Script => Host.FindScript<T>(this);
@@ -378,6 +381,65 @@ namespace Fox
             rotation = new Quaternion(t[3], t[4], t[5], t[6]);
             return found != 0;
         }
+    }
+
+    /// <summary>
+    /// Its IK component: inverse kinematics on its rigged model after the Animator has posed it. Feet stand on the
+    /// ground, the head looks at a target, the upper body aims a held weapon (the other hand on it), and goals set up
+    /// in the editor (by name) reach for targets. Parts fade in and out; targets are followed smoothly.
+    /// </summary>
+    public sealed unsafe class IK
+    {
+        private readonly Entity entity;
+        internal IK(Entity entity) { this.entity = entity; }
+        public bool Exists => entity.Has(ComponentType.IK);
+
+        private float Control(int action, string name = null, Vector3? point = null, Entity other = default, float value = 0.0f)
+        {
+            float* v = stackalloc float[3];
+            Vector3 p = point ?? Vector3.Zero;
+            v[0] = p.X; v[1] = p.Y; v[2] = p.Z;
+            fixed (byte* n = Native.Utf8(name ?? "")) return Native.Api->IKControl(entity.Id, action, n, v, other.Id, value);
+        }
+
+        public bool Enabled { get => Control(0) != 0.0f; set => Control(1, value: value ? 1.0f : 0.0f); }
+        /// <summary>All of it, 0..1</summary>
+        public float Weight { get => Control(2); set => Control(3, value: value); }
+        /// <summary>Feet on the ground (the hips lowered for the lower one)</summary>
+        public bool Feet { get => Control(4) != 0.0f; set => Control(5, value: value ? 1.0f : 0.0f); }
+
+        /// <summary>Looks at a point in the world</summary>
+        public void LookAt(Vector3 point) => Control(6, null, point);
+        /// <summary>Looks at an entity (one of its joints if given; offset in its frame)</summary>
+        public void LookAt(Entity target, string joint = null, Vector3 offset = default) => Control(6, joint, offset, target);
+        /// <summary>Fades the look back to the animation's</summary>
+        public void StopLooking() => Control(7);
+        public float LookWeight { get => Control(8); set => Control(9, value: value); }
+        public bool IsLooking => Control(22) != 0.0f;
+
+        /// <summary>Aims the held weapon (or the aiming hand) at a point</summary>
+        public void AimAt(Vector3 point) => Control(10, null, point);
+        public void AimAt(Entity target, string joint = null, Vector3 offset = default) => Control(10, joint, offset, target);
+        /// <summary>Lowers the aim (the weapon stays in hand)</summary>
+        public void StopAiming() => Control(11);
+        public float AimWeight { get => Control(12); set => Control(13, value: value); }
+        public bool IsAiming => Control(23) != 0.0f;
+        /// <summary>The entity held in the aiming hand (moved there every frame); default: none</summary>
+        public void SetWeapon(Entity weapon) => Control(14, null, null, weapon);
+        /// <summary>The other hand holds the weapon too</summary>
+        public bool SupportHand { set => Control(15, value: value ? 1.0f : 0.0f); }
+
+        /// <summary>A goal (by its name in the editor) reaches for a point; false: no such goal</summary>
+        public bool SetGoal(string goal, Vector3 point) => Control(16, goal, point) != 0.0f;
+        /// <summary>... for an entity (one of its joints if given; offset in its frame)</summary>
+        public bool SetGoal(string goal, Entity target, string joint = null, Vector3 offset = default)
+            => Control(16, string.IsNullOrEmpty(joint) ? goal : goal + "|" + joint, offset, target) != 0.0f;
+        /// <summary>Fades the goal out</summary>
+        public void ClearGoal(string goal) => Control(17, goal);
+        public float GoalWeight(string goal) => Control(18, goal);
+        public void SetGoalWeight(string goal, float weight) => Control(19, goal, null, default, weight);
+        public int GoalCount => (int)Control(20);
+        public bool HasGoal(string goal) => Control(21, goal) != 0.0f;
     }
 
     /// <summary>Explosions: damage to destructibles and a push to every body around a point (while the game plays)</summary>

@@ -235,7 +235,7 @@ namespace Fox {
 				std::vector<glm::vec3> placed; // A model's vertices in the world
 				size_t obstacles = 0, triangles = 0;
 				registry.Each<MeshComponent>([&](Entity entity, MeshComponent& mesh) {
-					if (!mesh.enabled || entity == agent || graph.IsAncestorOf(agent, entity) || !graph.IsActiveInHierarchy(entity) || IsNavAgentPart(entity)) {
+					if (!mesh.enabled || entity == agent || graph.IsAncestorOf(agent, entity) || !graph.IsActiveInHierarchy(entity) || IsNavAgentPart(entity) || WalksThroughFoliage(entity)) {
 						return;
 					}
 					const glm::mat4 world = graph.GetWorldMatrix(entity);

@@ -33,6 +33,9 @@
 //   UICanvasComponent   a UI in the world: the UI elements under it drawn onto a panel in the scene (fixed or billboard)
 //   DestructibleComponent a box that breaks into pieces when hit, damaged or blown up (Chaos-style destruction)
 //   AnimatorComponent   its rigged model (a skinned .glb) plays animation clips (.foxanim), cross fading between them
+//   IKComponent         inverse kinematics on that pose: feet on the ground, look at, aim with a held weapon, goals
+//   FoliageComponent    plants that give way: physics colliders walking into it bend its branches (rigged: IK chains
+//                       on springs), its clutter copies or its tree instances aside, and they spring back
 //
 // Adding a component type (e.g. audio):
 //   1. the struct here
@@ -130,6 +133,156 @@ namespace Fox {
 			std::string loadedKey;          // The clip files loaded is of
 			std::string problem;
 			bool started = false;           // The start clip was started (since play began or stopped)
+		};
+
+		// Where an IK goal reaches or looks: a point in the world, or an entity (one of its joints if it is rigged),
+		// offset in its frame. Scripts may bind an entity directly (entity: kept by the scene, not saved).
+		struct IKTarget {
+			std::string entity;             // An entity's name; empty: point is a world position
+			std::string joint;              // A joint of that entity (rigged), or of this one when entity is empty and joint is set
+			glm::vec3 point{ 0.0f };        // World position, or the offset in the entity's (joint's) frame
+
+			Fox::ECS::Entity bound{};       // Set by scripts: used instead of the name while it is valid
+			bool boundSet = false;
+			Fox::ECS::Entity found{};       // Kept by the scene: the entity the name was found as
+			std::string foundName;
+		};
+
+		// A limb of three joints: hip, knee, ankle; shoulder (upper arm), elbow, wrist
+		struct IKLimb {
+			std::string upper, middle, end;
+		};
+
+		// Runtime inverse kinematics on a rigged model, after its Animator's pose (Animation/InverseKinematics.h), in
+		// this order: feet on the ground (the hips lowered so the lower foot reaches), the upper body aiming a held
+		// weapon (or a hand) at a target with the other hand on the weapon, the head looking at a target, then any
+		// goals of its own (a hand on a door handle, a tail curled round something). Each part fades in and out over
+		// its blend time when it is switched or its target appears or goes.
+		struct IKComponent {
+			bool enabled = true;
+			bool inEditor = true;           // Also in edit mode (feet, look and goals shown as they would be)
+			float weight = 1.0f;            // All of it
+
+			struct Feet {
+				bool enabled = true;
+				std::string hips = "Hips";
+				IKLimb left{ "UpperLeg.L", "LowerLeg.L", "Foot.L" };
+				IKLimb right{ "UpperLeg.R", "LowerLeg.R", "Foot.R" };
+				glm::vec3 kneeForward{ 0.0f, 0.0f, 1.0f }; // Model space (rest): where knees bend when a leg is straight
+				float rayAbove = 0.5f;      // Metres above a foot the ground is looked for from
+				float rayBelow = 0.6f;      // ... and below it
+				float maxHipsDrop = 0.4f;   // Metres the hips may come down for a foot on lower ground
+				float maxFootRaise = 0.5f;  // Metres a foot may be raised for higher ground
+				bool alignToSlope = true;   // Planted feet tilt with the ground under them
+				float maxSlope = 35.0f;     // Degrees they tilt at most
+				float plantHeight = 0.08f;  // Metres above its rest height an ankle counts as lifted (no tilt)
+				float smoothing = 14.0f;    // How fast offsets follow the ground (1/s)
+				float weight = 1.0f;
+			} feet;
+
+			struct LookAt {
+				bool enabled = false;
+				std::vector<std::string> joints{ "Neck", "Head" }; // Root first; the last one looks
+				std::vector<float> shares{ 0.4f, 0.6f };           // How much of the turn each takes
+				glm::vec3 forward{ 0.0f, 0.0f, 1.0f };             // Where the last joint looks in the rest pose (model space)
+				IKTarget target;
+				float maxAngle = 75.0f;     // Degrees from where the animation looks
+				float speed = 8.0f;         // How fast it follows a moving target (1/s)
+				float blendTime = 0.3f;     // Seconds to fade in or out
+				float weight = 1.0f;
+			} lookAt;
+
+			struct Aim {
+				bool enabled = false;
+				std::vector<std::string> joints{ "Spine", "Chest", "UpperArm.R", "Hand.R" }; // Turned to aim, root first
+				std::vector<float> shares{ 0.25f, 0.35f, 0.7f, 0.5f };
+				std::string hand = "Hand.R";                       // The joint holding the weapon (the aim's effector)
+				std::string weapon;                                // An entity held in hand (moved there each frame); empty: none
+				glm::vec3 gripPosition{ 0.0f, 0.08f, 0.0f };      // The weapon's place in the hand joint's frame
+				glm::vec3 gripRotation{ 0.0f };                    // ... and its turn (degrees)
+				glm::vec3 axis{ 0.0f, 0.0f, 1.0f };                // The weapon's local direction it aims along (no weapon: the hand's)
+				glm::vec3 muzzle{ 0.0f };                          // Where the aim starts, in the weapon's (hand's) frame
+				IKTarget target;
+				bool aiming = true;         // false: the weapon is held (and the support hand on it) but not aimed
+				bool supportHand = false;   // The other hand holds the weapon too
+				IKLimb support{ "UpperArm.L", "LowerArm.L", "Hand.L" };
+				glm::vec3 supportGrip{ 0.0f, 0.0f, 0.25f };       // Where it holds it, in the weapon's frame
+				glm::vec3 elbowOut{ 0.0f, -1.0f, -0.3f };          // Model space (rest): where the support elbow points
+				float maxAngle = 60.0f;     // Degrees each joint turns at most
+				int iterations = 6;
+				float speed = 12.0f;
+				float blendTime = 0.25f;
+				float weight = 1.0f;
+			} aim;
+
+			// Goals of its own, by name (scripts address them)
+			struct Goal {
+				enum class Type { TwoBone, Chain, LookAt };
+				std::string name = "Goal";
+				bool enabled = true;
+				Type type = Type::TwoBone;
+				std::vector<std::string> joints;  // TwoBone: upper, middle, end; Chain: root .. effector; LookAt: root .. the one that looks
+				IKTarget target;
+				glm::vec3 pole{ 0.0f };            // TwoBone: where the middle joint bends (model space); zero: as animated
+				bool matchRotation = false;        // TwoBone: the end takes the target's rotation (an entity's or joint's)
+				glm::vec3 forward{ 0.0f, 0.0f, 1.0f }; // LookAt: the looking direction in the rest pose
+				float maxAngle = 90.0f;            // LookAt: degrees; Chain: per joint and pass
+				int iterations = 10;               // Chain
+				float blendTime = 0.25f;
+				float weight = 1.0f;
+			};
+			std::vector<Goal> goals;
+
+			// Kept by the scene
+			struct State {
+				bool initialized = false;
+				float footOffset[2]{ 0.0f, 0.0f };
+				glm::vec3 footNormal[2]{ glm::vec3(0.0f, 1.0f, 0.0f), glm::vec3(0.0f, 1.0f, 0.0f) };
+				float hipsDrop = 0.0f;
+				float lookBlend = 0.0f, aimBlend = 0.0f;
+				glm::vec3 lookPoint{ 0.0f }, aimPoint{ 0.0f };
+				bool lookPointSet = false, aimPointSet = false;
+				std::vector<float> goalBlend;
+				Fox::ECS::Entity weaponFound{};
+				std::string weaponFoundName;
+			} state;
+			std::string problem;
+		};
+
+		// Foliage that gives way to what moves through it: bodies with a physics collider (dynamic or kinematic: a
+		// character's capsule, a rolling ball) push it aside and it springs back (MainRayTracingSceneFoliage.cpp).
+		// It works on whatever the entity is:
+		//   a rigged model (a bush, a fern: a skinned .glb)  every branch (each chain of joints out to a tip) bends
+		//                                                    by IK so the pusher passes, on a spring of its own
+		//   a Clutter scatter (grass, flowers)              each copy near a pusher tilts away from it
+		//   a generated tree                                 the whole tree (each instance) leans away: for saplings
+		struct FoliageComponent {
+			bool enabled = true;
+			bool walkThrough = true;    // Nav agents' paths go through it (it bends aside) instead of round it
+			float strength = 1.0f;      // How far it gives way: 1 out of the pusher's way, less: it is pressed against
+			float maxAngle = 60.0f;     // Degrees a branch or plant bends at most
+			float frequency = 1.4f;     // Hz: how quickly it springs back
+			float damping = 0.35f;      // 0: swings forever, 1: no overshoot
+			float margin = 0.08f;       // Metres added to the pushers' radii
+			float height = 0.6f;        // Metres: a clutter copy's (times its scale) or a tree's height
+			int maxChain = 4;           // Rigged: joints per branch (from its tip back towards the root)
+
+			// Kept by the scene
+			struct Spring {
+				glm::vec3 offset{ 0.0f }, velocity{ 0.0f }; // Rigged: the branch tip's offset (model space); tilts: angles (x, z)
+			};
+			struct Branch {
+				std::vector<int> chain;  // Root first; the last joint is pushed
+				Spring spring;
+			};
+			std::vector<Branch> branches;
+			const void* branchesOf = nullptr; // The skeleton they were found on
+			std::map<uint32_t, Spring> copies; // Clutter copies (by index) tilted now
+			std::vector<Spring> instances;     // A tree's instances
+			const void* copyIndexOf = nullptr; // The clutter positions the index is of
+			size_t copyIndexCount = 0;
+			std::map<int64_t, std::vector<uint32_t>> copyIndex; // Clutter copies by 1 m cell (placed space)
+			bool moving = false;               // Something is bent or swinging: posed every frame
 		};
 
 		// The entity is a body of water (Scene/WaterSimulation.h): a rectangle of water on the ground, centred where

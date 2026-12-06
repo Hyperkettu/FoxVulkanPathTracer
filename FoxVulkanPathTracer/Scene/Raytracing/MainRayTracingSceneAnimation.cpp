@@ -198,6 +198,43 @@ namespace Fox {
 
 				struct Event { Entity entity; std::string name, clip; };
 				std::vector<Event> events;
+				ikMovedEntities = false;
+				CollectFoliagePushers();
+
+				// Its IK on the pose (base: the Animator's, or the rest pose): posed every frame while it is on, since the
+				// ground and targets move even when the clip does not; once more as it was when it goes off
+				auto poseWithIK = [&](Entity entity, RiggedPlacement& placement, const Fox::Animation::Pose& base, bool changed) {
+					Fox::Scene::IKComponent* ik = registry.TryGet<Fox::Scene::IKComponent>(entity);
+					Fox::Scene::FoliageComponent* foliage = registry.TryGet<Fox::Scene::FoliageComponent>(entity);
+					const bool ikOn = ik && IKActive(entity, *ik);
+					const bool foliageOn = foliage && foliage->enabled && graph.IsActiveInHierarchy(entity);
+					if (ikOn || foliageOn) {
+						placement.ikPose = base;
+						bool bent = false;
+						if (ikOn) {
+							SolveIK(entity, placement, *ik, placement.ikPose, dt);
+							bent = true;
+						}
+						// Foliage: its branches pushed aside (only while something bends them or they swing back)
+						if (foliageOn && PushFoliageBranches(entity, placement, *foliage, placement.ikPose, dt)) {
+							bent = true;
+						}
+						if (bent) {
+							PoseRigged(placement, &placement.ikPose);
+							placement.ikApplied = true;
+							return true;
+						}
+					}
+					if (ik && !ikOn) {
+						ik->state.initialized = false;
+					}
+					if (changed || !placement.posed || placement.ikApplied) {
+						PoseRigged(placement, &base);
+						placement.ikApplied = false;
+						return true;
+					}
+					return false;
+				};
 
 				registry.Each<AnimatorComponent>([&](Entity entity, AnimatorComponent& animator) {
 					LoadAnimatorClips(animator);
@@ -245,8 +282,8 @@ namespace Fox {
 					for (std::string& name : passed) {
 						events.push_back({ entity, std::move(name), player.GetClip() ? player.GetClip()->name : std::string() });
 					}
-					if (player.PoseChanged() || !placement.posed) {
-						PoseRigged(placement, &player.GetPose());
+					const Fox::Animation::Pose& base = player.GetPose().size() == placement.rig->skeleton->Count() ? player.GetPose() : placement.rig->skeleton->rest;
+					if (poseWithIK(entity, placement, base, player.PoseChanged())) {
 						player.MarkPoseTaken();
 					}
 					else {
@@ -256,14 +293,18 @@ namespace Fox {
 
 				// Rigged models without an Animator: their rest pose, once
 				for (auto& [entity, placement] : rigged) {
-					if (!registry.Has<AnimatorComponent>(entity) || !graph.IsValid(entity)) {
-						if (!placement.posed) {
-							PoseRigged(placement, nullptr);
-						}
-						else {
+					if (!graph.IsValid(entity)) {
+						continue;
+					}
+					if (!registry.Has<AnimatorComponent>(entity)) {
+						if (!poseWithIK(entity, placement, placement.rig->skeleton->rest, false)) {
 							SetSkinUpdate(placement.skinnedMesh, SkinUpdate::Freeze);
 						}
 					}
+				}
+				// Weapons the IK put in hands: their world matrices before the meshes follow them
+				if (ikMovedEntities) {
+					graph.UpdateTransforms();
 				}
 
 				// The clips' events to the entities' scripts

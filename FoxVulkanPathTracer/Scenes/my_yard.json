@@ -8120,6 +8120,18 @@
           "speed": 1.0,
           "startClip": "Idle"
         },
+        "ik": {
+          "enabled": true,
+          "feet": {
+            "enabled": true
+          },
+          "lookAt": {
+            "enabled": true,
+            "target": {
+              "entity": "Fox camera"
+            }
+          }
+        },
         "mesh": {
           "displacement": false,
           "enabled": true,
@@ -8138,6 +8150,18 @@
           "radius": 0.4,
           "speed": 1.1,
           "turnRate": 360.0
+        },
+        "physics": {
+          "center": [
+            0.0,
+            0.85,
+            0.0
+          ],
+          "enabled": true,
+          "halfHeight": 0.5,
+          "motion": 2,
+          "radius": 0.3,
+          "shape": 3
         },
         "script": {
           "enabled": true,
@@ -8213,6 +8237,47 @@
         }
       },
       "name": "Fox camera",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "foliage": {
+          "damping": 0.3,
+          "enabled": true,
+          "frequency": 1.6,
+          "height": 1.0,
+          "margin": 0.08,
+          "maxAngle": 55.0,
+          "maxChain": 4,
+          "strength": 1.0,
+          "walkThrough": true
+        },
+        "mesh": {
+          "displacement": false,
+          "enabled": true,
+          "file": "Models/bush.glb",
+          "type": "model"
+        },
+        "transform": {
+          "position": [
+            30.4,
+            1.95,
+            22.4
+          ],
+          "rotation": [
+            0.0,
+            20.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Bush",
       "parent": -1
     }
   ],

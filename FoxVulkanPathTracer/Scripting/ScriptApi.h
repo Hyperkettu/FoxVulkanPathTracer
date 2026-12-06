@@ -11,7 +11,7 @@ namespace Fox {
 		//
 		// Entities are 64 bit ids: generation << 32 | (index + 1), so 0 is "none".
 
-		enum class ComponentType : int32_t { Mesh = 0, Light, Physics, NavAgent, Volume, Camera, Script, Water, Sound, Destructible, Animator };
+		enum class ComponentType : int32_t { Mesh = 0, Light, Physics, NavAgent, Volume, Camera, Script, Water, Sound, Destructible, Animator, IK };
 
 		enum class Property : int32_t {
 			PhysicsVelocity = 0,     // vec3, read / write (playing)
@@ -85,6 +85,29 @@ namespace Fox {
 			HasClip,    // name
 			JointCount, // 0: the model is not rigged
 		};
+		// Inverse kinematics from scripts (NativeApi::IKControl): the entity's IKComponent. name: a goal's name (goal
+		// actions) or a joint (target actions: the target's joint); vec3: a point (world, or offset in the target's frame);
+		// other: a target entity (0: none, vec3 is a world point)
+		enum class IKAction : int32_t {
+			GetEnabled = 0, SetEnabled,   // value
+			GetWeight, SetWeight,         // value 0..1
+			GetFeet, SetFeet,             // value != 0: feet on the ground
+			LookAt,                       // looks at other (its joint name) or the point; on
+			StopLooking,                  // fades out
+			GetLookWeight, SetLookWeight,
+			AimAt,                        // aims at other (its joint name) or the point; on
+			StopAiming,                   // keeps holding the weapon
+			GetAimWeight, SetAimWeight,
+			SetWeapon,                    // other: the entity held in the aiming hand (0: none)
+			SetSupportHand,               // value != 0: the other hand on the weapon
+			GoalTarget,                   // name: the goal; other (its joint: none) or the point; on. 0: no such goal
+			GoalOff,                      // name
+			GetGoalWeight, SetGoalWeight, // name, value
+			GoalCount,
+			HasGoal,                      // name
+			IsLooking, IsAiming,          // 1 while their blend is above zero
+		};
+
 		// Contact events to scripts (ManagedApi::Contact)
 		// Break: the entity's DestructibleComponent lost pieces (data7 = point (3), how many pieces)
 		enum class ContactKind : int32_t { CollisionEnter = 0, CollisionExit, TriggerEnter, TriggerExit, Break };
@@ -190,6 +213,8 @@ namespace Fox {
 			int32_t (*PointerOverUI)();
 			// value 0 / 1: the mouse pointer is captured (looks around) / free to click, outside edit mode; < 0: just ask
 			int32_t (*PointerFree)(int32_t value);
+			// Inverse kinematics (IKAction)
+			float (*IKControl)(uint64_t entity, int32_t action, const char* name, const float* vec3, uint64_t other, float value);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

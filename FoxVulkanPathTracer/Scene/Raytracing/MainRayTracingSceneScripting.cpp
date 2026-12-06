@@ -146,6 +146,7 @@ namespace Fox {
 					case ComponentType::Sound: return r.Has<SoundComponent>(e);
 					case ComponentType::Destructible: return r.Has<Fox::Scene::DestructibleComponent>(e);
 					case ComponentType::Animator: return r.Has<Fox::Scene::AnimatorComponent>(e);
+					case ComponentType::IK: return r.Has<Fox::Scene::IKComponent>(e);
 					}
 					return 0;
 				}
@@ -165,6 +166,7 @@ namespace Fox {
 					case ComponentType::Sound: r.Add<SoundComponent>(e).playOnStart = false; return 1;
 					case ComponentType::Destructible: r.Add<Fox::Scene::DestructibleComponent>(e); scene->MarkStructureChanged(); return 1;
 					case ComponentType::Animator: r.Add<Fox::Scene::AnimatorComponent>(e).playOnStart = false; return 1;
+					case ComponentType::IK: r.Add<Fox::Scene::IKComponent>(e); return 1;
 					}
 					return 0;
 				}
@@ -191,6 +193,7 @@ namespace Fox {
 						}
 						break;
 					case ComponentType::Animator: r.Remove<Fox::Scene::AnimatorComponent>(e); break; // Its model goes back to its rest pose
+					case ComponentType::IK: r.Remove<Fox::Scene::IKComponent>(e); break;
 					case ComponentType::Water:
 						if (WaterComponent* water = r.TryGet<WaterComponent>(e)) water->enabled = false;
 						scene->MarkStructureChanged();
@@ -779,6 +782,84 @@ namespace Fox {
 					}
 					return 0.0f;
 				}
+				static void SetIKTarget(Fox::Scene::IKTarget& target, uint64_t other, const char* joint, const float* v) {
+					Entity o;
+					target.entity.clear();
+					target.point = v ? glm::vec3(v[0], v[1], v[2]) : glm::vec3(0.0f);
+					if (Valid(other, o)) {
+						target.bound = o;
+						target.boundSet = true;
+						target.joint = joint ? joint : "";
+					}
+					else {
+						target.bound = Entity{};
+						target.boundSet = false;
+						target.joint.clear();
+					}
+				}
+
+				static float IKControl(uint64_t id, int32_t action, const char* name, const float* v, uint64_t other, float value) {
+					Entity e;
+					if (!Valid(id, e)) return 0.0f;
+					auto* ik = Graph().GetRegistry().TryGet<Fox::Scene::IKComponent>(e);
+					if (!ik) return 0.0f;
+					const std::string text = name ? name : "";
+					auto goal = [&]() -> Fox::Scene::IKComponent::Goal* {
+						for (auto& g : ik->goals) {
+							if (g.name == text) return &g;
+						}
+						return nullptr;
+					};
+					using Action = Fox::Scripting::IKAction;
+					switch (static_cast<Action>(action)) {
+					case Action::GetEnabled: return ik->enabled ? 1.0f : 0.0f;
+					case Action::SetEnabled: ik->enabled = value != 0.0f; return value;
+					case Action::GetWeight: return ik->weight;
+					case Action::SetWeight: ik->weight = glm::clamp(value, 0.0f, 1.0f); return ik->weight;
+					case Action::GetFeet: return ik->feet.enabled ? 1.0f : 0.0f;
+					case Action::SetFeet: ik->feet.enabled = value != 0.0f; return value;
+					case Action::LookAt: SetIKTarget(ik->lookAt.target, other, name, v); ik->lookAt.enabled = true; return 1.0f;
+					case Action::StopLooking: ik->lookAt.enabled = false; return 1.0f;
+					case Action::GetLookWeight: return ik->lookAt.weight;
+					case Action::SetLookWeight: ik->lookAt.weight = glm::clamp(value, 0.0f, 1.0f); return ik->lookAt.weight;
+					case Action::AimAt: SetIKTarget(ik->aim.target, other, name, v); ik->aim.enabled = true; ik->aim.aiming = true; return 1.0f;
+					case Action::StopAiming: ik->aim.aiming = false; return 1.0f;
+					case Action::GetAimWeight: return ik->aim.weight;
+					case Action::SetAimWeight: ik->aim.weight = glm::clamp(value, 0.0f, 1.0f); return ik->aim.weight;
+					case Action::SetWeapon: {
+						Entity o;
+						ik->aim.weapon = Valid(other, o) ? Graph().GetName(o) : std::string();
+						ik->state.weaponFound = o;
+						ik->state.weaponFoundName = ik->aim.weapon;
+						if (Valid(other, o)) ik->aim.enabled = true;
+						return 1.0f;
+					}
+					case Action::SetSupportHand: ik->aim.supportHand = value != 0.0f; return value;
+					case Action::GoalTarget: {
+						// name is the goal's here; the target's joint, if any, after a '|' ("Grab|Handle")
+						const size_t bar = text.find('|');
+						const std::string goalName = bar == std::string::npos ? text : text.substr(0, bar);
+						const std::string joint = bar == std::string::npos ? std::string() : text.substr(bar + 1);
+						for (auto& candidate : ik->goals) {
+							if (candidate.name == goalName) {
+								SetIKTarget(candidate.target, other, joint.c_str(), v);
+								candidate.enabled = true;
+								return 1.0f;
+							}
+						}
+						return 0.0f;
+					}
+					case Action::GoalOff: { auto* g = goal(); if (!g) return 0.0f; g->enabled = false; return 1.0f; }
+					case Action::GetGoalWeight: { auto* g = goal(); return g ? g->weight : 0.0f; }
+					case Action::SetGoalWeight: { auto* g = goal(); if (!g) return 0.0f; g->weight = glm::clamp(value, 0.0f, 1.0f); return g->weight; }
+					case Action::GoalCount: return static_cast<float>(ik->goals.size());
+					case Action::HasGoal: return goal() ? 1.0f : 0.0f;
+					case Action::IsLooking: return ik->state.lookBlend > 0.0f ? 1.0f : 0.0f;
+					case Action::IsAiming: return ik->state.aimBlend > 0.0f ? 1.0f : 0.0f;
+					}
+					return 0.0f;
+				}
+
 				static int32_t GetAnimatorName(uint64_t id, int32_t what, int32_t index, char* buffer, int32_t capacity) {
 					Entity e;
 					if (!Valid(id, e) || !buffer || capacity <= 0) return 0;
@@ -931,6 +1012,7 @@ namespace Fox {
 				api.GetJointTransform = ScriptBindings::GetJointTransform;
 				api.PointerOverUI = ScriptBindings::PointerOverUI;
 				api.PointerFree = ScriptBindings::PointerFree;
+				api.IKControl = ScriptBindings::IKControl;
 
 				// The game's named input
 				std::string inputError;
