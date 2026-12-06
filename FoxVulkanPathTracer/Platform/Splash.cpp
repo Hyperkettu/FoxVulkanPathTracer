@@ -1,8 +1,10 @@
 #include "FoxRenderer.h"
 
 #include "FoxVulkanPathTracer/Platform/Splash.h"
+#include "FoxVulkanPathTracer/Core/Version.h"
 
 #include <atomic>
+#include <cstring>
 #include <mutex>
 #include <thread>
 
@@ -128,6 +130,12 @@ namespace Fox {
 					SetTextColor(dc, TEXT);
 					HGDIOBJ oldFont = SelectObject(dc, s.font);
 					RECT line{ margin, s.imageHeight + MulDiv(8, s.dpi, 96), width - margin, s.imageHeight + MulDiv(32, s.dpi, 96) };
+					// The engine's version at the line's right end, what is loading before it
+					const char* version = "v" FOX_ENGINE_VERSION_STRING;
+					SIZE versionSize{};
+					GetTextExtentPoint32A(dc, version, static_cast<int>(std::strlen(version)), &versionSize);
+					DrawTextA(dc, version, -1, &line, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
+					line.right -= versionSize.cx + MulDiv(12, s.dpi, 96);
 					DrawTextA(dc, status.c_str(), static_cast<int>(status.size()), &line, DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | DT_NOPREFIX);
 					SelectObject(dc, oldFont);
 

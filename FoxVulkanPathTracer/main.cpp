@@ -1,5 +1,7 @@
 #include "FoxRenderer.h"
 
+#include "FoxVulkanPathTracer/Core/Version.h"
+
 #include <fstream>
 
 #ifdef _WIN32
@@ -84,8 +86,9 @@ int main(int argc, char* argv[]) {
     else {
         LogTo("Editor.log", true);
     }
+    std::cout << FOX_ENGINE_NAME " " FOX_ENGINE_VERSION_STRING "\n";
 
-    Fox::Platform::Vulkan::Application app(game.enabled ? game.name : std::string("Fox Renderer"), 1280, 840);
+    Fox::Platform::Vulkan::Application app(game.enabled ? game.name : std::string(FOX_ENGINE_NAME), 1280, 840);
 
     try {
         if (!app.Initialize()) {

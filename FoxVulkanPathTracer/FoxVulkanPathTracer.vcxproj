@@ -376,6 +376,7 @@
     <ClInclude Include="Core\Loaders\GLTFLoader.h" />
     <ClInclude Include="Core\Signal.h" />
     <ClInclude Include="Core\Singleton.h" />
+    <ClInclude Include="Core\Version.h" />
     <ClInclude Include="Core\TinyGLTF\json.hpp" />
     <ClInclude Include="Core\TinyGLTF\stb_image.h" />
     <ClInclude Include="Core\TinyGLTF\stb_image_write.h" />
@@ -696,6 +697,9 @@
       <AdditionalDependencies>$(DlssNgxLib);%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
+  <ItemGroup>
+    <ResourceCompile Include="FoxVulkanPathTracer.rc" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

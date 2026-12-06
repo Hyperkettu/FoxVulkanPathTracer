@@ -10,6 +10,7 @@
 
 #include "FoxVulkanPathTracer/Editor/McpServer.h"
 #include "FoxVulkanPathTracer/Core/TinyGLTF/json.hpp"
+#include "FoxVulkanPathTracer/Core/Version.h"
 
 #include <algorithm>
 #include <ctime>
@@ -29,7 +30,7 @@ namespace Fox {
 
 		namespace {
 			constexpr const char* SETTINGS_FILE = "Settings/Mcp.json";
-			constexpr const char* SERVER_VERSION = "1.0.0";
+			constexpr const char* SERVER_VERSION = FOX_ENGINE_VERSION_STRING; // The engine's
 			// Newest first: a client asking for one of these gets it, others get the newest
 			const char* const PROTOCOL_VERSIONS[] = { "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05" };
 			constexpr size_t MAX_ACTIVITY = 200;

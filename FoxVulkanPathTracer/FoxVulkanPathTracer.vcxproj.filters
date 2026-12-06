@@ -392,6 +392,9 @@
     <ClInclude Include="Core\Singleton.h">
       <Filter>Public\Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\Version.h">
+      <Filter>Public\Core</Filter>
+    </ClInclude>
     <ClInclude Include="Graphics\Vulkan\Vertex.h">
       <Filter>Public\Graphics\Vulkan</Filter>
     </ClInclude>
@@ -482,5 +485,8 @@
     <ClInclude Include="Graphics\Vulkan\Light.h">
       <Filter>Public\Graphics\Vulkan</Filter>
     </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="FoxVulkanPathTracer.rc" />
   </ItemGroup>
 </Project>

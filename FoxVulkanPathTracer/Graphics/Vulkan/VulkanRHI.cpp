@@ -1,6 +1,7 @@
 ﻿#include "FoxRenderer.h"
 #include "FoxVulkanPathTracer/Editor/EditorTheme.h"
 #include "FoxVulkanPathTracer/Core/TinyGLTF/json.hpp"
+#include "FoxVulkanPathTracer/Core/Version.h"
 
 #include <fstream>
 #include <thread>
@@ -1032,7 +1033,7 @@ if (!gbuffer) {
 				}
 
 				std::ostringstream title;
-				title << "Fox Renderer - " << (renderPipeline == RenderPipeline::Hybrid ? "Hybrid - " : "") << denoisers[activeDenoiser]->GetName()
+				title << FOX_ENGINE_NAME " " FOX_ENGINE_VERSION_STRING " - " << (renderPipeline == RenderPipeline::Hybrid ? "Hybrid - " : "") << denoisers[activeDenoiser]->GetName()
 					<< " - " << RayTracing::UpscalingModeName(upscalingMode)
 					<< " " << gbuffer->extent.width << "x" << gbuffer->extent.height << " - " << samplesPerPixel << " spp";
 				auto& cameraManager = raytracingScene->GetCameraManager();

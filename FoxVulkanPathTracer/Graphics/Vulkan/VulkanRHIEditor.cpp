@@ -3,6 +3,8 @@
 
 #include "FoxRenderer.h"
 
+#include "FoxVulkanPathTracer/Core/Version.h"
+
 namespace Fox {
 
 	namespace Graphics {
@@ -879,6 +881,9 @@ namespace Fox {
 				shell.Add("Help/Find a Command", [&shell] { shell.FocusFind(); }, "F1", true, -1, "search menu");
 				shell.Add("Help/Controls", [&shell] { shell.Toggle(Window::Controls); }, "", true, shell.IsOpen(Window::Controls) ? 1 : 0,
 					"keys keyboard mouse shortcuts help");
+				// The engine's version (Core/Version.h), as a line of its own at the menu's end
+				shell.Separator("Help");
+				shell.Add("Help/" FOX_ENGINE_NAME " " FOX_ENGINE_VERSION_STRING, [] {}, "", false, -1, "version about");
 			}
 
 			void VulkanRHI::DrawProfiler() {

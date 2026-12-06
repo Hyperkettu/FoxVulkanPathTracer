@@ -35,3 +35,6 @@ Published/
 
 # The editor's MCP server settings (Window > AI Agent (MCP)): per machine, may hold an access token
 FoxVulkanPathTracer/Settings/Mcp.json
+
+# Installers built by Installer/Build-Installer.ps1
+Installer/Output/
