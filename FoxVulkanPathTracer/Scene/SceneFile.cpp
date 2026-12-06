@@ -1951,6 +1951,219 @@ namespace Fox {
 				});
 				return count;
 			}
+
+			// --- As JSON (the MCP server's tools): parts of the scene as its file writes them ---
+
+			namespace {
+				const ComponentSerializer* FindSerializer(const std::string& key) {
+					for (const ComponentSerializer& serializer : COMPONENT_SERIALIZERS) {
+						if (key == serializer.key) {
+							return &serializer;
+						}
+					}
+					return nullptr;
+				}
+
+				// Takes the component of that key off the entity; false if the key is not a component's
+				bool RemoveByKey(SceneGraph& graph, Entity entity, const std::string& key) {
+					auto& r = graph.GetRegistry();
+					using namespace Fox::Scene;
+					if (key == "transform") r.Remove<TransformComponent>(entity);
+					else if (key == "mesh") r.Remove<MeshComponent>(entity);
+					else if (key == "light") r.Remove<LightComponent>(entity);
+					else if (key == "water") r.Remove<WaterComponent>(entity);
+					else if (key == "physics") r.Remove<PhysicsComponent>(entity);
+					else if (key == "prefab") r.Remove<PrefabComponent>(entity);
+					else if (key == "script") r.Remove<ScriptComponent>(entity);
+					else if (key == "text") r.Remove<TextComponent>(entity);
+					else if (key == "uiCanvas") r.Remove<UICanvasComponent>(entity);
+					else if (key == "uiButton") r.Remove<UIButtonComponent>(entity);
+					else if (key == "uiStateMachine") r.Remove<UIStateMachineComponent>(entity);
+					else if (key == "uiAnimation") r.Remove<UIAnimationComponent>(entity);
+					else if (key == "sprite") r.Remove<SpriteComponent>(entity);
+					else if (key == "particles") r.Remove<ParticleComponent>(entity);
+					else if (key == "cloth") r.Remove<ClothComponent>(entity);
+					else if (key == "clutter") r.Remove<ClutterComponent>(entity);
+					else if (key == "sound") r.Remove<SoundComponent>(entity);
+					else if (key == "decal") r.Remove<DecalComponent>(entity);
+					else if (key == "animator") r.Remove<AnimatorComponent>(entity);
+					else if (key == "ik") r.Remove<IKComponent>(entity);
+					else if (key == "morph") r.Remove<MorphComponent>(entity);
+					else if (key == "foliage") r.Remove<FoliageComponent>(entity);
+					else if (key == "destructible") r.Remove<DestructibleComponent>(entity);
+					else if (key == "camera") r.Remove<CameraComponent>(entity);
+					else if (key == "volume") r.Remove<VolumeComponent>(entity);
+					else if (key == "navAgent") r.Remove<NavAgentComponent>(entity);
+					else return false;
+					return true;
+				}
+
+				std::string KeyList() {
+					std::string keys;
+					for (const ComponentSerializer& serializer : COMPONENT_SERIALIZERS) {
+						keys += (keys.empty() ? "" : ", ") + std::string(serializer.key);
+					}
+					return keys;
+				}
+			}
+
+			std::vector<std::string> MainRayTracingScene::GetComponentKeys() {
+				std::vector<std::string> keys;
+				for (const ComponentSerializer& serializer : COMPONENT_SERIALIZERS) {
+					keys.push_back(serializer.key);
+				}
+				return keys;
+			}
+
+			std::string MainRayTracingScene::GetComponentsJson(Entity entity) {
+				json components = json::object();
+				if (!graph.IsValid(entity)) {
+					return components.dump();
+				}
+				for (const ComponentSerializer& serializer : COMPONENT_SERIALIZERS) {
+					json component;
+					if (serializer.save(graph, entity, component)) {
+						components[serializer.key] = std::move(component);
+					}
+				}
+				ShortenFloats(components);
+				return components.dump();
+			}
+
+			bool MainRayTracingScene::SetComponentJson(Entity entity, const std::string& key, const std::string& value, std::string& error) {
+				const ComponentSerializer* serializer = FindSerializer(key);
+				if (!serializer) {
+					error = "No component \"" + key + "\". Components: " + KeyList();
+					return false;
+				}
+				if (!graph.IsValid(entity)) {
+					error = "No such entity";
+					return false;
+				}
+				try {
+					const json j = json::parse(value);
+					if (!j.is_object()) {
+						error = "A component is a JSON object";
+						return false;
+					}
+					const MeshComponent* before = graph.GetRegistry().TryGet<MeshComponent>(entity);
+					const bool wasTree = before && before->type == MeshComponent::Type::Tree;
+					serializer->load(graph, entity, j);
+					if (key == "transform") {
+						return true; // Followed every frame
+					}
+					if (key == "mesh") {
+						const MeshComponent* mesh = graph.GetRegistry().TryGet<MeshComponent>(entity);
+						if (wasTree || (mesh && mesh->type == MeshComponent::Type::Tree)) {
+							MarkTreesChanged();
+						}
+					}
+					if (key == "prefab") {
+						std::string problem;
+						if (!InstantiateInto(graph, entity, 0, problem) && !problem.empty()) {
+							error = "Prefab: " + problem;
+						}
+					}
+					MarkStructureChanged();
+					return true;
+				}
+				catch (const std::exception& e) {
+					error = key + ": " + e.what();
+					return false;
+				}
+			}
+
+			bool MainRayTracingScene::RemoveComponentJson(Entity entity, const std::string& key, std::string& error) {
+				if (!graph.IsValid(entity)) {
+					error = "No such entity";
+					return false;
+				}
+				if (key == "mesh") {
+					const MeshComponent* mesh = graph.GetRegistry().TryGet<MeshComponent>(entity);
+					if (mesh && mesh->type == MeshComponent::Type::Tree) {
+						MarkTreesChanged();
+					}
+					RemoveMeshComponent(entity);
+				}
+				else if (key == "light") {
+					RemoveLightComponent(entity);
+				}
+				else if (!RemoveByKey(graph, entity, key)) {
+					error = "No component \"" + key + "\". Components: " + KeyList();
+					return false;
+				}
+				MarkStructureChanged();
+				return true;
+			}
+
+			std::string MainRayTracingScene::GetDefaultComponentJson(const std::string& key, std::string& error) {
+				const ComponentSerializer* serializer = FindSerializer(key);
+				if (!serializer) {
+					error = "No component \"" + key + "\". Components: " + KeyList();
+					return {};
+				}
+				try {
+					SceneGraph scratch;
+					const Entity entity = scratch.CreateEntity("Default");
+					serializer->load(scratch, entity, json::object());
+					json component;
+					if (!serializer->save(scratch, entity, component)) {
+						error = key + ": nothing to show";
+						return {};
+					}
+					ShortenFloats(component);
+					return component.dump();
+				}
+				catch (const std::exception& e) {
+					error = key + ": " + e.what();
+					return {};
+				}
+			}
+
+			std::string MainRayTracingScene::GetSectionJson(const std::string& section, std::string& error) {
+				json j;
+				if (section == "environment") j = environment;
+				else if (section == "cameraPaths") j = cameraManager.GetPaths();
+				else if (section == "cutscenes") j = cutscenes;
+				else {
+					error = "No section \"" + section + "\" (environment, cameraPaths, cutscenes)";
+					return {};
+				}
+				ShortenFloats(j);
+				return j.dump();
+			}
+
+			bool MainRayTracingScene::SetSectionJson(const std::string& section, const std::string& value, std::string& error) {
+				try {
+					const json j = json::parse(value);
+					if (section == "environment") {
+						environment = j.get<Environment>();
+						MarkStructureChanged();
+					}
+					else if (section == "cameraPaths") {
+						const int active = cameraManager.GetActivePath();
+						cameraManager.Clear();
+						cameraManager.GetPaths() = j.get<std::vector<Fox::Scene::CameraPath>>();
+						cameraManager.SetActivePath(active);
+					}
+					else if (section == "cutscenes") {
+						const std::string playing = GetPlayingCutscene();
+						cutscenes = j.get<std::vector<Fox::Scene::Cutscene>>();
+						if (!playing.empty() && FindCutscene(playing) < 0) {
+							StopCutscene();
+						}
+					}
+					else {
+						error = "No section \"" + section + "\" (environment, cameraPaths, cutscenes)";
+						return false;
+					}
+					return true;
+				}
+				catch (const std::exception& e) {
+					error = section + ": " + e.what();
+					return false;
+				}
+			}
 		}
 	}
 }

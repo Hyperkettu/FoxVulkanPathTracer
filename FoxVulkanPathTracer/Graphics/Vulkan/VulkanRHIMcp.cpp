@@ -1,0 +1,1498 @@
+// The editor's tools for AI agents (Editor/McpServer.h): what a person does in the editor, as MCP tools. Window > AI
+// Agent (MCP) turns the server on. Tools run here, on the main thread, between frames (UpdateMcp); some reply a frame
+// or two later: once the scene is rebuilt, once a screenshot is taken, once a menu command has run.
+
+#include "FoxRenderer.h"
+#include "FoxVulkanPathTracer/Core/TinyGLTF/json.hpp"
+#include "FoxVulkanPathTracer/Core/TinyGLTF/stb_image_write.h"
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace Fox {
+
+	namespace Graphics {
+
+		namespace Vulkan {
+
+			namespace Managers = Fox::Graphics::Managers::Vulkan;
+
+			namespace {
+				using json = nlohmann::json;
+				using Mcp = Fox::Editor::McpServer;
+				using Entity = Fox::ECS::Entity;
+				using Window = Fox::Editor::EditorShell::Window;
+
+				// --- Entities as numbers: as scripts see them (generation << 32 | index + 1; 0 is none) ---
+
+				uint64_t IdOf(Entity entity) {
+					return entity.IsNull() ? 0 : (static_cast<uint64_t>(entity.generation) << 32) | (static_cast<uint64_t>(entity.index) + 1);
+				}
+				Entity EntityOfId(uint64_t id) {
+					Entity entity;
+					if (id != 0) {
+						entity.index = static_cast<uint32_t>(id & 0xffffffffu) - 1;
+						entity.generation = static_cast<uint32_t>(id >> 32);
+					}
+					return entity;
+				}
+
+				std::string Lower(std::string text) {
+					std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+					return text;
+				}
+
+				json Vec(const glm::vec3& v) {
+					auto round = [](float x) { return std::round(static_cast<double>(x) * 10000.0) / 10000.0; };
+					return json::array({ round(v.x), round(v.y), round(v.z) });
+				}
+				bool ReadVec(const json& args, const char* key, glm::vec3& out) {
+					if (!args.contains(key) || !args[key].is_array() || args[key].size() < 3) {
+						return false;
+					}
+					out = glm::vec3(args[key][0].get<float>(), args[key][1].get<float>(), args[key][2].get<float>());
+					return true;
+				}
+
+				std::string Base64(const std::vector<unsigned char>& bytes) {
+					static const char* table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+					std::string out;
+					out.reserve((bytes.size() + 2) / 3 * 4);
+					for (size_t i = 0; i < bytes.size(); i += 3) {
+						const uint32_t n = (static_cast<uint32_t>(bytes[i]) << 16) | (i + 1 < bytes.size() ? static_cast<uint32_t>(bytes[i + 1]) << 8 : 0)
+							| (i + 2 < bytes.size() ? bytes[i + 2] : 0);
+						out += table[(n >> 18) & 63];
+						out += table[(n >> 12) & 63];
+						out += i + 1 < bytes.size() ? table[(n >> 6) & 63] : '=';
+						out += i + 2 < bytes.size() ? table[n & 63] : '=';
+					}
+					return out;
+				}
+
+				// Fields of a script are kept as text, as the Inspector edits them
+				std::string FieldText(const json& value) {
+					return value.is_string() ? value.get<std::string>() : value.dump();
+				}
+
+				// Files the agent may read and write: inside the project folder (the working directory)
+				bool ProjectPath(const std::string& relative, std::filesystem::path& out, std::string& error) {
+					namespace fs = std::filesystem;
+					std::error_code failed;
+					const fs::path root = fs::weakly_canonical(fs::current_path(), failed);
+					const fs::path candidate = fs::weakly_canonical(root / fs::path(relative), failed);
+					if (failed) {
+						error = "Bad path: " + relative;
+						return false;
+					}
+					const std::string rootText = root.generic_string();
+					const std::string text = candidate.generic_string();
+					if (text.size() < rootText.size() || text.compare(0, rootText.size(), rootText) != 0) {
+						error = "Only files inside the project folder (" + rootText + ") can be used: " + relative;
+						return false;
+					}
+					out = candidate;
+					return true;
+				}
+				std::string RelativeToProject(const std::filesystem::path& path) {
+					std::error_code failed;
+					const auto relative = std::filesystem::relative(path, std::filesystem::current_path(), failed);
+					return failed ? path.generic_string() : relative.generic_string();
+				}
+
+				// Schemas, short
+				json Prop(const char* type, const char* description) {
+					return { { "type", type }, { "description", description } };
+				}
+				const json ENTITY_REF = {
+					{ "type", { "integer", "string" } },
+					{ "description", "The entity: its id (from list_entities), its name, or a path of names (\"Parent/Child\")" },
+				};
+				json Vec3Prop(const char* description) {
+					return { { "type", "array" }, { "items", { { "type", "number" } } }, { "minItems", 3 }, { "maxItems", 3 }, { "description", description } };
+				}
+				std::string Schema(json properties = json::object(), json required = json::array()) {
+					json schema = { { "type", "object" }, { "properties", std::move(properties) } };
+					if (!required.empty()) schema["required"] = std::move(required);
+					return schema.dump();
+				}
+
+				json ParseArgs(const std::string& text) {
+					try {
+						json j = json::parse(text);
+						return j.is_object() ? j : json::object();
+					}
+					catch (...) {
+						return json::object();
+					}
+				}
+			}
+
+			// --- The tools ---
+
+			void VulkanRHI::RegisterMcpTools() {
+				using Scene = Fox::Scene::RayTracing::MainRayTracingScene;
+				std::vector<Mcp::Tool> tools;
+
+				auto add = [&](const char* name, const char* title, const char* description, std::string schema, bool readOnly,
+					std::function<void(const json&, Mcp::Reply)> run) {
+					Mcp::Tool tool;
+					tool.name = name;
+					tool.title = title;
+					tool.description = description;
+					tool.inputSchema = std::move(schema);
+					tool.readOnly = readOnly;
+					tool.run = [run = std::move(run)](const std::string& arguments, Mcp::Reply reply) { run(ParseArgs(arguments), reply); };
+					tools.push_back(std::move(tool));
+				};
+				auto replyJson = [](Mcp::Reply& reply, const json& value) { reply(Mcp::Result::Text(value.dump(1, '\t'))); };
+
+				// The entity an argument names, or an error said
+				auto resolve = [this](const json& args, const char* key, Entity& entity, Mcp::Reply& reply) -> bool {
+					auto& graph = raytracingScene->GetSceneGraph();
+					if (!args.contains(key) || args[key].is_null()) {
+						reply(Mcp::Result::Error(std::string("Missing \"") + key + "\": an entity id or name"));
+						return false;
+					}
+					const json& ref = args[key];
+					if (ref.is_number_integer() || (ref.is_string() && !ref.get<std::string>().empty()
+						&& std::all_of(ref.get<std::string>().begin(), ref.get<std::string>().end(), ::isdigit))) {
+						const uint64_t id = ref.is_number_integer() ? ref.get<uint64_t>() : std::stoull(ref.get<std::string>());
+						entity = EntityOfId(id);
+						if (!graph.IsValid(entity)) {
+							reply(Mcp::Result::Error("No entity with id " + std::to_string(id) + " (ids change when the scene is loaded again or play stops: list_entities)"));
+							return false;
+						}
+						return true;
+					}
+					if (!ref.is_string()) {
+						reply(Mcp::Result::Error(std::string("\"") + key + "\" is an entity id or name"));
+						return false;
+					}
+					const std::string name = ref.get<std::string>();
+					std::vector<Entity> found;
+					if (name.find('/') != std::string::npos) {
+						// A path from a root
+						std::stringstream parts(name);
+						std::string part;
+						const std::vector<Entity>* level = &graph.GetRoots();
+						Entity at;
+						bool ok = true;
+						while (std::getline(parts, part, '/')) {
+							Entity next;
+							for (Entity e : *level) {
+								if (graph.GetName(e) == part) {
+									next = e;
+									break;
+								}
+							}
+							if (next.IsNull()) {
+								ok = false;
+								break;
+							}
+							at = next;
+							level = &graph.GetChildren(at);
+						}
+						if (ok && !at.IsNull()) found.push_back(at);
+					}
+					else {
+						for (Entity e : graph.DepthFirst()) {
+							if (graph.GetName(e) == name) found.push_back(e);
+						}
+						if (found.empty()) {
+							for (Entity e : graph.DepthFirst()) {
+								if (Lower(graph.GetName(e)) == Lower(name)) found.push_back(e);
+							}
+						}
+					}
+					if (found.empty()) {
+						reply(Mcp::Result::Error("No entity named \"" + name + "\" (list_entities shows them)"));
+						return false;
+					}
+					if (found.size() > 1) {
+						std::string ids;
+						for (Entity e : found) ids += (ids.empty() ? "" : ", ") + std::to_string(IdOf(e));
+						reply(Mcp::Result::Error("Several entities are named \"" + name + "\" (ids " + ids + "): give the id"));
+						return false;
+					}
+					entity = found[0];
+					return true;
+				};
+
+				// An entity, briefly
+				auto describe = [this](Entity entity, bool components) {
+					auto& scene = *raytracingScene;
+					auto& graph = scene.GetSceneGraph();
+					json j = { { "id", IdOf(entity) }, { "name", graph.GetName(entity) } };
+					if (!graph.IsActive(entity)) j["active"] = false;
+					if (graph.HasTransform(entity)) {
+						j["position"] = Vec(glm::vec3(graph.GetWorldMatrix(entity)[3]));
+					}
+					if (components) {
+						json keys = json::array();
+						const json all = json::parse(scene.GetComponentsJson(entity)); // Kept: items() refers to it
+						for (auto& [key, value] : all.items()) {
+							if (key != "transform") keys.push_back(key);
+						}
+						if (!keys.empty()) j["components"] = keys;
+					}
+					return j;
+				};
+
+				// Replies once the scene has been rebuilt (if it is to be), with what the rebuild said if it failed
+				auto settle = [this](Mcp::Reply reply, json result) {
+					McpWait wait;
+					wait.frames = 1;
+					wait.untilBuilt = true;
+					wait.done = [reply, result](const std::string& problem) mutable {
+						if (!problem.empty()) result["rebuild_error"] = problem;
+						reply(Mcp::Result::Text(result.dump(1, '\t')));
+					};
+					mcpWaits.push_back(std::move(wait));
+				};
+
+				auto camera = [] { return Managers::SceneManager::Get().GetCurrentScene()->GetMainCamera(); };
+
+				// --- The scene ---
+
+				add("get_scene_info", "Scene overview",
+					"What the editor has open: the scene file, how many entities, whether the game is playing (and paused, its time), "
+					"the cutscenes and camera paths, the selected entity, the editor camera, the component types an entity can have, "
+					"and whether scripts compiled. Call this first.",
+					Schema(), true, [this, replyJson, camera](const json&, Mcp::Reply reply) {
+						auto& scene = *raytracingScene;
+						auto& graph = scene.GetSceneGraph();
+						const auto& clock = scene.GetClock();
+						json cutscenes = json::array();
+						for (const auto& c : scene.GetCutscenes()) cutscenes.push_back(c.name);
+						json paths = json::array();
+						for (const auto& p : scene.GetCameraManager().GetPaths()) paths.push_back(p.name);
+						auto cam = camera();
+						json info = {
+							{ "scene_file", sceneEditor.GetPath().empty() ? json(nullptr) : json(sceneEditor.GetPath()) },
+							{ "project_folder", std::filesystem::current_path().generic_string() },
+							{ "entities", graph.GetRegistry().GetEntityCount() },
+							{ "playing", scene.IsPlaying() },
+							{ "edit_mode", editMode },
+							{ "cutscenes", cutscenes },
+							{ "camera_paths", paths },
+							{ "component_types", Scene::GetComponentKeys() },
+							{ "editor_camera", { { "position", Vec(cam->GetPosition()) }, { "forward", Vec(cam->GetForward()) },
+								{ "looking_through_game_camera", LooksThroughGameCamera() } } },
+							{ "ground_height", scene.GetEnvironment().groundHeight },
+							{ "units", "metres; y is up; rotations are Euler angles in degrees" },
+						};
+						if (scene.IsPlaying()) {
+							info["game"] = { { "time", clock.time }, { "frame", clock.frame }, { "paused", clock.paused }, { "time_scale", clock.timeScale } };
+							if (scene.IsCutscenePlaying()) info["cutscene_playing"] = { { "name", scene.GetPlayingCutscene() }, { "time", scene.GetCutsceneTime() } };
+						}
+						const Entity selected = gizmo.GetSelected();
+						if (graph.IsValid(selected)) info["selected"] = { { "id", IdOf(selected) }, { "name", graph.GetName(selected) } };
+						if (auto* scripts = scene.GetScripts()) {
+							try {
+								const json scriptInfo = json::parse(scripts->GetInfo());
+								info["scripts"] = { { "classes", scriptInfo.contains("classes") ? scriptInfo["classes"].size() : 0 },
+									{ "errors", scriptInfo.value("errors", json::array()) } };
+							}
+							catch (...) {}
+						}
+						else {
+							info["scripts"] = { { "unavailable", scene.GetScriptsError() } };
+						}
+						bool isError = false;
+						const std::string status = sceneEditor.GetStatus(isError);
+						if (!status.empty()) info["editor_status"] = isError ? "error: " + status : status;
+						replyJson(reply, info);
+					});
+
+				add("new_scene", "New scene", "Clears the scene: no entities, the default environment. Unsaved changes are lost.",
+					Schema(), false, [this, settle](const json&, Mcp::Reply reply) {
+						if (raytracingScene->IsPlaying()) TogglePlay();
+						sceneEditor.NewScene(*raytracingScene, gizmo);
+						settle(reply, { { "ok", true } });
+					});
+
+				add("open_scene", "Open scene", "Loads a scene file (Scenes/*.json) in place of the scene open now (unsaved changes are lost).",
+					Schema({ { "file", Prop("string", "The scene file, relative to the project folder, e.g. Scenes/my_yard.json") } }, { "file" }), false,
+					[this, settle](const json& args, Mcp::Reply reply) {
+						const std::string file = args.value("file", "");
+						std::filesystem::path path;
+						std::string error;
+						if (!ProjectPath(file, path, error)) return reply(Mcp::Result::Error(error));
+						if (!std::filesystem::exists(path)) return reply(Mcp::Result::Error("No such file: " + file));
+						if (raytracingScene->IsPlaying()) TogglePlay();
+						sceneEditor.Open(*raytracingScene, gizmo, file);
+						bool isError = false;
+						const std::string status = sceneEditor.GetStatus(isError);
+						if (isError) return reply(Mcp::Result::Error(status));
+						settle(reply, { { "opened", file } });
+					});
+
+				add("save_scene", "Save scene",
+					"Saves the scene to its file, or to file (which becomes its file). While the game plays, the scene as it was before play is saved.",
+					Schema({ { "file", Prop("string", "Where to save, relative to the project folder (Scenes/name.json). Leave out: the scene's own file") } }),
+					false, [this, camera](const json& args, Mcp::Reply reply) {
+						const std::string file = args.value("file", sceneEditor.GetPath());
+						if (file.empty()) return reply(Mcp::Result::Error("The scene has no file yet: give file (e.g. Scenes/my_game.json)"));
+						std::filesystem::path path;
+						std::string error;
+						if (!ProjectPath(file, path, error)) return reply(Mcp::Result::Error(error));
+						auto cam = camera();
+						Fox::Scene::RayTracing::MainRayTracingScene::CameraPose pose;
+						pose.position = raytracingScene->IsPlaying() ? editorView.position : cam->GetPosition();
+						pose.target = pose.position + (raytracingScene->IsPlaying() ? editorView.forward : cam->GetForward());
+						sceneEditor.Save(*raytracingScene, pose, file);
+						bool isError = false;
+						const std::string status = sceneEditor.GetStatus(isError);
+						if (isError) return reply(Mcp::Result::Error(status));
+						reply(Mcp::Result::Text("Saved " + file));
+					});
+
+				add("get_environment", "Get environment",
+					"The scene's environment as JSON: sky, sun disc, ground, fog, clouds, terrain, image grading, wind and more.",
+					Schema(), true, [this](const json&, Mcp::Reply reply) {
+						std::string error;
+						const std::string text = raytracingScene->GetSectionJson("environment", error);
+						reply(text.empty() ? Mcp::Result::Error(error) : Mcp::Result::Json(text));
+					});
+
+				add("set_environment", "Set environment",
+					"Changes the environment: the fields given are merged into it (nested objects too), the rest stay. See get_environment for the fields.",
+					Schema({ { "values", { { "type", "object" }, { "description", "Fields to change, as get_environment shows them" } } },
+						{ "replace", Prop("boolean", "true: values is the whole environment (fields left out get their defaults)") } }, { "values" }),
+					false, [this, settle](const json& args, Mcp::Reply reply) {
+						std::string error;
+						json environment = args.value("replace", false) ? json::object() : json::parse(raytracingScene->GetSectionJson("environment", error));
+						environment.merge_patch(args.value("values", json::object()));
+						if (!raytracingScene->SetSectionJson("environment", environment.dump(), error)) return reply(Mcp::Result::Error(error));
+						settle(reply, { { "ok", true } });
+					});
+
+				// --- Entities ---
+
+				add("list_entities", "List entities",
+					"The scene's entities as a tree: id, name, world position and component types. Ids are how other tools name "
+					"entities (names work too when unique). Ids change when the scene is loaded or play stops.",
+					Schema({ { "root", ENTITY_REF }, { "depth", Prop("integer", "How many levels below the roots (or root) to show; default all") },
+						{ "filter", Prop("string", "Only entities whose name contains this (any case), as a flat list") } }),
+					true, [this, resolve, describe, replyJson](const json& args, Mcp::Reply reply) {
+						auto& graph = raytracingScene->GetSceneGraph();
+						const int depthLimit = args.value("depth", 1000);
+						if (args.contains("filter") && args["filter"].is_string() && !args["filter"].get<std::string>().empty()) {
+							const std::string needle = Lower(args["filter"].get<std::string>());
+							json list = json::array();
+							for (Entity e : graph.DepthFirst()) {
+								if (Lower(graph.GetName(e)).find(needle) != std::string::npos) {
+									json j = describe(e, true);
+									const Entity parent = graph.GetParent(e);
+									if (graph.IsValid(parent)) j["parent"] = graph.GetName(parent);
+									list.push_back(j);
+								}
+							}
+							return replyJson(reply, list);
+						}
+						std::function<json(Entity, int)> tree = [&](Entity e, int depth) {
+							json j = describe(e, true);
+							const auto& children = graph.GetChildren(e);
+							if (!children.empty()) {
+								if (depth >= depthLimit) {
+									j["children_count"] = children.size();
+								}
+								else {
+									json list = json::array();
+									for (Entity child : children) list.push_back(tree(child, depth + 1));
+									j["children"] = list;
+								}
+							}
+							return j;
+						};
+						json list = json::array();
+						if (args.contains("root") && !args["root"].is_null()) {
+							Entity root;
+							if (!resolve(args, "root", root, reply)) return;
+							list.push_back(tree(root, 0));
+						}
+						else {
+							for (Entity e : graph.GetRoots()) list.push_back(tree(e, 1));
+						}
+						replyJson(reply, list);
+					});
+
+				add("get_entity", "Get entity",
+					"Everything about an entity: name, active, parent, children, world transform and all its components as JSON "
+					"(the same JSON set_component takes).",
+					Schema({ { "entity", ENTITY_REF } }, { "entity" }), true,
+					[this, resolve, replyJson](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						auto& scene = *raytracingScene;
+						auto& graph = scene.GetSceneGraph();
+						json j = { { "id", IdOf(e) }, { "name", graph.GetName(e) }, { "active", graph.IsActive(e) },
+							{ "active_in_hierarchy", graph.IsActiveInHierarchy(e) } };
+						const Entity parent = graph.GetParent(e);
+						j["parent"] = graph.IsValid(parent) ? json({ { "id", IdOf(parent) }, { "name", graph.GetName(parent) } }) : json(nullptr);
+						json children = json::array();
+						for (Entity c : graph.GetChildren(e)) children.push_back({ { "id", IdOf(c) }, { "name", graph.GetName(c) } });
+						j["children"] = children;
+						if (graph.HasTransform(e)) {
+							const auto world = graph.GetWorldTransform(e);
+							j["world_transform"] = { { "position", Vec(world.position) }, { "rotation", Vec(glm::degrees(glm::eulerAngles(world.rotation))) },
+								{ "scale", Vec(world.scale) } };
+						}
+						j["components"] = json::parse(scene.GetComponentsJson(e));
+						if (scene.IsRigged(e)) {
+							Fox::Scene::RayTracing::MainRayTracingScene::AnimatorState state;
+							if (scene.GetAnimatorState(e, state)) {
+								j["animation_playing"] = state.clip;
+							}
+							const auto morphs = scene.GetMorphTargetNames(e);
+							if (!morphs.empty()) j["morph_targets"] = morphs;
+							j["joint_count"] = scene.GetJointNames(e).size();
+						}
+						if (scene.PrefabRootOf(e) == e) j["prefab_overrides"] = scene.GetPrefabOverrides(e);
+						replyJson(reply, j);
+					});
+
+				add("describe_component", "Describe component",
+					"A component type's fields with their default values, as JSON (what set_component takes). Without component: "
+					"the component types there are.",
+					Schema({ { "component", Prop("string", "A component type: transform, mesh, light, physics, script, animator, ik, morph, sound, "
+						"camera, navAgent, water, particles, cloth, text, sprite, ... (get_scene_info lists them)") } }), true,
+					[replyJson](const json& args, Mcp::Reply reply) {
+						const std::string key = args.value("component", "");
+						if (key.empty()) {
+							return replyJson(reply, { { "component_types", Scene::GetComponentKeys() },
+								{ "notes", "mesh.type is model (file: a .glb/.gltf in Models), sphere or tree. light.type: directional, point, spot, area. "
+									"physics.motion: 0 static, 1 dynamic, 2 kinematic. A script component lists C# classes with their fields." } });
+						}
+						std::string error;
+						const std::string text = Scene::GetDefaultComponentJson(key, error);
+						reply(text.empty() ? Mcp::Result::Error(error) : Mcp::Result::Json(text));
+					});
+
+				add("create_entity", "Create entity",
+					"Makes a new entity with a name, a place and any components (JSON by component type, as describe_component and "
+					"get_entity show them). Returns its id.",
+					Schema({ { "name", Prop("string", "Its name") }, { "parent", ENTITY_REF },
+						{ "position", Vec3Prop("World position (metres)") }, { "rotation", Vec3Prop("Euler angles, degrees") },
+						{ "scale", Vec3Prop("Scale (default 1 1 1)") },
+						{ "components", { { "type", "object" }, { "description", "Components by type, e.g. { \"mesh\": { \"type\": \"model\", \"file\": \"Models/box.glb\" }, \"physics\": { \"motion\": 1 } }" } } },
+						{ "select", Prop("boolean", "Select it in the editor (default true)") } }, { "name" }),
+					false, [this, resolve, settle](const json& args, Mcp::Reply reply) {
+						auto& scene = *raytracingScene;
+						auto& graph = scene.GetSceneGraph();
+						Entity parent;
+						if (args.contains("parent") && !args["parent"].is_null() && !resolve(args, "parent", parent, reply)) return;
+						const Entity e = graph.CreateEntity(args.value("name", std::string("Entity")), parent);
+						Fox::Scene::Transform transform;
+						ReadVec(args, "position", transform.position);
+						glm::vec3 euler(0.0f);
+						if (ReadVec(args, "rotation", euler)) transform.rotation = glm::quat(glm::radians(euler));
+						ReadVec(args, "scale", transform.scale);
+						graph.SetWorldTransform(e, transform);
+						std::string problems;
+						bool rebuild = false;
+						if (args.contains("components") && args["components"].is_object()) {
+							for (auto& [key, value] : args["components"].items()) {
+								std::string error;
+								if (!scene.SetComponentJson(e, key, value.dump(), error)) problems += error + "\n";
+								rebuild = rebuild || key != "transform";
+							}
+						}
+						if (args.value("select", true)) gizmo.Select(e);
+						json result = { { "id", IdOf(e) }, { "name", graph.GetName(e) } };
+						if (!problems.empty()) result["problems"] = problems;
+						if (rebuild) settle(reply, result);
+						else reply(Mcp::Result::Text(result.dump(1, '\t')));
+					});
+
+				add("update_entity", "Update entity",
+					"Renames, turns on or off, re-parents and moves an entity. Only what is given changes.",
+					Schema({ { "entity", ENTITY_REF }, { "name", Prop("string", "New name") }, { "active", Prop("boolean", "On or off (off: hidden, no physics, no scripts)") },
+						{ "parent", { { "type", { "integer", "string", "null" } }, { "description", "New parent (id or name); null: a root" } } },
+						{ "position", Vec3Prop("Position (metres)") }, { "rotation", Vec3Prop("Euler angles, degrees") }, { "scale", Vec3Prop("Scale") },
+						{ "local", Prop("boolean", "position, rotation and scale are relative to the parent (default false: world)") } }, { "entity" }),
+					false, [this, resolve](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						auto& graph = raytracingScene->GetSceneGraph();
+						if (args.contains("name") && args["name"].is_string()) graph.SetName(e, args["name"].get<std::string>());
+						if (args.contains("active") && args["active"].is_boolean()) {
+							graph.SetActive(e, args["active"].get<bool>());
+							raytracingScene->MarkStructureChanged();
+						}
+						if (args.contains("parent")) {
+							Entity parent;
+							if (!args["parent"].is_null() && !(args["parent"].is_string() && args["parent"].get<std::string>().empty())) {
+								if (!resolve(args, "parent", parent, reply)) return;
+							}
+							if (!graph.SetParent(e, parent, true)) return reply(Mcp::Result::Error("Cannot put it there (under itself?)"));
+						}
+						const bool local = args.value("local", false);
+						if (graph.HasTransform(e) && (args.contains("position") || args.contains("rotation") || args.contains("scale"))) {
+							Fox::Scene::Transform transform = local ? graph.GetLocalTransform(e) : graph.GetWorldTransform(e);
+							ReadVec(args, "position", transform.position);
+							glm::vec3 euler;
+							if (ReadVec(args, "rotation", euler)) transform.rotation = glm::quat(glm::radians(euler));
+							ReadVec(args, "scale", transform.scale);
+							if (local) graph.SetLocalTransform(e, transform);
+							else graph.SetWorldTransform(e, transform);
+						}
+						graph.UpdateTransforms();
+						const auto world = graph.HasTransform(e) ? graph.GetWorldTransform(e) : Fox::Scene::Transform{};
+						reply(Mcp::Result::Text(json({ { "id", IdOf(e) }, { "name", graph.GetName(e) }, { "position", Vec(world.position) } }).dump()));
+					});
+
+				add("set_component", "Set component",
+					"Gives an entity a component, or changes the one it has: the fields given are merged into it (nested objects "
+					"too; arrays are replaced). describe_component shows the fields. The scene is rebuilt to show it.",
+					Schema({ { "entity", ENTITY_REF }, { "component", Prop("string", "The component type (mesh, light, physics, script, ...)") },
+						{ "value", { { "type", "object" }, { "description", "Its fields (JSON as get_entity shows)" } } },
+						{ "replace", Prop("boolean", "true: value is the whole component (fields left out get their defaults)") } },
+						{ "entity", "component", "value" }),
+					false, [this, resolve, settle](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						auto& scene = *raytracingScene;
+						const std::string key = args.value("component", "");
+						json value = json::object();
+						if (!args.value("replace", false)) {
+							const json all = json::parse(scene.GetComponentsJson(e));
+							if (all.contains(key)) value = all[key];
+						}
+						value.merge_patch(args.value("value", json::object()));
+						std::string error;
+						if (!scene.SetComponentJson(e, key, value.dump(), error)) return reply(Mcp::Result::Error(error));
+						json result = { { "id", IdOf(e) }, { "component", key }, { "value", json::parse(scene.GetComponentsJson(e)).value(key, json()) } };
+						if (!error.empty()) result["warning"] = error;
+						if (key == "transform") reply(Mcp::Result::Text(result.dump(1, '\t')));
+						else settle(reply, result);
+					});
+
+				add("remove_component", "Remove component", "Takes a component off an entity.",
+					Schema({ { "entity", ENTITY_REF }, { "component", Prop("string", "The component type") } }, { "entity", "component" }),
+					false, [this, resolve, settle](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						std::string error;
+						if (!raytracingScene->RemoveComponentJson(e, args.value("component", ""), error)) return reply(Mcp::Result::Error(error));
+						settle(reply, { { "removed", args.value("component", "") } });
+					});
+
+				add("delete_entity", "Delete entity", "Deletes an entity and everything below it.",
+					Schema({ { "entity", ENTITY_REF } }, { "entity" }), false, [this, resolve, settle](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						const std::string name = raytracingScene->GetSceneGraph().GetName(e);
+						if (gizmo.GetSelected() == e || raytracingScene->GetSceneGraph().IsAncestorOf(e, gizmo.GetSelected())) gizmo.Select({});
+						raytracingScene->DestroyEntity(e);
+						settle(reply, { { "deleted", name } });
+					});
+
+				add("duplicate_entity", "Duplicate entity", "Copies an entity with everything below it, beside the original. Returns the copy's id.",
+					Schema({ { "entity", ENTITY_REF }, { "position", Vec3Prop("Where the copy goes (world); default where the original is") } }, { "entity" }),
+					false, [this, resolve, settle](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						auto& graph = raytracingScene->GetSceneGraph();
+						const Entity copy = raytracingScene->DuplicateEntity(e);
+						glm::vec3 position;
+						if (graph.IsValid(copy) && graph.HasTransform(copy) && ReadVec(args, "position", position)) {
+							auto transform = graph.GetWorldTransform(copy);
+							transform.position = position;
+							graph.SetWorldTransform(copy, transform);
+						}
+						gizmo.Select(copy);
+						settle(reply, { { "id", IdOf(copy) }, { "name", graph.GetName(copy) } });
+					});
+
+				add("add_model", "Add model",
+					"Places a 3D model (a .glb or .gltf file, e.g. from list_files Models) as a new entity. Rigged models can then get "
+					"an animator component to play their clips.",
+					Schema({ { "file", Prop("string", "The model file, relative to the project folder (Models/...)") },
+						{ "position", Vec3Prop("World position; default on the ground in front of the editor camera") },
+						{ "name", Prop("string", "Its name (default the file's)") }, { "parent", ENTITY_REF } }, { "file" }),
+					false, [this, resolve, settle, camera](const json& args, Mcp::Reply reply) {
+						const std::string file = args.value("file", "");
+						std::filesystem::path path;
+						std::string error;
+						if (!ProjectPath(file, path, error)) return reply(Mcp::Result::Error(error));
+						if (!std::filesystem::exists(path)) return reply(Mcp::Result::Error("No such file: " + file));
+						Entity parent;
+						if (args.contains("parent") && !args["parent"].is_null() && !resolve(args, "parent", parent, reply)) return;
+						glm::vec3 position;
+						if (!ReadVec(args, "position", position)) {
+							auto cam = camera();
+							glm::vec3 forward = cam->GetForward();
+							forward.y = 0.0f;
+							forward = glm::dot(forward, forward) > 1e-6f ? glm::normalize(forward) : glm::vec3(1.0f, 0.0f, 0.0f);
+							position = cam->GetPosition() + forward * 12.0f;
+							position.y = raytracingScene->GetGroundHeightAt(position.x, position.z);
+						}
+						const Entity e = raytracingScene->AddModel(RelativeToProject(path), false, position, parent);
+						if (args.contains("name") && args["name"].is_string()) raytracingScene->GetSceneGraph().SetName(e, args["name"].get<std::string>());
+						gizmo.Select(e);
+						settle(reply, { { "id", IdOf(e) }, { "name", raytracingScene->GetSceneGraph().GetName(e) }, { "position", Vec(position) } });
+					});
+
+				add("select_entity", "Select entity", "Selects an entity in the editor (the Inspector shows it), or nothing.",
+					Schema({ { "entity", { { "type", { "integer", "string", "null" } }, { "description", "Id or name; null: nothing" } } } }),
+					false, [this, resolve](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (args.contains("entity") && !args["entity"].is_null()) {
+							if (!resolve(args, "entity", e, reply)) return;
+						}
+						gizmo.Select(e);
+						reply(Mcp::Result::Text(e.IsNull() ? "Nothing selected" : "Selected " + raytracingScene->GetSceneGraph().GetName(e)));
+					});
+
+				add("set_editor_camera", "Move editor camera",
+					"Moves the editor's camera (what screenshot shows when the game camera is not looked through): to a position "
+					"looking at a point, or to look at an entity from a distance.",
+					Schema({ { "position", Vec3Prop("Where the camera is") }, { "target", Vec3Prop("The point it looks at") },
+						{ "entity", ENTITY_REF }, { "distance", Prop("number", "With entity: how far from it (default 6 m)") },
+						{ "direction", Vec3Prop("With entity: the way the camera looks (default down at it from the front-side)") } }),
+					false, [this, resolve, camera](const json& args, Mcp::Reply reply) {
+						auto cam = camera();
+						glm::vec3 position = cam->GetPosition(), target = position + cam->GetForward();
+						if (args.contains("entity") && !args["entity"].is_null()) {
+							Entity e;
+							if (!resolve(args, "entity", e, reply)) return;
+							target = glm::vec3(raytracingScene->GetSceneGraph().GetWorldMatrix(e)[3]);
+							glm::vec3 direction(-0.55f, -0.4f, -0.75f);
+							ReadVec(args, "direction", direction);
+							if (glm::dot(direction, direction) < 1e-6f) direction = glm::vec3(0.0f, -0.4f, -1.0f);
+							position = target - glm::normalize(direction) * args.value("distance", 6.0f);
+						}
+						ReadVec(args, "position", position);
+						ReadVec(args, "target", target);
+						if (glm::distance(position, target) < 1e-4f) target = position + glm::vec3(0.0f, 0.0f, -1.0f);
+						cam->SetPosition(position);
+						cam->SetCameraTarget(target);
+						if (raytracingScene->IsPlaying() && LooksThroughGameCamera()) cameraEjected = true; // A free camera while playing
+						ResetHistory();
+						reply(Mcp::Result::Text(json({ { "position", Vec(position) }, { "target", Vec(target) } }).dump()));
+					});
+
+				// --- Prefabs ---
+
+				add("list_prefabs", "List prefabs", "The prefab files (Prefabs/*.prefab.json) and how many instances each has in the scene.",
+					Schema(), true, [this, replyJson](const json&, Mcp::Reply reply) {
+						json list = json::array();
+						for (const std::string& file : raytracingScene->ListPrefabs()) {
+							list.push_back({ { "file", file }, { "instances", raytracingScene->CountPrefabInstances(file) } });
+						}
+						replyJson(reply, list);
+					});
+
+				add("instantiate_prefab", "Instantiate prefab", "Places an instance of a prefab. Returns its id.",
+					Schema({ { "file", Prop("string", "The prefab file (Prefabs/Name.prefab.json)") }, { "position", Vec3Prop("World position") },
+						{ "parent", ENTITY_REF } }, { "file", "position" }),
+					false, [this, resolve, settle](const json& args, Mcp::Reply reply) {
+						Entity parent;
+						if (args.contains("parent") && !args["parent"].is_null() && !resolve(args, "parent", parent, reply)) return;
+						glm::vec3 position(0.0f);
+						ReadVec(args, "position", position);
+						std::string error;
+						const Entity e = raytracingScene->InstantiatePrefab(args.value("file", ""), position, parent, error);
+						if (e.IsNull()) return reply(Mcp::Result::Error(error.empty() ? "Could not instantiate it" : error));
+						gizmo.Select(e);
+						settle(reply, { { "id", IdOf(e) }, { "name", raytracingScene->GetSceneGraph().GetName(e) } });
+					});
+
+				add("create_prefab", "Create prefab",
+					"Saves an entity and everything below it as a prefab file; the entity becomes its first instance.",
+					Schema({ { "entity", ENTITY_REF }, { "name", Prop("string", "The prefab's name (default the entity's)") } }, { "entity" }),
+					false, [this, resolve](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						std::string file, error;
+						if (!raytracingScene->CreatePrefab(e, args.value("name", raytracingScene->GetSceneGraph().GetName(e)), file, error)) {
+							return reply(Mcp::Result::Error(error));
+						}
+						reply(Mcp::Result::Text("Saved " + file));
+					});
+
+				// --- Play ---
+
+				add("play", "Play",
+					"Starts the game (as F5 does) on a copy of the scene: physics, scripts, animation, navigation run. What changes "
+					"while playing is undone by stop. Use wait, press_keys and screenshot to see what happens.",
+					Schema(), false, [this](const json&, Mcp::Reply reply) {
+						if (raytracingScene->IsPlaying()) return reply(Mcp::Result::Text("Already playing"));
+						Defer([this, reply]() mutable {
+							if (!raytracingScene->IsPlaying()) TogglePlay();
+							if (!raytracingScene->IsPlaying()) {
+								const auto lines = Fox::Editor::Log::Recent(3, "Play:");
+								reply(Mcp::Result::Error("Play did not start" + (lines.empty() ? std::string() : ": " + lines.back())));
+								return;
+							}
+							reply(Mcp::Result::Text(std::string("Playing") + (raytracingScene->FindGameCamera() ? " (looking through the game camera)" : "")));
+						});
+					});
+
+				add("stop", "Stop", "Stops the game; the scene goes back to how it was before play.",
+					Schema(), false, [this](const json&, Mcp::Reply reply) {
+						if (!raytracingScene->IsPlaying()) return reply(Mcp::Result::Text("Not playing"));
+						Defer([this, reply]() mutable {
+							if (raytracingScene->IsPlaying()) TogglePlay();
+							reply(Mcp::Result::Text("Stopped"));
+						});
+					});
+
+				add("set_play_state", "Pause / speed / step",
+					"While playing: pause or resume, set the game speed, or step some frames (1/60 s each, then paused).",
+					Schema({ { "paused", Prop("boolean", "Pause (true) or resume") }, { "time_scale", Prop("number", "Game speed (1 normal, 0..16)") },
+						{ "step_frames", Prop("integer", "Step this many frames, then stay paused") } }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						auto& scene = *raytracingScene;
+						if (!scene.IsPlaying()) return reply(Mcp::Result::Error("The game is not playing (play first)"));
+						if (args.contains("time_scale")) scene.SetTimeScale(args["time_scale"].get<float>());
+						if (args.contains("paused")) scene.SetPaused(args["paused"].get<bool>());
+						const int steps = std::clamp(args.value("step_frames", 0), 0, 600);
+						for (int i = 0; i < steps; i++) scene.StepFrame();
+						const auto& clock = scene.GetClock();
+						reply(Mcp::Result::Text(json({ { "time", clock.time }, { "paused", clock.paused }, { "time_scale", clock.timeScale } }).dump()));
+					});
+
+				add("wait", "Wait",
+					"Lets the editor run for a while (the game too, while playing) before replying: to let things happen before a "
+					"screenshot or get_entity. Replies with the game's time.",
+					Schema({ { "seconds", Prop("number", "Real seconds to wait (up to 60)") }, { "frames", Prop("integer", "Or at least this many frames") } }),
+					true, [this](const json& args, Mcp::Reply reply) {
+						McpWait wait;
+						wait.seconds = std::clamp(args.value("seconds", 0.0), 0.0, 60.0);
+						wait.frames = std::clamp(args.value("frames", wait.seconds > 0.0 ? 0 : 1), 0, 3600);
+						wait.done = [this, reply](const std::string&) mutable {
+							json state = { { "playing", raytracingScene->IsPlaying() } };
+							if (raytracingScene->IsPlaying()) state["game_time"] = raytracingScene->GetClock().time;
+							reply(Mcp::Result::Text(state.dump()));
+						};
+						mcpWaits.push_back(std::move(wait));
+					});
+
+				add("press_keys", "Press keys",
+					"Holds keys down for the game's scripts (Fox.Input and the input actions) as if the player pressed them, for "
+					"seconds (default a short tap), then lets go. Replies once they are let go. Key names as SDL names them: "
+					"W, A, S, D, Space, Return, Escape, Left Shift, Left Ctrl, Up, Down, Left, Right, E, 1, F...",
+					Schema({ { "keys", { { "type", "array" }, { "items", { { "type", "string" } } }, { "description", "Key names, held together" } } },
+						{ "seconds", Prop("number", "How long they are held (default 0.1, up to 30)") } }, { "keys" }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						std::vector<int> codes;
+						std::string unknown;
+						for (const json& key : args.value("keys", json::array())) {
+							if (!key.is_string()) continue;
+							const SDL_Scancode code = SDL_GetScancodeFromName(key.get<std::string>().c_str());
+							if (code == SDL_SCANCODE_UNKNOWN) unknown += (unknown.empty() ? "" : ", ") + key.get<std::string>();
+							else codes.push_back(static_cast<int>(code));
+						}
+						if (!unknown.empty()) return reply(Mcp::Result::Error("Unknown key names: " + unknown));
+						if (codes.empty()) return reply(Mcp::Result::Error("No keys given"));
+						const float seconds = std::clamp(args.value("seconds", 0.1f), 0.0f, 30.0f);
+						for (int code : codes) {
+							mcpKeys[code] = std::max(mcpKeys[code], seconds);
+						}
+						McpWait wait;
+						wait.seconds = seconds + 0.05;
+						wait.frames = 2;
+						wait.done = [this, reply](const std::string&) mutable {
+							reply(Mcp::Result::Text(raytracingScene->IsPlaying() ? "Pressed and released" : "Pressed (the game is not playing: only play mode scripts read keys)"));
+						};
+						mcpWaits.push_back(std::move(wait));
+					});
+
+				add("screenshot", "Screenshot",
+					"A picture of what the editor shows: the game's view (through the game camera while playing) with the game's UI. "
+					"Editor windows are left out unless editor_windows is true.",
+					Schema({ { "max_width", Prop("integer", "Largest width in pixels (default 1280; smaller is cheaper)") },
+						{ "editor_windows", Prop("boolean", "Include the editor's windows and gizmos (default false)") },
+						{ "wait_frames", Prop("integer", "Frames to let pass first, so changes show (default 3)") } }),
+					true, [this](const json& args, Mcp::Reply reply) {
+						if (!screenshotSupported) {
+							return reply(Mcp::Result::Error("This display cannot be copied from (its swapchain images do not allow it)"));
+						}
+						McpShot shot;
+						shot.reply = reply;
+						shot.maxWidth = std::clamp(args.value("max_width", 1280), 64, 4096);
+						shot.editorWindows = args.value("editor_windows", false);
+						shot.framesLeft = std::clamp(args.value("wait_frames", 3), 0, 600);
+						mcpShots.push_back(std::move(shot));
+					});
+
+				// --- Scripts ---
+
+				add("list_scripts", "List scripts",
+					"The C# script classes (Scripts/*.cs) that compiled, their public fields (set per entity in add_script) and "
+					"compile errors, and the script files.",
+					Schema(), true, [this, replyJson](const json&, Mcp::Reply reply) {
+						auto* scripts = raytracingScene->GetScripts();
+						json result = json::object();
+						if (!scripts) {
+							result["unavailable"] = raytracingScene->GetScriptsError();
+						}
+						else {
+							try {
+								result = json::parse(scripts->GetInfo());
+							}
+							catch (...) {
+								result["info"] = scripts->GetInfo();
+							}
+						}
+						json files = json::array();
+						std::error_code failed;
+						for (const auto& entry : std::filesystem::directory_iterator("Scripts", failed)) {
+							if (entry.path().extension() == ".cs") files.push_back("Scripts/" + entry.path().filename().string());
+						}
+						result["files"] = files;
+						replyJson(reply, result);
+					});
+
+				add("write_script", "Write script",
+					"Saves a C# script (Scripts/<name>.cs) and compiles the scripts again: replies with compile errors, if any. A "
+					"script is a class deriving Fox.Script (using Fox;) with OnStart(), OnUpdate(float deltaTime) and event methods "
+					"(OnCollisionEnter, OnTriggerEnter, OnCutsceneEvent, ...); public fields show in the editor. Read an existing "
+					"script (read_file Scripts/...) for the API in use, and Scripting/FoxScripting/Engine.cs for all of it.",
+					Schema({ { "name", Prop("string", "The file's name without .cs (usually the class name)") },
+						{ "source", Prop("string", "The whole C# source") } }, { "name", "source" }),
+					false, [this, replyJson](const json& args, Mcp::Reply reply) {
+						std::string name = args.value("name", "");
+						if (name.size() > 3 && name.substr(name.size() - 3) == ".cs") name.resize(name.size() - 3);
+						if (name.empty() || name.find_first_of("/\\:.") != std::string::npos) {
+							return reply(Mcp::Result::Error("name is a file name without folders, e.g. PlayerController"));
+						}
+						std::filesystem::create_directories("Scripts");
+						const std::string file = "Scripts/" + name + ".cs";
+						{
+							std::ofstream out(file, std::ios::binary);
+							if (!out) return reply(Mcp::Result::Error("Cannot write " + file));
+							out << args.value("source", "");
+						}
+						auto* scripts = raytracingScene->GetScripts();
+						if (!scripts) return reply(Mcp::Result::Text("Saved " + file + ", but scripts are not available: " + raytracingScene->GetScriptsError()));
+						scripts->Reload();
+						json result = { { "saved", file } };
+						try {
+							const json info = json::parse(scripts->GetInfo());
+							result["errors"] = info.value("errors", json::array());
+							json classes = json::array();
+							for (const json& c : info.value("classes", json::array())) classes.push_back(c.is_object() ? json(c.value("name", c.dump())) : c);
+							result["classes"] = classes;
+						}
+						catch (...) {}
+						replyJson(reply, result);
+					});
+
+				add("reload_scripts", "Reload scripts", "Compiles the scripts again (as saving one does) and replies with errors, if any.",
+					Schema(), false, [this, replyJson](const json&, Mcp::Reply reply) {
+						auto* scripts = raytracingScene->GetScripts();
+						if (!scripts) return reply(Mcp::Result::Error("Scripts are not available: " + raytracingScene->GetScriptsError()));
+						scripts->Reload();
+						try {
+							replyJson(reply, { { "errors", json::parse(scripts->GetInfo()).value("errors", json::array()) } });
+						}
+						catch (...) {
+							reply(Mcp::Result::Text("Reloaded"));
+						}
+					});
+
+				add("add_script", "Add script",
+					"Attaches a script class to an entity (its script component lists it), with values for its public fields.",
+					Schema({ { "entity", ENTITY_REF }, { "class", Prop("string", "The class name (list_scripts)") },
+						{ "fields", { { "type", "object" }, { "description", "Field values by field name (numbers, text, true/false, [x, y, z])" } } } },
+						{ "entity", "class" }),
+					false, [this, resolve](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						auto& registry = raytracingScene->GetSceneGraph().GetRegistry();
+						auto* component = registry.TryGet<Fox::Scene::ScriptComponent>(e);
+						if (!component) component = &registry.Add<Fox::Scene::ScriptComponent>(e);
+						Fox::Scene::ScriptComponent::Entry entry;
+						entry.className = args.value("class", "");
+						if (entry.className.empty()) return reply(Mcp::Result::Error("class is needed"));
+						const json fields = args.value("fields", json::object()); // Kept: items() refers to it
+						for (auto& [key, value] : fields.items()) {
+							entry.fields[key] = FieldText(value);
+						}
+						auto existing = std::find_if(component->scripts.begin(), component->scripts.end(),
+							[&](const auto& s) { return s.className == entry.className; });
+						if (existing != component->scripts.end()) {
+							for (auto& [key, value] : entry.fields) existing->fields[key] = value;
+							return reply(Mcp::Result::Text(entry.className + " was already on it: its fields were updated"));
+						}
+						component->scripts.push_back(std::move(entry));
+						std::string note;
+						if (auto* scripts = raytracingScene->GetScripts()) {
+							const std::string info = scripts->GetInfo();
+							if (info.find("\"" + args.value("class", "") + "\"") == std::string::npos) note = " (no compiled class of that name yet: list_scripts)";
+						}
+						reply(Mcp::Result::Text("Added " + args.value("class", "") + note));
+					});
+
+				// --- Cutscenes and camera paths ---
+
+				add("get_cutscenes", "Get cutscenes",
+					"The scene's cutscenes as JSON: each has a name, duration, settings (letterbox, fades, skippable, playOnStart), "
+					"camera keys (time, position, target, fov, cut, ease, lookAt entity, path) and events (time, type: animation, "
+					"stopAnimation, walkTo, moveTo, teleport, lookAt, stopLooking, morph, sound, stopSound, subtitle, show, hide, script).",
+					Schema(), true, [this](const json&, Mcp::Reply reply) {
+						std::string error;
+						reply(Mcp::Result::Json(raytracingScene->GetSectionJson("cutscenes", error)));
+					});
+
+				add("set_cutscene", "Set cutscene",
+					"Adds a cutscene, or replaces the one of the same name (the JSON as get_cutscenes shows one).",
+					Schema({ { "cutscene", { { "type", "object" }, { "description", "The cutscene: { \"name\": ..., \"duration\": ..., \"camera\": [...], \"events\": [...] }" } } } },
+						{ "cutscene" }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						const json cutscene = args.value("cutscene", json::object());
+						const std::string name = cutscene.value("name", "");
+						if (name.empty()) return reply(Mcp::Result::Error("The cutscene needs a name"));
+						std::string error;
+						json all = json::parse(raytracingScene->GetSectionJson("cutscenes", error));
+						bool replaced = false;
+						for (json& c : all) {
+							if (c.value("name", "") == name) {
+								c = cutscene;
+								replaced = true;
+							}
+						}
+						if (!replaced) all.push_back(cutscene);
+						if (!raytracingScene->SetSectionJson("cutscenes", all.dump(), error)) return reply(Mcp::Result::Error(error));
+						reply(Mcp::Result::Text((replaced ? "Replaced " : "Added ") + name));
+					});
+
+				add("delete_cutscene", "Delete cutscene", "Removes a cutscene.",
+					Schema({ { "name", Prop("string", "Its name") } }, { "name" }), false, [this](const json& args, Mcp::Reply reply) {
+						std::string error;
+						json all = json::parse(raytracingScene->GetSectionJson("cutscenes", error));
+						const size_t before = all.size();
+						json kept = json::array();
+						for (const json& c : all) {
+							if (c.value("name", "") != args.value("name", "")) kept.push_back(c);
+						}
+						if (kept.size() == before) return reply(Mcp::Result::Error("No cutscene named " + args.value("name", "")));
+						raytracingScene->SetSectionJson("cutscenes", kept.dump(), error);
+						reply(Mcp::Result::Text("Deleted"));
+					});
+
+				add("cutscene_control", "Play / stop cutscene",
+					"Plays a cutscene (the game must be playing: play first), or stops, skips, pauses or resumes the one playing.",
+					Schema({ { "action", { { "type", "string" }, { "enum", { "play", "stop", "skip", "pause", "resume" } } } },
+						{ "name", Prop("string", "With play: the cutscene") } }, { "action" }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						auto& scene = *raytracingScene;
+						const std::string action = args.value("action", "");
+						if (action == "play") {
+							const int index = scene.FindCutscene(args.value("name", ""));
+							if (index < 0) return reply(Mcp::Result::Error("No cutscene named " + args.value("name", "")));
+							if (!scene.PlayCutscene(index)) return reply(Mcp::Result::Error("Cutscenes play only while the game plays: play first"));
+							return reply(Mcp::Result::Text("Playing " + args.value("name", "")));
+						}
+						if (!scene.IsCutscenePlaying()) return reply(Mcp::Result::Error("No cutscene is playing"));
+						if (action == "stop") scene.StopCutscene();
+						else if (action == "skip") scene.SkipCutscene();
+						else if (action == "pause") scene.PauseCutscene(true);
+						else if (action == "resume") scene.PauseCutscene(false);
+						else return reply(Mcp::Result::Error("action: play, stop, skip, pause or resume"));
+						reply(Mcp::Result::Text("Done"));
+					});
+
+				add("get_camera_paths", "Get camera paths", "The scene's camera paths (flights through keys) as JSON.",
+					Schema(), true, [this](const json&, Mcp::Reply reply) {
+						std::string error;
+						reply(Mcp::Result::Json(raytracingScene->GetSectionJson("cameraPaths", error)));
+					});
+
+				add("set_camera_paths", "Set camera paths", "Replaces the scene's camera paths (JSON as get_camera_paths shows).",
+					Schema({ { "paths", { { "type", "array" }, { "items", { { "type", "object" } } } } } }, { "paths" }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						std::string error;
+						if (!raytracingScene->SetSectionJson("cameraPaths", args.value("paths", json::array()).dump(), error)) return reply(Mcp::Result::Error(error));
+						reply(Mcp::Result::Text("Done"));
+					});
+
+				// --- Files ---
+
+				add("list_files", "List files",
+					"Files of the project folder: models (Models), scenes (Scenes), scripts (Scripts), prefabs (Prefabs), sounds "
+					"(Sounds), textures (Textures), animations (Animations), fonts (Fonts) and settings (Settings).",
+					Schema({ { "folder", Prop("string", "A folder, relative to the project folder (default: the folders above)") },
+						{ "pattern", Prop("string", "Only names containing this (any case), e.g. .glb") },
+						{ "recursive", Prop("boolean", "Look in folders inside it too (default true)") } }),
+					true, [replyJson](const json& args, Mcp::Reply reply) {
+						namespace fs = std::filesystem;
+						const std::string folder = args.value("folder", "");
+						const std::string pattern = Lower(args.value("pattern", ""));
+						const bool recursive = args.value("recursive", true);
+						std::vector<std::string> folders;
+						if (folder.empty()) {
+							folders = { "Models", "Scenes", "Scripts", "Prefabs", "Sounds", "Textures", "Animations", "Fonts", "Settings" };
+						}
+						else {
+							folders = { folder };
+						}
+						json result = json::object();
+						size_t total = 0;
+						for (const std::string& f : folders) {
+							fs::path path;
+							std::string error;
+							if (!ProjectPath(f, path, error)) return reply(Mcp::Result::Error(error));
+							std::error_code failed;
+							if (!fs::is_directory(path, failed)) {
+								if (!folder.empty()) return reply(Mcp::Result::Error("No such folder: " + f));
+								continue;
+							}
+							json files = json::array();
+							auto take = [&](const fs::directory_entry& entry) {
+								if (!entry.is_regular_file() || total >= 2000) return;
+								const std::string relative = RelativeToProject(entry.path());
+								if (!pattern.empty() && Lower(relative).find(pattern) == std::string::npos) return;
+								// Blender's backups and editor caches are noise
+								const std::string extension = Lower(entry.path().extension().string());
+								if (extension.rfind(".blend1", 0) == 0) return;
+								files.push_back(relative);
+								total++;
+							};
+							if (recursive) {
+								for (const auto& entry : fs::recursive_directory_iterator(path, fs::directory_options::skip_permission_denied, failed)) take(entry);
+							}
+							else {
+								for (const auto& entry : fs::directory_iterator(path, failed)) take(entry);
+							}
+							if (!files.empty()) result[f] = files;
+						}
+						if (total >= 2000) result["note"] = "Only the first 2000 files: narrow it with folder or pattern";
+						replyJson(reply, result);
+					});
+
+				add("read_file", "Read file", "A text file of the project folder (a script, a scene, a prefab, settings, ...), up to 1 MB.",
+					Schema({ { "path", Prop("string", "Relative to the project folder") } }, { "path" }), true,
+					[](const json& args, Mcp::Reply reply) {
+						std::filesystem::path path;
+						std::string error;
+						if (!ProjectPath(args.value("path", ""), path, error)) return reply(Mcp::Result::Error(error));
+						std::ifstream in(path, std::ios::binary);
+						if (!in) return reply(Mcp::Result::Error("Cannot read " + args.value("path", "")));
+						std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+						if (text.size() > (1u << 20)) return reply(Mcp::Result::Error("Larger than 1 MB"));
+						if (text.find('\0') != std::string::npos) return reply(Mcp::Result::Error("Not a text file"));
+						if (text.size() >= 3 && static_cast<unsigned char>(text[0]) == 0xEF) text.erase(0, 3); // A BOM
+						reply(Mcp::Result::Text(text));
+					});
+
+				add("write_file", "Write file",
+					"Writes a text file in the project folder: a scene, a prefab, settings (.json), a script (.cs; write_script also "
+					"compiles), notes (.txt, .md). Scene files open with open_scene.",
+					Schema({ { "path", Prop("string", "Relative to the project folder") }, { "content", Prop("string", "The whole text") } }, { "path", "content" }),
+					false, [](const json& args, Mcp::Reply reply) {
+						std::filesystem::path path;
+						std::string error;
+						if (!ProjectPath(args.value("path", ""), path, error)) return reply(Mcp::Result::Error(error));
+						const std::string extension = Lower(path.extension().string());
+						if (extension != ".json" && extension != ".cs" && extension != ".txt" && extension != ".md") {
+							return reply(Mcp::Result::Error("Only .json, .cs, .txt and .md files can be written"));
+						}
+						std::error_code failed;
+						std::filesystem::create_directories(path.parent_path(), failed);
+						std::ofstream out(path, std::ios::binary);
+						if (!out) return reply(Mcp::Result::Error("Cannot write " + args.value("path", "")));
+						const std::string content = args.value("content", "");
+						out << content;
+						reply(Mcp::Result::Text("Wrote " + std::to_string(content.size()) + " bytes to " + RelativeToProject(path)));
+					});
+
+				// --- The editor ---
+
+				add("get_log", "Get log",
+					"The engine's recent output (what Window > Log shows): script Debug.Log lines, errors, loading, play. Use since "
+					"(the line number a previous call returned) to get only what is new.",
+					Schema({ { "count", Prop("integer", "Lines (default 60, up to 1000)") }, { "filter", Prop("string", "Only lines containing this") },
+						{ "errors_only", Prop("boolean", "Only errors and warnings") }, { "since", Prop("integer", "Only lines after this line number") } }),
+					true, [replyJson](const json& args, Mcp::Reply reply) {
+						const auto lines = Fox::Editor::Log::Recent(static_cast<size_t>(std::clamp(args.value("count", 60), 1, 1000)),
+							args.value("filter", ""), args.value("errors_only", false), args.value("since", uint64_t(0)));
+						std::string text;
+						for (const auto& line : lines) text += line + "\n";
+						json result = { { "line_number", Fox::Editor::Log::LineCount() }, { "lines", text } };
+						replyJson(reply, result);
+					});
+
+				add("list_editor_commands", "List editor commands",
+					"Every command of the editor's menus (File, Edit, Create, Play, Physics, Window, Render, Camera, Help), with "
+					"whether it can run now. Create commands put the new entity in front of the editor camera and select it.",
+					Schema({ { "filter", Prop("string", "Only commands whose path contains this (any case)") } }), true,
+					[this](const json& args, Mcp::Reply reply) {
+						McpCommand command;
+						command.list = true;
+						command.filter = Lower(args.value("filter", ""));
+						command.reply = reply;
+						if (!editMode) SetEditMode(true); // The menus are built in edit mode
+						mcpCommands.push_back(std::move(command));
+					});
+
+				add("run_editor_command", "Run editor command",
+					"Runs a menu command by its path, as clicking it does (e.g. \"Create/Light/Point Light\", \"Create/Physics/Box\", "
+					"\"Edit/Drop to Ground\", \"Render/Vsync\"). Commands acting on the selection use the selected entity "
+					"(select_entity). Replies with what is selected after it ran.",
+					Schema({ { "path", Prop("string", "The command's path, as list_editor_commands shows it") } }, { "path" }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						McpCommand command;
+						command.path = args.value("path", "");
+						command.reply = reply;
+						if (!editMode) SetEditMode(true);
+						mcpCommands.push_back(std::move(command));
+					});
+
+				mcp.SetTools(std::move(tools));
+			}
+
+			// --- Every frame ---
+
+			void VulkanRHI::UpdateMcp(float deltaTime) {
+				if (!mcpInitialized) {
+					mcpInitialized = true;
+					// A published game has no editor and no server
+					if (Fox::Platform::GetGameConfig().enabled) {
+						return;
+					}
+					mcpSettings = Fox::Editor::McpServer::LoadSettings();
+					RegisterMcpTools();
+					if (mcpSettings.enabled && !mcp.Start(mcpSettings, mcpError)) {
+						std::cout << "MCP: " << mcpError << "\n";
+					}
+				}
+				if (!mcp.IsRunning() && mcpWaits.empty() && mcpShots.empty() && mcpCommands.empty() && mcpKeys.empty()) {
+					return;
+				}
+
+				mcp.Pump();
+
+				// Keys held for the agent
+				for (auto it = mcpKeys.begin(); it != mcpKeys.end();) {
+					it->second -= deltaTime;
+					it = it->second <= 0.0f ? mcpKeys.erase(it) : std::next(it);
+				}
+
+				// Waits that are over
+				for (auto& wait : mcpWaits) {
+					wait.seconds -= deltaTime;
+					wait.frames--;
+				}
+				const bool building = raytracingScene->HasStructureChanged() || raytracingScene->HaveTreesChanged();
+				for (size_t i = 0; i < mcpWaits.size();) {
+					McpWait& wait = mcpWaits[i];
+					if (wait.frames > 0 || wait.seconds > 0.0 || (wait.untilBuilt && building)) {
+						i++;
+						continue;
+					}
+					std::string problem;
+					if (wait.untilBuilt) {
+						bool isError = false;
+						const std::string status = sceneEditor.GetStatus(isError);
+						if (isError) problem = status;
+					}
+					auto done = std::move(wait.done);
+					mcpWaits.erase(mcpWaits.begin() + i);
+					done(problem);
+				}
+
+				// A screenshot due this frame: taken as the frame is drawn
+				for (auto& shot : mcpShots) {
+					shot.framesLeft--;
+				}
+				screenshotThisFrame = std::any_of(mcpShots.begin(), mcpShots.end(), [](const McpShot& shot) { return shot.framesLeft <= 0; });
+				screenshotHidesEditor = screenshotThisFrame && std::none_of(mcpShots.begin(), mcpShots.end(),
+					[](const McpShot& shot) { return shot.framesLeft <= 0 && shot.editorWindows; });
+			}
+
+			void VulkanRHI::RunMcpCommands() {
+				// After BuildMenus: this frame's commands are there
+				std::vector<McpCommand> commands;
+				commands.swap(mcpCommands);
+				auto& graph = raytracingScene->GetSceneGraph();
+				for (McpCommand& command : commands) {
+					const auto& all = shell.GetCommands();
+					if (command.list) {
+						nlohmann::json list = nlohmann::json::array();
+						for (const auto& c : all) {
+							if (c.path.empty() || c.path.back() == '-' || c.path.back() == '/' || !c.run) continue;
+							if (!command.filter.empty() && Lower(c.path).find(command.filter) == std::string::npos) continue;
+							nlohmann::json entry = { { "path", c.path } };
+							if (!c.enabled) entry["enabled"] = false;
+							if (c.checked >= 0) entry["checked"] = c.checked == 1;
+							if (!c.shortcut.empty()) entry["shortcut"] = c.shortcut;
+							list.push_back(entry);
+						}
+						command.reply(Mcp::Result::Text(list.dump(1, '\t')));
+						continue;
+					}
+					const Fox::Editor::EditorShell::Command* found = nullptr;
+					for (const auto& c : all) {
+						if (c.path == command.path) found = &c;
+					}
+					if (!found) {
+						// Any case, or the end of a path ("Point Light")
+						std::vector<const Fox::Editor::EditorShell::Command*> matches;
+						const std::string wanted = Lower(command.path);
+						for (const auto& c : all) {
+							const std::string path = Lower(c.path);
+							if (path == wanted || (path.size() > wanted.size() && path.compare(path.size() - wanted.size(), wanted.size(), wanted) == 0
+								&& path[path.size() - wanted.size() - 1] == '/')) {
+								matches.push_back(&c);
+							}
+						}
+						if (matches.size() == 1) found = matches[0];
+						else if (matches.size() > 1) {
+							std::string paths;
+							for (auto* m : matches) paths += "\n" + m->path;
+							command.reply(Mcp::Result::Error("Several commands match:" + paths));
+							continue;
+						}
+					}
+					if (!found || !found->run) {
+						command.reply(Mcp::Result::Error("No command \"" + command.path + "\" (list_editor_commands lists them)"));
+						continue;
+					}
+					if (!found->enabled) {
+						command.reply(Mcp::Result::Error(found->path + " cannot run now (does it need a selected entity? select_entity)"));
+						continue;
+					}
+					const std::string path = found->path;
+					found->run();
+					// What it made or chose shows a frame later (deferred commands run between frames)
+					McpWait wait;
+					wait.frames = 2;
+					wait.untilBuilt = true;
+					auto reply = command.reply;
+					wait.done = [this, reply, path](const std::string& problem) mutable {
+						auto& graph = raytracingScene->GetSceneGraph();
+						nlohmann::json result = { { "ran", path } };
+						const Entity selected = gizmo.GetSelected();
+						if (graph.IsValid(selected)) result["selected"] = { { "id", IdOf(selected) }, { "name", graph.GetName(selected) } };
+						bool isError = false;
+						const std::string status = sceneEditor.GetStatus(isError);
+						if (!problem.empty()) result["rebuild_error"] = problem;
+						else if (!status.empty()) result["status"] = status;
+						reply(Mcp::Result::Text(result.dump(1, '\t')));
+					};
+					mcpWaits.push_back(std::move(wait));
+				}
+				(void)graph;
+			}
+
+			void VulkanRHI::RecordScreenshotCopy(VkCommandBuffer cmd, uint32_t imageIndex) {
+				const VkExtent2D extent = capabilities.currentExtent;
+				const VkDeviceSize size = static_cast<VkDeviceSize>(extent.width) * extent.height * 4;
+				if (!screenshotBuffer || screenshotBufferSize < size) {
+					screenshotBuffer = std::make_unique<Buffer>(device, physicalDevice, size, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+						VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+					screenshotBufferSize = size;
+				}
+				const VkImage image = swapchain->GetImage(imageIndex);
+				VkImageMemoryBarrier barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+				barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+				barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+				barrier.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+				barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+				barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+				barrier.image = image;
+				barrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+				vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+				VkBufferImageCopy region{};
+				region.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+				region.imageExtent = { extent.width, extent.height, 1 };
+				vkCmdCopyImageToBuffer(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, screenshotBuffer->Get(), 1, &region);
+
+				barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+				barrier.dstAccessMask = 0;
+				barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+				barrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+				vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+				screenshotRecorded = true;
+				screenshotExtent = extent;
+			}
+
+			void VulkanRHI::FinishScreenshots() {
+				if (!screenshotRecorded) {
+					return;
+				}
+				screenshotRecorded = false;
+				screenshotThisFrame = false;
+				vkQueueWaitIdle(graphicsQueue);
+
+				const uint32_t width = screenshotExtent.width, height = screenshotExtent.height;
+				std::vector<unsigned char> pixels(static_cast<size_t>(width) * height * 4);
+				std::memcpy(pixels.data(), screenshotBuffer->Map(), pixels.size());
+				screenshotBuffer->Unmap();
+				const bool bgra = surfaceFormat.format == VK_FORMAT_B8G8R8A8_UNORM || surfaceFormat.format == VK_FORMAT_B8G8R8A8_SRGB;
+
+				// Every shot due now gets this frame, at its size
+				for (size_t i = 0; i < mcpShots.size();) {
+					McpShot& shot = mcpShots[i];
+					if (shot.framesLeft > 0) {
+						i++;
+						continue;
+					}
+					const uint32_t outWidth = std::min<uint32_t>(width, static_cast<uint32_t>(shot.maxWidth));
+					const uint32_t outHeight = std::max<uint32_t>(1, static_cast<uint32_t>(static_cast<uint64_t>(height) * outWidth / std::max(width, 1u)));
+					std::vector<unsigned char> rgb(static_cast<size_t>(outWidth) * outHeight * 3);
+					// Each pixel the average of the ones it covers
+					for (uint32_t y = 0; y < outHeight; y++) {
+						const uint32_t y0 = y * height / outHeight, y1 = std::max(y0 + 1, (y + 1) * height / outHeight);
+						for (uint32_t x = 0; x < outWidth; x++) {
+							const uint32_t x0 = x * width / outWidth, x1 = std::max(x0 + 1, (x + 1) * width / outWidth);
+							uint32_t sum[3] = {};
+							for (uint32_t sy = y0; sy < y1; sy++) {
+								for (uint32_t sx = x0; sx < x1; sx++) {
+									const unsigned char* p = &pixels[(static_cast<size_t>(sy) * width + sx) * 4];
+									sum[0] += bgra ? p[2] : p[0];
+									sum[1] += p[1];
+									sum[2] += bgra ? p[0] : p[2];
+								}
+							}
+							const uint32_t count = (y1 - y0) * (x1 - x0);
+							unsigned char* out = &rgb[(static_cast<size_t>(y) * outWidth + x) * 3];
+							for (int c = 0; c < 3; c++) out[c] = static_cast<unsigned char>(sum[c] / count);
+						}
+					}
+					std::vector<unsigned char> png;
+					stbi_write_png_to_func([](void* context, void* data, int size) {
+						auto* bytes = static_cast<std::vector<unsigned char>*>(context);
+						bytes->insert(bytes->end(), static_cast<unsigned char*>(data), static_cast<unsigned char*>(data) + size);
+					}, &png, static_cast<int>(outWidth), static_cast<int>(outHeight), 3, rgb.data(), static_cast<int>(outWidth * 3));
+
+					std::string caption = std::to_string(outWidth) + "x" + std::to_string(outHeight);
+					if (raytracingScene->IsPlaying()) {
+						char time[64];
+						std::snprintf(time, sizeof(time), ", playing, game time %.2f s", raytracingScene->GetClock().time);
+						caption += time;
+						caption += LooksThroughGameCamera() ? ", through the game camera" : ", free camera";
+					}
+					else {
+						caption += ", editing (editor camera)";
+					}
+					shot.reply(png.empty() ? Mcp::Result::Error("Could not encode the picture") : Mcp::Result::Image(Base64(png), caption));
+					mcpShots.erase(mcpShots.begin() + i);
+				}
+			}
+
+			// --- Window > AI Agent (MCP) ---
+
+			void VulkanRHI::DrawMcpWindow(bool* open) {
+				if (!ImGui::Begin("AI Agent (MCP)", open)) {
+					ImGui::End();
+					return;
+				}
+				const bool running = mcp.IsRunning();
+				auto save = [this] {
+					std::string error;
+					if (!Fox::Editor::McpServer::SaveSettings(mcpSettings, error)) mcpError = error;
+				};
+
+				ImGui::TextWrapped("Lets an AI agent (Claude Code, Claude Desktop or another MCP client) build and test the game with "
+					"the editor: the scene, entities and components, play mode, scripts, cutscenes, files, screenshots and every menu command.");
+				ImGui::Spacing();
+
+				bool enabled = running;
+				if (ImGui::Checkbox("Enable MCP server", &enabled)) {
+					mcpError.clear();
+					if (enabled) {
+						if (mcpSettings.requireToken && mcpSettings.token.empty()) mcpSettings.token = Fox::Editor::McpServer::MakeToken();
+						mcpSettings.enabled = mcp.Start(mcpSettings, mcpError);
+					}
+					else {
+						mcp.Stop();
+						mcpSettings.enabled = false;
+					}
+					save();
+				}
+				ImGui::SetItemTooltip("Listens on this computer only (127.0.0.1). Stays on the next time the editor starts.");
+
+				ImGui::SameLine();
+				if (running) {
+					const bool active = mcp.HasRecentClient(10.0);
+					ImGui::TextColored(active ? ImVec4(0.45f, 0.9f, 0.45f, 1.0f) : ImVec4(0.9f, 0.8f, 0.4f, 1.0f), active ? "Agent connected" : "Waiting for an agent");
+				}
+				else {
+					ImGui::TextDisabled("Off");
+				}
+				if (!mcpError.empty()) {
+					ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", mcpError.c_str());
+				}
+
+				ImGui::BeginDisabled(running);
+				int port = mcpSettings.port;
+				ImGui::SetNextItemWidth(120.0f * uiScale);
+				if (ImGui::InputInt("Port", &port, 0, 0)) {
+					mcpSettings.port = std::clamp(port, 1, 65535);
+					save();
+				}
+				if (ImGui::Checkbox("Require a token", &mcpSettings.requireToken)) {
+					if (mcpSettings.requireToken && mcpSettings.token.empty()) mcpSettings.token = Fox::Editor::McpServer::MakeToken();
+					save();
+				}
+				ImGui::SetItemTooltip("Clients send it as \"Authorization: Bearer <token>\": other programs on this computer cannot use the editor without it.");
+				ImGui::EndDisabled();
+				if (running) {
+					ImGui::SameLine();
+					ImGui::TextDisabled("(stop the server to change these)");
+				}
+
+				const std::string url = "http://127.0.0.1:" + std::to_string(mcpSettings.port) + "/mcp";
+				ImGui::SeparatorText("Connect an agent");
+				ImGui::Text("Server URL: %s", url.c_str());
+				ImGui::SameLine();
+				if (ImGui::SmallButton("Copy##url")) ImGui::SetClipboardText(url.c_str());
+
+				const std::string header = mcpSettings.requireToken ? " --header \"Authorization: Bearer " + mcpSettings.token + "\"" : std::string();
+				const std::string claudeCode = "claude mcp add --transport http fox-engine " + url + header;
+				ImGui::TextDisabled("Claude Code (in a terminal):");
+				ImGui::TextWrapped("%s", claudeCode.c_str());
+				if (ImGui::SmallButton("Copy command")) ImGui::SetClipboardText(claudeCode.c_str());
+
+				nlohmann::json config = { { "mcpServers", { { "fox-engine", { { "type", "http" }, { "url", url } } } } } };
+				if (mcpSettings.requireToken) config["mcpServers"]["fox-engine"]["headers"] = { { "Authorization", "Bearer " + mcpSettings.token } };
+				const std::string configText = config.dump(2);
+				ImGui::TextDisabled("Or a client's JSON configuration (.mcp.json):");
+				ImGui::SameLine();
+				if (ImGui::SmallButton("Copy JSON")) ImGui::SetClipboardText(configText.c_str());
+				if (mcpSettings.requireToken) {
+					ImGui::TextDisabled("Token:");
+					ImGui::SameLine();
+					ImGui::TextUnformatted(mcpSettings.token.c_str());
+					ImGui::SameLine();
+					ImGui::BeginDisabled(running);
+					if (ImGui::SmallButton("New token")) {
+						mcpSettings.token = Fox::Editor::McpServer::MakeToken();
+						save();
+					}
+					ImGui::EndDisabled();
+				}
+
+				ImGui::SeparatorText("Activity");
+				if (running) {
+					const std::string client = mcp.GetClientName();
+					ImGui::Text("%s   |   %llu tool calls   |   %zu tools", client.empty() ? "No agent yet" : client.c_str(),
+						static_cast<unsigned long long>(mcp.GetCallCount()), mcp.GetToolCount());
+				}
+				if (ImGui::SmallButton("Clear")) mcp.ClearActivity();
+				ImGui::BeginChild("##mcpActivity", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+				const auto activity = mcp.GetActivity();
+				for (const auto& entry : activity) {
+					ImGui::TextDisabled("%s", entry.time.c_str());
+					ImGui::SameLine();
+					if (entry.isError) ImGui::TextColored(ImVec4(1.0f, 0.5f, 0.45f, 1.0f), "%s", entry.text.c_str());
+					else ImGui::TextUnformatted(entry.text.c_str());
+				}
+				if (!activity.empty() && activity.size() != mcpActivitySeen) {
+					ImGui::SetScrollHereY(1.0f);
+					mcpActivitySeen = activity.size();
+				}
+				ImGui::EndChild();
+				ImGui::End();
+			}
+		}
+	}
+}

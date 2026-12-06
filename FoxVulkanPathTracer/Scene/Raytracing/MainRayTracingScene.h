@@ -183,6 +183,19 @@ namespace Fox {
 
                 Fox::Scene::SceneGraph& GetSceneGraph() { return graph; }
 
+                // --- As JSON (SceneFile.cpp; the MCP server's tools): parts of the scene as its file writes them ---
+                // Components by their key in the file ("transform", "mesh", "light", "physics", "script", ...)
+                static std::vector<std::string> GetComponentKeys();
+                std::string GetComponentsJson(Entity entity);    // { "transform": {...}, "mesh": {...}, ... }
+                // Gives the entity the component read from value (replacing the one it has); the scene is rebuilt
+                bool SetComponentJson(Entity entity, const std::string& key, const std::string& value, std::string& error);
+                bool RemoveComponentJson(Entity entity, const std::string& key, std::string& error);
+                // A new component's fields: every one, with its default
+                static std::string GetDefaultComponentJson(const std::string& key, std::string& error);
+                // "environment", "cameraPaths", "cutscenes"
+                std::string GetSectionJson(const std::string& section, std::string& error);
+                bool SetSectionJson(const std::string& section, const std::string& value, std::string& error);
+
                 // New entities with a mesh (under parent, or a root), named after what they are
                 Entity AddModel(const std::string& file, bool displacement, const glm::vec3& position, Entity parent = {});
                 Entity AddSphereObject(const glm::vec3& position, float radius, const SurfaceMaterial& material, Entity parent = {});

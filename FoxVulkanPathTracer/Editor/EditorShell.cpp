@@ -47,6 +47,7 @@ namespace Fox {
 			case Window::Input: return "Input Actions";
 			case Window::Profiler: return "GPU Profiler";
 			case Window::Log: return "Log";
+			case Window::Mcp: return "AI Agent (MCP)";
 			default: return "";
 			}
 		}

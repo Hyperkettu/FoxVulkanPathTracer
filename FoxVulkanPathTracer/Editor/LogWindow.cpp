@@ -104,6 +104,38 @@ namespace Fox {
 				return &Buffer();
 			}
 
+			std::vector<std::string> Recent(size_t count, const std::string& filter, bool errorsOnly, uint64_t since) {
+				CaptureBuffer& buffer = Buffer();
+				std::string needle(filter);
+				std::transform(needle.begin(), needle.end(), needle.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+				std::vector<std::string> found;
+				std::lock_guard<std::mutex> lock(buffer.mutex);
+				const uint64_t first = buffer.added - buffer.lines.size(); // The number of the oldest kept, less one
+				for (size_t i = buffer.lines.size(); i-- > 0 && found.size() < count;) {
+					if (first + i + 1 <= since) {
+						break;
+					}
+					const Line& line = buffer.lines[i];
+					if (line.kind == Kind::Timing || (errorsOnly && line.kind != Kind::Error && line.kind != Kind::Warning)) {
+						continue;
+					}
+					if (!needle.empty()) {
+						std::string lower(line.text);
+						std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+						if (lower.find(needle) == std::string::npos) continue;
+					}
+					found.push_back(std::string(line.time) + " " + line.text);
+				}
+				std::reverse(found.begin(), found.end());
+				return found;
+			}
+
+			uint64_t LineCount() {
+				CaptureBuffer& buffer = Buffer();
+				std::lock_guard<std::mutex> lock(buffer.mutex);
+				return buffer.added;
+			}
+
 			void Draw(bool* open) {
 				if (!ImGui::Begin("Log", open)) {
 					ImGui::End();

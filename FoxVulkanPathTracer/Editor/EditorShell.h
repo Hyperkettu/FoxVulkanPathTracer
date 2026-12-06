@@ -18,7 +18,7 @@ namespace Fox {
 		// Only the Hierarchy is open at first; the Window menu opens the rest.
 		class EditorShell {
 		public:
-			enum class Window { Hierarchy, Inspector, ContentBrowser, Environment, Trees, Terrain, MeshPaint, Camera, Cutscenes, Controls, Input, Profiler, Log, Count };
+			enum class Window { Hierarchy, Inspector, ContentBrowser, Environment, Trees, Terrain, MeshPaint, Camera, Cutscenes, Controls, Input, Profiler, Log, Mcp, Count };
 
 			static const char* WindowTitle(Window window);
 			bool IsOpen(Window window) const { return open[static_cast<int>(window)]; }
@@ -46,6 +46,8 @@ namespace Fox {
 			void Add(const std::string& path, std::function<void()> run, const std::string& shortcut = {}, bool enabled = true, int checked = -1,
 				const std::string& keywords = {});
 			void Separator(const std::string& menu);
+			// This frame's commands (the MCP server lists and runs them)
+			const std::vector<Command>& GetCommands() const { return commands; }
 
 			// The menu bar with Find, and the Find palette (F1: a window in the middle that takes the typing)
 			void DrawMenuBar(float uiScale);

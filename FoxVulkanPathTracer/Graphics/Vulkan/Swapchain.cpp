@@ -26,7 +26,8 @@ namespace Fox {
 				swapchainInfo.imageColorSpace = surfaceFormat.colorSpace;
 				swapchainInfo.imageExtent = capabilities.currentExtent;
 				swapchainInfo.imageArrayLayers = 1;
-				swapchainInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+				// Copied from too where the surface allows it (screenshots for the MCP server)
+				swapchainInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | (capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
 				swapchainInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
 				swapchainInfo.preTransform = capabilities.currentTransform;
 				swapchainInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;

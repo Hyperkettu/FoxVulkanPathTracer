@@ -247,6 +247,52 @@ namespace Fox {
 				Fox::Editor::CameraEditor cameraEditor;
 				Fox::Editor::CutsceneEditor cutsceneEditor;
 				Fox::Editor::TerrainEditor terrainEditor;
+
+				// The MCP server for AI agents (Editor/McpServer.h; its tools and window in VulkanRHIMcp.cpp)
+				Fox::Editor::McpServer mcp;
+				Fox::Editor::McpServer::Settings mcpSettings;
+				std::string mcpError;
+				bool mcpInitialized = false;
+				size_t mcpActivitySeen = 0;
+				// A tool's reply waiting for frames, seconds, or the scene to be rebuilt (done gets the rebuild's error)
+				struct McpWait {
+					int frames = 0;
+					double seconds = 0.0;
+					bool untilBuilt = false;
+					std::function<void(const std::string&)> done;
+				};
+				std::vector<McpWait> mcpWaits;
+				// Menu commands to run (or list) once this frame's menus are built
+				struct McpCommand {
+					std::string path;
+					bool list = false;
+					std::string filter;
+					Fox::Editor::McpServer::Reply reply;
+				};
+				std::vector<McpCommand> mcpCommands;
+				// Keys held for the game's scripts: scancode -> seconds left
+				std::map<int, float> mcpKeys;
+				// Screenshots: the swapchain image copied into screenshotBuffer as the frame is drawn
+				struct McpShot {
+					Fox::Editor::McpServer::Reply reply;
+					int maxWidth = 1280;
+					bool editorWindows = false;
+					int framesLeft = 0;
+				};
+				std::vector<McpShot> mcpShots;
+				bool screenshotSupported = false;   // The swapchain's images can be copied from
+				bool screenshotThisFrame = false;
+				bool screenshotHidesEditor = false; // This frame is drawn without the editor's windows and gizmos
+				bool screenshotRecorded = false;
+				VkExtent2D screenshotExtent{};
+				std::unique_ptr<Buffer> screenshotBuffer;
+				VkDeviceSize screenshotBufferSize = 0;
+				void RegisterMcpTools();
+				void UpdateMcp(float deltaTime);  // Every frame, before the UI: runs tool calls, holds keys, ends waits
+				void RunMcpCommands();            // In BuildEditor, after the menus are built
+				void RecordScreenshotCopy(VkCommandBuffer cmd, uint32_t imageIndex);
+				void FinishScreenshots();         // After the frame is submitted
+				void DrawMcpWindow(bool* open);
 				uint32_t textureVersion = 0;     // Of the scene's texture library, when the descriptors were written
 				bool editMode = false;
 				bool gameStarted = false;   // A published game: play started (on its first frame)

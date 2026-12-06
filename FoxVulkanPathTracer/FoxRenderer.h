@@ -155,6 +155,7 @@
 #include "FoxVulkanPathTracer/Editor/TerrainEditor.h"
 #include "FoxVulkanPathTracer/Editor/GamePublisher.h"
 #include "FoxVulkanPathTracer/Editor/LogWindow.h"
+#include "FoxVulkanPathTracer/Editor/McpServer.h"
 
 #include "FoxVulkanPathTracer/Graphics/Managers/Vulkan/SceneManager.h"
 

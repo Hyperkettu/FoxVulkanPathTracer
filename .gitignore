@@ -32,3 +32,6 @@ FoxVulkanPathTracer/Scripts/bin/
 FoxVulkanPathTracer/Scripts/obj/
 
 Published/
+
+# The editor's MCP server settings (Window > AI Agent (MCP)): per machine, may hold an access token
+FoxVulkanPathTracer/Settings/Mcp.json

@@ -228,6 +228,9 @@ namespace Fox {
 					mouseButtonPressBind.Disconnect();
 					mouseButtonReleaseBind.Disconnect();
 
+					mcp.Stop(); // Its calls fail now, while their replies can still go out
+					screenshotBuffer = nullptr;
+
 					if (userInterface) {
 						Fox::UI::Shutdown(); // The world canvases' draw lists, while ImGui is still there
 						ImGui_ImplVulkan_Shutdown();
@@ -662,6 +665,10 @@ namespace Fox {
 					surfaceFormat,
 					capabilities,
 					presentMode);
+
+				screenshotSupported = (capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0
+					&& (surfaceFormat.format == VK_FORMAT_B8G8R8A8_UNORM || surfaceFormat.format == VK_FORMAT_B8G8R8A8_SRGB
+						|| surfaceFormat.format == VK_FORMAT_R8G8B8A8_UNORM || surfaceFormat.format == VK_FORMAT_R8G8B8A8_SRGB);
 
 				renderFinishedSemaphores.clear();
 				for (uint32_t i = 0; i < swapchain->GetImageCount(); i++) {
@@ -1181,6 +1188,9 @@ if (!gbuffer) {
 				}
 				ReadPickResult(currentFrame);
 
+				// An AI agent's tool calls (Window > AI Agent (MCP)), before the windows: what they change is rebuilt below
+				UpdateMcp(deltaTime);
+
 				// Editor windows, and what they changed in the scene
 				BuildUserInterface();
 				cpuProfile.Mark("ui");
@@ -1256,6 +1266,7 @@ if (!gbuffer) {
 					frameResource.renderFence->Get());
 
 				VkResult presentResult = Present(imageIndex, renderFinished);
+				FinishScreenshots();
 				cpuProfile.Mark("present");
 				cpuProfile.End();
 
@@ -1488,7 +1499,7 @@ if (!gbuffer) {
 				// Also upscales the denoisers that output at render resolution (bilinear filtering)
 				// Gizmos of the selected object, at display resolution on top of the image
 				overlayVertices.clear();
-				if (editMode) {
+				if (editMode && !screenshotHidesEditor) {
 					static_assert(sizeof(OverlayRenderer::Vertex) == sizeof(Fox::Editor::TransformGizmo::OverlayVertex), "Overlay vertex layouts differ");
 					std::vector<Fox::Editor::TransformGizmo::OverlayVertex> gizmoVertices;
 					gizmo.BuildOverlay(GizmoView(), raytracingScene->GetSceneGraph(), gizmoVertices);
@@ -1505,6 +1516,10 @@ if (!gbuffer) {
 							ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), pass.Get());
 						}
 					});
+
+				if (screenshotThisFrame && screenshotSupported) {
+					RecordScreenshotCopy(commandList.Get(), imageIndex);
+				}
 
 				profiler->Mark(commandList, "tonemap");
 
@@ -1638,7 +1653,8 @@ if (!gbuffer) {
 					Fox::UI::DrawCutsceneOverlay(*raytracingScene, ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize);
 				}
 
-				if (editMode) {
+				// (Not on the frame a screenshot without the editor is taken of)
+				if (editMode && !screenshotHidesEditor) {
 					BuildEditor();
 				}
 
@@ -1998,6 +2014,9 @@ if (!gbuffer) {
 				const bool overUi = userInterface && editMode && ImGui::GetIO().WantCaptureMouse;
 				for (int code = 0; code < 512; code++) {
 					input.keys[code] = !typing && inputManager && inputManager->IsKeyDownOrTapped(static_cast<SDL_Scancode>(code)) ? 1 : 0;
+				}
+				for (const auto& [code, seconds] : mcpKeys) {
+					if (code >= 0 && code < 512) input.keys[code] = 1; // Held for an AI agent (press_keys)
 				}
 				const Uint8 buttons[3] = { SDL_BUTTON_LEFT, SDL_BUTTON_MIDDLE, SDL_BUTTON_RIGHT };
 				for (int i = 0; i < 3; i++) {

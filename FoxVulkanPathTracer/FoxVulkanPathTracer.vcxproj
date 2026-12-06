@@ -287,6 +287,11 @@
     <ClCompile Include="Editor\SceneEditor.cpp" />
     <ClCompile Include="Editor\CameraEditor.cpp" />
     <ClCompile Include="Editor\CutsceneEditor.cpp" />
+    <ClCompile Include="Editor\McpServer.cpp">
+      <!-- Winsock must come before windows.h: built without the precompiled header -->
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="Graphics\Vulkan\VulkanRHIMcp.cpp" />
     <ClCompile Include="Scene\CameraManager.cpp" />
     <ClCompile Include="Scene\Cutscene.cpp" />
     <ClCompile Include="Scene\Terrain.cpp" />
@@ -440,6 +445,7 @@
     <ClInclude Include="Scene\ECS\Components.h" />
     <ClInclude Include="Editor\CameraEditor.h" />
     <ClInclude Include="Editor\CutsceneEditor.h" />
+    <ClInclude Include="Editor\McpServer.h" />
     <ClInclude Include="Scene\Cutscene.h" />
     <ClInclude Include="Scene\CameraManager.h" />
     <ClInclude Include="Scene\Terrain.h" />

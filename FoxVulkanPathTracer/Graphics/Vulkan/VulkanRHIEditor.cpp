@@ -64,6 +64,7 @@ namespace Fox {
 				}
 
 				BuildMenus(pose, spawn);
+				RunMcpCommands(); // An agent's menu commands (Window > AI Agent (MCP))
 				shell.DrawMenuBar(uiScale);
 
 				// --- Windows ---
@@ -167,6 +168,10 @@ namespace Fox {
 				if (shell.IsOpen(Window::Log)) {
 					shell.Place(Window::Log, uiScale);
 					Fox::Editor::Log::Draw(shell.OpenFlag(Window::Log));
+				}
+				if (shell.IsOpen(Window::Mcp)) {
+					shell.Place(Window::Mcp, uiScale);
+					DrawMcpWindow(shell.OpenFlag(Window::Mcp));
 				}
 				if (shell.IsOpen(Window::Profiler)) {
 					shell.Place(Window::Profiler, uiScale);
@@ -727,6 +732,7 @@ namespace Fox {
 				windowItem(Window::Profiler, "GPU Profiler", "", "performance timing frame triangles memory statistics stats");
 				windowItem(Window::Input, "Input Actions", "", "keys bindings controls jump axis rebind");
 				windowItem(Window::Log, "Log", "", "console output messages errors warnings print editor.log");
+				windowItem(Window::Mcp, "AI Agent (MCP)", "", "mcp model context protocol claude ai agent llm server automation tools");
 				shell.Separator("Window");
 				shell.Add("Window/Close All", [&shell] {
 					for (int i = 0; i < static_cast<int>(Window::Count); i++) {
