@@ -11,7 +11,7 @@ namespace Fox {
 		//
 		// Entities are 64 bit ids: generation << 32 | (index + 1), so 0 is "none".
 
-		enum class ComponentType : int32_t { Mesh = 0, Light, Physics, NavAgent, Volume, Camera, Script, Water, Sound, Destructible, Animator, IK };
+		enum class ComponentType : int32_t { Mesh = 0, Light, Physics, NavAgent, Volume, Camera, Script, Water, Sound, Destructible, Animator, IK, Morph };
 
 		enum class Property : int32_t {
 			PhysicsVelocity = 0,     // vec3, read / write (playing)
@@ -84,6 +84,16 @@ namespace Fox {
 			ClipCount,
 			HasClip,    // name
 			JointCount, // 0: the model is not rigged
+		};
+		// Morph targets from scripts (NativeApi::MorphControl): the entity's MorphComponent. name: a target
+		enum class MorphAction : int32_t {
+			Get = 0,    // its weight now
+			Set,        // value: kept until cleared
+			Clear,      // back to the file's default
+			Count,      // targets of the model
+			Has,        // 1: the model has the target
+			WaveOn,     // value != 0: its waves play
+			GetEnabled, SetEnabled,
 		};
 		// Inverse kinematics from scripts (NativeApi::IKControl): the entity's IKComponent. name: a goal's name (goal
 		// actions) or a joint (target actions: the target's joint); vec3: a point (world, or offset in the target's frame);
@@ -215,6 +225,8 @@ namespace Fox {
 			int32_t (*PointerFree)(int32_t value);
 			// Inverse kinematics (IKAction)
 			float (*IKControl)(uint64_t entity, int32_t action, const char* name, const float* vec3, uint64_t other, float value);
+			// Morph targets (MorphAction)
+			float (*MorphControl)(uint64_t entity, int32_t action, const char* name, float value);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

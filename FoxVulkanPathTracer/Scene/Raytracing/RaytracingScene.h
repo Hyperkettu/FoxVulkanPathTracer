@@ -131,6 +131,10 @@ namespace Fox {
                 //   Freeze  once more with the same joints (its motion catches up: none), then not until Deform
                 enum class SkinUpdate { Deform, Hold, Freeze };
                 void SetSkinUpdate(size_t skinnedMesh, SkinUpdate update);
+                // Morph target weights (SkinnedMesh::morphs, in order; missing ones stay). Takes effect when the mesh
+                // deforms (SetSkinUpdate Deform).
+                void SetMorphWeights(size_t skinnedMesh, const std::vector<float>& weights);
+                size_t GetMorphTargetCount(size_t skinnedMesh) const { return skinnedMeshes[skinnedMesh].morphWeights.size(); }
 
                 // The object a skinned mesh is placed as (for GetObjectTransform)
                 size_t GetObjectOfSkinnedMesh(size_t skinnedMesh) const { return skinnedMeshes[skinnedMesh].object; }
@@ -148,6 +152,12 @@ namespace Fox {
                 // 3x4 row major, mirrors JointMatrix in Shaders/skinning.slang
                 struct JointMatrix {
                     glm::vec4 rows[3];
+                };
+
+                // One vertex's offset by one morph target, mirrors MorphDelta in Shaders/skinning.slang
+                struct MorphDelta {
+                    float position[4];
+                    float normal[4];
                 };
 
                 // Where skinned vertices were in the previous frame (mesh space), for motion vectors
@@ -522,12 +532,20 @@ namespace Fox {
                     uint32_t firstJoint = 0;
                     float leafFront = 1e30f, leafSpan = 1.0f;
                     std::vector<JointMatrix> joints;
+                    // Morph targets: target t's offsets of vertex v at firstMorphDelta + t * vertexCount + v
+                    uint32_t firstMorphDelta = 0;
+                    uint32_t firstMorphWeight = 0;
+                    std::vector<float> morphWeights;
                     SkinUpdate update = SkinUpdate::Deform;
                     bool settled = false; // Frozen and caught up: nothing to do
                 };
                 std::vector<SkinnedRecord> skinnedMeshes;
                 std::vector<SkinVertex> bindPose;
                 uint32_t jointCount = 0;
+                std::vector<MorphDelta> morphDeltas;
+                uint32_t morphWeightCount = 0;
+                std::unique_ptr<Fox::Graphics::Vulkan::ShaderStorageBuffer<MorphDelta>> morphDeltasSSBO;
+                std::unique_ptr<Fox::Graphics::Vulkan::ShaderStorageBuffer<float>> morphWeightsSSBO;
 
                 std::unique_ptr<Fox::Graphics::Vulkan::ShaderStorageBuffer<SkinVertex>> bindPoseSSBO;
                 std::unique_ptr<Fox::Graphics::Vulkan::ShaderStorageBuffer<JointMatrix>> jointsSSBO;
@@ -557,8 +575,8 @@ namespace Fox {
                 struct StaticCounts {
                     uint32_t vertices = 0, indices = 0, submeshes = 0, materials = 0;
                     size_t records = 0, placements = 0, blas = 0, instances = 0;
-                    size_t skinnedMeshes = 0, bindPose = 0;
-                    uint32_t joints = 0;
+                    size_t skinnedMeshes = 0, bindPose = 0, morphDeltas = 0;
+                    uint32_t joints = 0, morphWeights = 0;
                 };
                 StaticCounts staticCounts;
 

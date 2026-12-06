@@ -69,6 +69,17 @@ namespace Fox {
 				mesh.indices.assign(model.GetIndices().begin(), model.GetIndices().end());
 				mesh.skin.resize(mesh.vertices.size());
 				mesh.bones.resize(jointCount + 1);
+				// Morph targets: offsets in the vertices' own space (moved with them below where they are moved)
+				for (const SkinData::MorphTarget& source : skin->morphs) {
+					Fox::Graphics::Geometry::SkinnedMesh::MorphTarget target;
+					target.name = source.name;
+					target.weight = source.weight;
+					target.positions = source.positions;
+					target.normals = source.normals;
+					target.positions.resize(mesh.vertices.size(), glm::vec3(0.0f));
+					target.normals.resize(mesh.vertices.size(), glm::vec3(0.0f));
+					mesh.morphs.push_back(std::move(target));
+				}
 
 				const auto& submeshes = model.GetSubmeshesForGPU();
 				for (size_t i = 0; i < submeshes.size(); i++) {
@@ -105,6 +116,14 @@ namespace Fox {
 							toBind = glm::inverse(skeleton->inverseBinds[joint]) * glm::inverse(restModel[joint]) * node;
 						}
 						TransformRange(mesh.vertices, submesh.vertexOffset, submesh.vertexCount, toBind);
+						const glm::mat3 linear(toBind);
+						const glm::mat3 normalMatrix = glm::transpose(glm::inverse(linear));
+						for (auto& target : mesh.morphs) {
+							for (uint32_t v = submesh.vertexOffset; v < submesh.vertexOffset + submesh.vertexCount && v < target.positions.size(); v++) {
+								target.positions[v] = linear * target.positions[v];
+								target.normals[v] = normalMatrix * target.normals[v];
+							}
+						}
 						for (uint32_t v = submesh.vertexOffset; v < submesh.vertexOffset + submesh.vertexCount && v < mesh.skin.size(); v++) {
 							mesh.skin[v] = Fox::Graphics::Geometry::SkinWeights{};
 							mesh.skin[v].joints[0] = joint;
@@ -302,6 +321,9 @@ namespace Fox {
 						}
 					}
 				}
+				// Morph targets: after the poses (a mesh whose weights changed is deformed again)
+				UpdateMorphs(dt);
+
 				// Weapons the IK put in hands: their world matrices before the meshes follow them
 				if (ikMovedEntities) {
 					graph.UpdateTransforms();
@@ -315,6 +337,115 @@ namespace Fox {
 						}
 					}
 				}
+			}
+
+			void MainRayTracingScene::UpdateMorphs(float dt) {
+				auto& registry = graph.GetRegistry();
+				for (auto& [entity, placement] : rigged) {
+					const auto& targets = placement.rig->mesh.morphs;
+					if (targets.empty() || !graph.IsValid(entity)) {
+						continue;
+					}
+					if (placement.morphWeights.size() != targets.size()) {
+						placement.morphWeights.clear();
+						for (const auto& target : targets) placement.morphWeights.push_back(target.weight);
+					}
+
+					// What each weight should be: the file's, what was set, what the waves play
+					std::vector<float> wanted(targets.size());
+					for (size_t t = 0; t < targets.size(); t++) wanted[t] = targets[t].weight;
+					const Fox::Scene::MorphComponent* morph = registry.TryGet<Fox::Scene::MorphComponent>(entity);
+					const bool on = morph && morph->enabled && graph.IsActiveInHierarchy(entity);
+					auto find = [&](const std::string& name) -> int {
+						for (size_t t = 0; t < targets.size(); t++) {
+							if (targets[t].name == name) return static_cast<int>(t);
+						}
+						return -1;
+					};
+					if (on) {
+						for (const auto& weight : morph->weights) {
+							if (const int t = find(weight.target); t >= 0) wanted[t] = weight.weight;
+						}
+						const bool waving = physicsPlaying || morph->inEditor;
+						if (waving) {
+							placement.morphTime += dt;
+						}
+						placement.morphCycleStart.resize(morph->waves.size(), 0.0f);
+						placement.morphCycleLength.resize(morph->waves.size(), -1.0f);
+						for (size_t w = 0; w < morph->waves.size() && waving; w++) {
+							const auto& wave = morph->waves[w];
+							const int t = find(wave.target);
+							if (!wave.enabled || t < 0) {
+								continue;
+							}
+							const float period = std::max(wave.period, 0.01f);
+							float amount = 0.0f;
+							if (wave.shape == Fox::Scene::MorphComponent::Wave::Shape::Sine) {
+								const float cycles = placement.morphTime / period + wave.phase;
+								amount = 0.5f - 0.5f * std::cos(cycles * 6.2831853f);
+							}
+							else {
+								// A pulse once a cycle (its length drawn anew each cycle with jitter): up and back down
+								float& start = placement.morphCycleStart[w];
+								float& length = placement.morphCycleLength[w];
+								if (length < 0.0f) {
+									start = -wave.phase * period;
+									length = period;
+								}
+								while (placement.morphTime - start >= length) {
+									start += length;
+									const float random = static_cast<float>((static_cast<uint32_t>(std::abs(start) * 1000.0f) * 2654435761u) >> 8) / 16777216.0f;
+									length = period * (1.0f + std::max(wave.jitter, 0.0f) * random);
+								}
+								const float into = placement.morphTime - start - (length - std::max(wave.pulse, 0.01f));
+								if (into > 0.0f) {
+									const float x = into / std::max(wave.pulse, 0.01f);
+									amount = 1.0f - std::abs(2.0f * x - 1.0f);
+									amount = amount * amount * (3.0f - 2.0f * amount);
+								}
+							}
+							wanted[t] = wave.low + (wave.high - wave.low) * amount;
+						}
+					}
+
+					// Towards it (smoothly), and to the GPU when it moved
+					const float follow = on && morph->smoothing > 0.0f ? 1.0f - std::exp(-dt / morph->smoothing) : 1.0f;
+					bool changed = false;
+					for (size_t t = 0; t < targets.size(); t++) {
+						float next = placement.morphWeights[t] + (wanted[t] - placement.morphWeights[t]) * follow;
+						if (std::abs(next - wanted[t]) < 1e-4f) next = wanted[t];
+						if (next != placement.morphWeights[t]) {
+							placement.morphWeights[t] = next;
+							changed = true;
+						}
+					}
+					if (changed) {
+						SetMorphWeights(placement.skinnedMesh, placement.morphWeights);
+						SetSkinUpdate(placement.skinnedMesh, SkinUpdate::Deform);
+					}
+				}
+			}
+
+			std::vector<std::string> MainRayTracingScene::GetMorphTargetNames(Entity entity) const {
+				std::vector<std::string> names;
+				if (auto found = rigged.find(entity); found != rigged.end()) {
+					for (const auto& target : found->second.rig->mesh.morphs) names.push_back(target.name);
+				}
+				return names;
+			}
+
+			float MainRayTracingScene::GetMorphWeight(Entity entity, const std::string& target) const {
+				auto found = rigged.find(entity);
+				if (found == rigged.end()) {
+					return 0.0f;
+				}
+				const auto& targets = found->second.rig->mesh.morphs;
+				for (size_t t = 0; t < targets.size(); t++) {
+					if (targets[t].name == target) {
+						return t < found->second.morphWeights.size() ? found->second.morphWeights[t] : targets[t].weight;
+					}
+				}
+				return 0.0f;
 			}
 
 			bool MainRayTracingScene::GetAnimatorState(Entity entity, AnimatorState& state) const {

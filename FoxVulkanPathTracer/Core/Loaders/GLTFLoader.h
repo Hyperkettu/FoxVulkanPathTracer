@@ -95,6 +95,19 @@ namespace Fox {
                     std::vector<int> submeshFollows;
                     std::vector<glm::mat4> submeshNodeMatrix;
                     std::vector<int> submeshNode; // The glTF node of each submesh (while loading)
+
+                    // Morph targets (blend shapes), by name over the whole file (meshes sharing a name move together;
+                    // glTF names them in the mesh's extras.targetNames). A file with morph targets but no skin gets a
+                    // single still joint ("Root"), so it is placed as a rigged model and deformed like one.
+                    struct MorphTarget {
+                        std::string name;
+                        float weight = 0.0f;               // The file's default (the mesh's weights)
+                        // Per vertex (parallel to the loader's vertices, zero where it does not move): offsets in the
+                        // vertex's own space, as its position and normal are
+                        std::vector<glm::vec3> positions;
+                        std::vector<glm::vec3> normals;
+                    };
+                    std::vector<MorphTarget> morphs;
                 };
 
                 enum class LightType { Directional, Point, Spot, QuadAreaLight, EmissiveTriangle };

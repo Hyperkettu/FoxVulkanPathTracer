@@ -23,7 +23,11 @@ namespace Fox {
 						float leafFront;  // Growing leaves (RayTracingScene::SetSkinGrowth)
 						float leafSpan;
 						float buildInput; // 1: also write the acceleration structure input (refitted, not cluster traced)
-						float pad1;
+						uint32_t morphTargets;     // Morph targets of the mesh (0: none)
+						uint32_t firstMorphDelta;  // In the morph deltas: target t's of vertex v at + t * vertexCount + v
+						uint32_t firstMorphWeight; // In the morph weights
+						uint32_t pad0;
+						uint32_t pad1;
 					};
 
 					SkinningPass(VkDevice device,
@@ -31,7 +35,9 @@ namespace Fox {
 						std::unique_ptr<Buffer>& joints,
 						std::unique_ptr<Buffer>& vertices,
 						std::unique_ptr<VertexBuffer>& buildVertices,
-						std::unique_ptr<Buffer>& previousPositions);
+						std::unique_ptr<Buffer>& previousPositions,
+						std::unique_ptr<Buffer>& morphDeltas,
+						std::unique_ptr<Buffer>& morphWeights);
 					~SkinningPass();
 
 					SkinningPass(const SkinningPass&) = delete;

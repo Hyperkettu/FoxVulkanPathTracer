@@ -1851,6 +1851,77 @@ namespace Fox {
 				set(ik.aim.support.end, FindJointLike(joints, { "hand" }, -1));
 			}
 
+			void DrawMorph(Scene& scene, Entity entity, State&) {
+				Fox::Scene::MorphComponent& morph = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::MorphComponent>(entity);
+				const std::vector<std::string> targets = scene.GetMorphTargetNames(entity);
+				ImGui::Checkbox("On", &morph.enabled);
+				ImGui::SameLine();
+				ImGui::Checkbox("Waves in editor", &morph.inEditor);
+				ImGui::SetItemTooltip("Waves also play in edit mode (not just while the game plays)");
+				ImGui::SliderFloat("Smoothing", &morph.smoothing, 0.0f, 1.0f, "%.2f s");
+				ImGui::SetItemTooltip("How long a weight takes to settle at a new value");
+				if (targets.empty()) {
+					ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "The model has no morph targets (shape keys)");
+				}
+
+				// Every target: its weight (set: kept in the scene; not set: the file's default)
+				if (ImGui::CollapsingHeader("Targets", ImGuiTreeNodeFlags_DefaultOpen)) {
+					for (const std::string& target : targets) {
+						ImGui::PushID(target.c_str());
+						auto set = std::find_if(morph.weights.begin(), morph.weights.end(), [&](const auto& w) { return w.target == target; });
+						float value = set != morph.weights.end() ? set->weight : scene.GetMorphWeight(entity, target);
+						if (set == morph.weights.end()) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+						ImGui::SetNextItemWidth(-60.0f);
+						const bool edited = ImGui::SliderFloat(target.c_str(), &value, 0.0f, 1.0f, "%.2f");
+						if (set == morph.weights.end()) ImGui::PopStyleColor();
+						if (edited) {
+							if (set == morph.weights.end()) morph.weights.push_back({ target, value });
+							else set->weight = value;
+						}
+						if (set != morph.weights.end()) {
+							ImGui::SameLine();
+							if (ImGui::SmallButton("x")) morph.weights.erase(set);
+							ImGui::SetItemTooltip("Back to the file's default");
+						}
+						ImGui::PopID();
+					}
+				}
+
+				if (ImGui::CollapsingHeader("Waves (animate without clips)", ImGuiTreeNodeFlags_DefaultOpen)) {
+					for (size_t i = 0; i < morph.waves.size(); i++) {
+						auto& wave = morph.waves[i];
+						ImGui::PushID(static_cast<int>(i));
+						ImGui::Checkbox("##on", &wave.enabled);
+						ImGui::SameLine();
+						ImGui::SetNextItemWidth(160.0f);
+						JointCombo("Target", wave.target, targets);
+						ImGui::SameLine();
+						const bool remove = ImGui::SmallButton("Remove");
+						int shape = static_cast<int>(wave.shape);
+						if (ImGui::Combo("Shape", &shape, "Sine\0Pulse (blink)\0")) wave.shape = static_cast<Fox::Scene::MorphComponent::Wave::Shape>(shape);
+						ImGui::DragFloat("Period", &wave.period, 0.01f, 0.05f, 60.0f, "%.2f s");
+						ImGui::DragFloatRange2("Range", &wave.low, &wave.high, 0.01f, -1.0f, 2.0f, "%.2f");
+						if (wave.shape == Fox::Scene::MorphComponent::Wave::Shape::Pulse) {
+							ImGui::DragFloat("Pulse length", &wave.pulse, 0.01f, 0.02f, 10.0f, "%.2f s");
+							ImGui::SliderFloat("Jitter", &wave.jitter, 0.0f, 3.0f, "%.2f");
+							ImGui::SetItemTooltip("Each cycle longer by up to this fraction, at random (natural blinking)");
+						}
+						ImGui::SliderFloat("Phase", &wave.phase, 0.0f, 1.0f, "%.2f");
+						ImGui::Separator();
+						ImGui::PopID();
+						if (remove) {
+							morph.waves.erase(morph.waves.begin() + i);
+							break;
+						}
+					}
+					if (ImGui::Button("Add wave")) {
+						Fox::Scene::MorphComponent::Wave wave;
+						if (!targets.empty()) wave.target = targets.front();
+						morph.waves.push_back(wave);
+					}
+				}
+			}
+
 			// Plants in the scene that can give way: clutter and trees (rigged plants are added one by one)
 			bool IsFoliage(Scene& scene, Entity entity) {
 				auto& registry = scene.GetSceneGraph().GetRegistry();
@@ -2534,6 +2605,17 @@ namespace Fox {
 					},
 					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::IKComponent>(entity); },
 					DrawIK,
+				},
+				{
+					"Morph", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::MorphComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Morph (blend shape weights and waves)")) {
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::MorphComponent>(entity);
+						}
+					},
+					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::MorphComponent>(entity); },
+					DrawMorph,
 				},
 				{
 					"Foliage push", true,

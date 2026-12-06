@@ -1,5 +1,6 @@
 #pragma once
 
+#include <string>
 #include <vector>
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
@@ -67,6 +68,16 @@ namespace Fox {
 				// card's stem, bind pose), w = 1 + how far along the tree that is (metres from the root along its
 				// bones); w = 0: it grows with its bones only (bark)
 				std::vector<glm::vec4> growth;
+
+				// Morph targets (blend shapes): vertex v is first moved by sum_t weight_t * positions_t[v] (its normal
+				// likewise), in the bind pose, then skinned. Per target: offsets for every vertex (zero: unmoved).
+				struct MorphTarget {
+					std::string name;
+					float weight = 0.0f;              // Its default
+					std::vector<glm::vec3> positions;
+					std::vector<glm::vec3> normals;
+				};
+				std::vector<MorphTarget> morphs;
 
 				// Ranges of indices with their own material (e.g. bark and leaves). Empty: one part, all indices.
 				struct Part {

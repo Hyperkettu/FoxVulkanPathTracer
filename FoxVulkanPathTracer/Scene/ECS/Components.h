@@ -34,6 +34,7 @@
 //   DestructibleComponent a box that breaks into pieces when hit, damaged or blown up (Chaos-style destruction)
 //   AnimatorComponent   its rigged model (a skinned .glb) plays animation clips (.foxanim), cross fading between them
 //   IKComponent         inverse kinematics on that pose: feet on the ground, look at, aim with a held weapon, goals
+//   MorphComponent      morph target (blend shape) weights of its model, set or played by waves
 //   FoliageComponent    plants that give way: physics colliders walking into it bend its branches (rigged: IK chains
 //                       on springs), its clutter copies or its tree instances aside, and they spring back
 //
@@ -247,6 +248,33 @@ namespace Fox {
 				std::string weaponFoundName;
 			} state;
 			std::string problem;
+		};
+
+		// Morph targets (blend shapes) of the entity's model: a .glb with shape keys (with or without a skin; one
+		// without is placed as a rigged model with a single still joint). Each target moves the vertices by its
+		// weight (0 none, 1 all of it; outside 0..1 too) before any skinning, on the GPU. Weights are set here (the
+		// editor, scripts) or played by waves; a target not set keeps the file's default (MainRayTracingSceneAnimation.cpp).
+		struct MorphComponent {
+			bool enabled = true;           // Off: the file's defaults
+			bool inEditor = true;          // Waves also play in edit mode (not just while the game plays)
+			float smoothing = 0.08f;       // Seconds a weight takes to settle at a new value (0: at once)
+			struct Weight {
+				std::string target;
+				float weight = 0.0f;
+			};
+			std::vector<Weight> weights;
+			// A target animated without clips: breathing, blinking, a wobble
+			struct Wave {
+				std::string target;
+				bool enabled = true;
+				enum class Shape { Sine, Pulse } shape = Shape::Sine;
+				float period = 2.0f;       // Seconds for one cycle
+				float low = 0.0f, high = 1.0f;
+				float pulse = 0.25f;       // Pulse: seconds it lasts (up and back down), once a cycle
+				float phase = 0.0f;        // 0..1 of a cycle
+				float jitter = 0.0f;       // Pulse: cycles longer by up to this fraction at random (blinks)
+			};
+			std::vector<Wave> waves;
 		};
 
 		// Foliage that gives way to what moves through it: bodies with a physics collider (dynamic or kinematic: a

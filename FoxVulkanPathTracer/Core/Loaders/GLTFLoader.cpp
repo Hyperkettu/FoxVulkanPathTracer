@@ -30,6 +30,97 @@ namespace Fox {
 
             namespace GLTF {
 
+                namespace {
+                    // A VEC3 accessor as floats (float, or normalized signed bytes or shorts: KHR_mesh_quantization),
+                    // sparse ones included (Blender writes morph targets sparse). No buffer view: zeros.
+                    std::vector<glm::vec3> ReadVec3(const tinygltf::Model& model, int index) {
+                        std::vector<glm::vec3> out;
+                        if (index < 0 || index >= static_cast<int>(model.accessors.size())) {
+                            return out;
+                        }
+                        const tinygltf::Accessor& accessor = model.accessors[index];
+                        out.assign(accessor.count, glm::vec3(0.0f));
+                        if (accessor.type != TINYGLTF_TYPE_VEC3) {
+                            return out;
+                        }
+                        const int type = accessor.componentType;
+                        const size_t size = type == TINYGLTF_COMPONENT_TYPE_FLOAT ? 4
+                            : (type == TINYGLTF_COMPONENT_TYPE_SHORT || type == TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT) ? 2 : 1;
+                        auto component = [&](const unsigned char* p) -> float {
+                            switch (type) {
+                            case TINYGLTF_COMPONENT_TYPE_FLOAT: { float f; std::memcpy(&f, p, 4); return f; }
+                            case TINYGLTF_COMPONENT_TYPE_SHORT: { int16_t v; std::memcpy(&v, p, 2); return std::max(v / 32767.0f, -1.0f); }
+                            case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT: { uint16_t v; std::memcpy(&v, p, 2); return v / 65535.0f; }
+                            case TINYGLTF_COMPONENT_TYPE_BYTE: return std::max(static_cast<int8_t>(*p) / 127.0f, -1.0f);
+                            default: return *p / 255.0f;
+                            }
+                        };
+                        if (accessor.bufferView >= 0 && accessor.bufferView < static_cast<int>(model.bufferViews.size())) {
+                            const tinygltf::BufferView& view = model.bufferViews[accessor.bufferView];
+                            const size_t stride = view.byteStride ? view.byteStride : 3 * size;
+                            const auto& buffer = model.buffers[view.buffer].data;
+                            const size_t start = view.byteOffset + accessor.byteOffset;
+                            for (size_t i = 0; i < accessor.count && start + i * stride + 3 * size <= buffer.size(); i++) {
+                                for (int c = 0; c < 3; c++) {
+                                    out[i][c] = component(&buffer[start + i * stride + c * size]);
+                                }
+                            }
+                        }
+                        if (accessor.sparse.isSparse && accessor.sparse.indices.bufferView >= 0 && accessor.sparse.values.bufferView >= 0) {
+                            const tinygltf::BufferView& indexView = model.bufferViews[accessor.sparse.indices.bufferView];
+                            const tinygltf::BufferView& valueView = model.bufferViews[accessor.sparse.values.bufferView];
+                            const unsigned char* indices = &model.buffers[indexView.buffer].data[indexView.byteOffset + accessor.sparse.indices.byteOffset];
+                            const unsigned char* values = &model.buffers[valueView.buffer].data[valueView.byteOffset + accessor.sparse.values.byteOffset];
+                            const int indexType = accessor.sparse.indices.componentType;
+                            for (int k = 0; k < accessor.sparse.count; k++) {
+                                uint32_t i = 0;
+                                if (indexType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT) std::memcpy(&i, indices + k * 4, 4);
+                                else if (indexType == TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT) { uint16_t v; std::memcpy(&v, indices + k * 2, 2); i = v; }
+                                else i = indices[k];
+                                if (i >= out.size()) continue;
+                                for (int c = 0; c < 3; c++) {
+                                    out[i][c] = component(values + (k * 3 + c) * size);
+                                }
+                            }
+                        }
+                        return out;
+                    }
+
+                    // A primitive's morph targets into the file's (by name), for its vertices [first, first + count)
+                    void ReadMorphTargets(const tinygltf::Model& model, const tinygltf::Mesh& mesh, const tinygltf::Primitive& primitive,
+                        size_t first, size_t count, size_t vertexTotal, SkinData& skin) {
+                        std::vector<std::string> names;
+                        if (mesh.extras.IsObject() && mesh.extras.Has("targetNames")) {
+                            const tinygltf::Value& list = mesh.extras.Get("targetNames");
+                            for (size_t i = 0; i < list.ArrayLen(); i++) {
+                                names.push_back(list.Get(static_cast<int>(i)).IsString() ? list.Get(static_cast<int>(i)).Get<std::string>() : std::string());
+                            }
+                        }
+                        for (size_t t = 0; t < primitive.targets.size(); t++) {
+                            const std::string name = t < names.size() && !names[t].empty() ? names[t] : "Morph " + std::to_string(t);
+                            auto found = std::find_if(skin.morphs.begin(), skin.morphs.end(), [&](const SkinData::MorphTarget& m) { return m.name == name; });
+                            if (found == skin.morphs.end()) {
+                                SkinData::MorphTarget target;
+                                target.name = name;
+                                target.weight = t < mesh.weights.size() ? static_cast<float>(mesh.weights[t]) : 0.0f;
+                                skin.morphs.push_back(std::move(target));
+                                found = skin.morphs.end() - 1;
+                            }
+                            found->positions.resize(vertexTotal, glm::vec3(0.0f));
+                            found->normals.resize(vertexTotal, glm::vec3(0.0f));
+                            const auto& attributes = primitive.targets[t];
+                            if (auto it = attributes.find("POSITION"); it != attributes.end()) {
+                                const std::vector<glm::vec3> offsets = ReadVec3(model, it->second);
+                                for (size_t i = 0; i < count && i < offsets.size(); i++) found->positions[first + i] = offsets[i];
+                            }
+                            if (auto it = attributes.find("NORMAL"); it != attributes.end()) {
+                                const std::vector<glm::vec3> offsets = ReadVec3(model, it->second);
+                                for (size_t i = 0; i < count && i < offsets.size(); i++) found->normals[first + i] = offsets[i];
+                            }
+                        }
+                    }
+                }
+
             bool GLTFLoader::LoadGLTFBinaryFile(const std::string& filename,
                 std::vector<VertexData>& outVertices, std::vector<uint32_t>& outIndices,
                 std::vector<MaterialData>& outMaterials, std::vector<TextureData>& outTextures,
@@ -160,6 +251,17 @@ namespace Fox {
                 if (outSkin) {
                     outSkin->vertices.resize(outVertices.size());
                     outSkin->submeshNode.clear();
+                    for (SkinData::MorphTarget& target : outSkin->morphs) {
+                        target.positions.resize(outVertices.size(), glm::vec3(0.0f));
+                        target.normals.resize(outVertices.size(), glm::vec3(0.0f));
+                    }
+                    if (outSkin->joints.empty() && !outSkin->morphs.empty()) {
+                        // Morphs without a skin: one joint that never moves (every part follows nothing: STATIC)
+                        SkinJoint root;
+                        root.name = "Root";
+                        outSkin->joints.push_back(root);
+                        outSkin->submeshFollows.clear();
+                    }
                     if (outSkin->joints.empty()) {
                         *outSkin = SkinData{};
                     }
@@ -611,10 +713,13 @@ namespace Fox {
 
                         // Skinned: each vertex's joints and weights (JOINTS_0: unsigned bytes or shorts; WEIGHTS_0: floats
                         // or normalized unsigned bytes or shorts)
-                        if (outSkin && skin >= 0) {
+                        if (outSkin) {
                             outSkin->submeshNode.push_back(nodeIdx);
                             outSkin->submeshNodeMatrix.push_back(instanceMetadata.transform);
                             outSkin->vertices.resize(outVertices.size());
+                            ReadMorphTargets(model, mesh, primitive, vertexOffset, posAccessor.count, outVertices.size(), *outSkin);
+                        }
+                        if (outSkin && skin >= 0) {
                             const auto jointsIt = primitive.attributes.find("JOINTS_0");
                             const auto weightsIt = primitive.attributes.find("WEIGHTS_0");
                             if (node.skin == skin && jointsIt != primitive.attributes.end() && weightsIt != primitive.attributes.end()) {

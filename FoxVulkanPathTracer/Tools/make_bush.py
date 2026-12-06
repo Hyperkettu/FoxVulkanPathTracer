@@ -232,8 +232,9 @@ def build():
 
 
 def export(path, rig, mesh):
-    for o in bpy.context.view_layer.objects:
-        o.select_set(False)
+    for o in bpy.data.objects:
+        if o.name in bpy.context.view_layer.objects:
+            o.select_set(False)
     rig.select_set(True)
     mesh.select_set(True)
     bpy.context.view_layer.objects.active = rig

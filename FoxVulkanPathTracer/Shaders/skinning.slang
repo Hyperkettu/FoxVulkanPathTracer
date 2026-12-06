@@ -24,6 +24,13 @@ struct SkinVertex
     float4 growth;    // A leaf: xyz its stem, w 1 + its distance along the tree; w 0: grows with its bones only
 };
 
+// Mirrors RayTracingScene::MorphDelta: one vertex's offset by one morph target (bind pose)
+struct MorphDelta
+{
+    float4 position;
+    float4 normal;
+};
+
 // Mirrors RayTracingScene::JointMatrix: pose * inverse(bind), 3x4 row major
 struct JointMatrix
 {
@@ -39,7 +46,11 @@ struct SkinningConstants
     float leafFront;  // Leaves whose stem is less than this far along the tree have unfolded...
     float leafSpan;   // ...over this distance (metres)
     float buildInput; // 1: also write the acceleration structure's input (refitted meshes; not cluster traced ones)
-    float pad1;
+    uint morphTargets;     // 0: no morph targets
+    uint firstMorphDelta;  // Target t's offset of vertex v at firstMorphDelta + t * vertexCount + v
+    uint firstMorphWeight;
+    uint pad0;
+    uint pad1;
 };
 
 [[vk::binding(0, 0)]] StructuredBuffer<SkinVertex> gBindPose;
@@ -47,6 +58,8 @@ struct SkinningConstants
 [[vk::binding(2, 0)]] RWStructuredBuffer<Vertex> gVertices;        // Read by the closest hit shader
 [[vk::binding(3, 0)]] RWStructuredBuffer<Vertex> gBuildVertices;   // Acceleration structure input
 [[vk::binding(4, 0)]] RWStructuredBuffer<float4> gPreviousPositions;
+[[vk::binding(5, 0)]] StructuredBuffer<MorphDelta> gMorphDeltas;
+[[vk::binding(6, 0)]] StructuredBuffer<float> gMorphWeights;
 
 [[vk::push_constant]] ConstantBuffer<SkinningConstants> constants;
 
@@ -79,11 +92,26 @@ void main(uint3 id : SV_DispatchThreadID)
         bindPosition = bind.growth.xyz + (bindPosition - bind.growth.xyz) * grown;
     }
 
+    // Morph targets (blend shapes): the bind pose moved by each target as far as its weight, before the skinning
+    float3 bindNormal = bind.normal.xyz;
+    for (uint t = 0; t < constants.morphTargets; t++)
+    {
+        float weight = gMorphWeights[constants.firstMorphWeight + t];
+        if (weight != 0.0f)
+        {
+            MorphDelta delta = gMorphDeltas[constants.firstMorphDelta + t * constants.vertexCount + id.x];
+            bindPosition += delta.position.xyz * weight;
+            bindNormal += delta.normal.xyz * weight;
+        }
+    }
+    if (constants.morphTargets > 0)
+        bindNormal = dot(bindNormal, bindNormal) > 1e-24f ? normalize(bindNormal) : bind.normal.xyz;
+
     // Joints rotate, translate and (growing trees) scale uniformly, so normals transform like directions. A bone
     // not grown yet has scale 0: its vertices collapse and keep their bind normal.
     float3 position = mul(skin, float4(bindPosition, 1.0f));
-    float3 skinnedNormal = mul(skin, float4(bind.normal.xyz, 0.0f));
-    float3 normal = dot(skinnedNormal, skinnedNormal) > 1e-24f ? normalize(skinnedNormal) : bind.normal.xyz;
+    float3 skinnedNormal = mul(skin, float4(bindNormal, 0.0f));
+    float3 normal = dot(skinnedNormal, skinnedNormal) > 1e-24f ? normalize(skinnedNormal) : bindNormal;
     float3 tangent = mul(skin, float4(bind.tangent.xyz, 0.0f));
     tangent = dot(tangent, tangent) > 1e-12f ? normalize(tangent) : tangent;
 

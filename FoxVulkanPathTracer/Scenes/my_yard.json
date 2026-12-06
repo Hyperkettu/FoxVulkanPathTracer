@@ -8279,6 +8279,88 @@
       },
       "name": "Bush",
       "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "mesh": {
+          "displacement": false,
+          "enabled": true,
+          "file": "Models/slime.glb",
+          "type": "model"
+        },
+        "morph": {
+          "enabled": true,
+          "inEditor": true,
+          "smoothing": 0.05,
+          "weights": [],
+          "waves": [
+            {
+              "target": "Squash",
+              "enabled": true,
+              "shape": "sine",
+              "period": 1.4,
+              "low": -0.35,
+              "high": 0.6,
+              "pulse": 0.25,
+              "phase": 0.0,
+              "jitter": 0.0
+            },
+            {
+              "target": "Blink",
+              "enabled": true,
+              "shape": "pulse",
+              "period": 3.0,
+              "low": 0.0,
+              "high": 1.0,
+              "pulse": 0.22,
+              "phase": 0.0,
+              "jitter": 0.8
+            },
+            {
+              "target": "Smile",
+              "enabled": true,
+              "shape": "sine",
+              "period": 6.0,
+              "low": 0.1,
+              "high": 1.0,
+              "pulse": 0.25,
+              "phase": 0.0,
+              "jitter": 0.0
+            },
+            {
+              "target": "Puff",
+              "enabled": true,
+              "shape": "sine",
+              "period": 6.0,
+              "low": 0.0,
+              "high": 0.8,
+              "pulse": 0.25,
+              "phase": 0.5,
+              "jitter": 0.0
+            }
+          ]
+        },
+        "transform": {
+          "position": [
+            28.6,
+            2.01,
+            21.0
+          ],
+          "rotation": [
+            0.0,
+            165.0,
+            0.0
+          ],
+          "scale": [
+            1.4,
+            1.4,
+            1.4
+          ]
+        }
+      },
+      "name": "Jelly (morph example)",
+      "parent": -1
     }
   ],
   "environment": {

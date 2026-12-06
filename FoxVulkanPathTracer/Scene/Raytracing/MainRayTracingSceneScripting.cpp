@@ -147,6 +147,7 @@ namespace Fox {
 					case ComponentType::Destructible: return r.Has<Fox::Scene::DestructibleComponent>(e);
 					case ComponentType::Animator: return r.Has<Fox::Scene::AnimatorComponent>(e);
 					case ComponentType::IK: return r.Has<Fox::Scene::IKComponent>(e);
+					case ComponentType::Morph: return r.Has<Fox::Scene::MorphComponent>(e);
 					}
 					return 0;
 				}
@@ -167,6 +168,7 @@ namespace Fox {
 					case ComponentType::Destructible: r.Add<Fox::Scene::DestructibleComponent>(e); scene->MarkStructureChanged(); return 1;
 					case ComponentType::Animator: r.Add<Fox::Scene::AnimatorComponent>(e).playOnStart = false; return 1;
 					case ComponentType::IK: r.Add<Fox::Scene::IKComponent>(e); return 1;
+					case ComponentType::Morph: r.Add<Fox::Scene::MorphComponent>(e); return 1;
 					}
 					return 0;
 				}
@@ -194,6 +196,7 @@ namespace Fox {
 						break;
 					case ComponentType::Animator: r.Remove<Fox::Scene::AnimatorComponent>(e); break; // Its model goes back to its rest pose
 					case ComponentType::IK: r.Remove<Fox::Scene::IKComponent>(e); break;
+					case ComponentType::Morph: r.Remove<Fox::Scene::MorphComponent>(e); break;
 					case ComponentType::Water:
 						if (WaterComponent* water = r.TryGet<WaterComponent>(e)) water->enabled = false;
 						scene->MarkStructureChanged();
@@ -798,6 +801,44 @@ namespace Fox {
 					}
 				}
 
+				static float MorphControl(uint64_t id, int32_t action, const char* name, float value) {
+					Entity e;
+					if (!Valid(id, e)) return 0.0f;
+					const std::string target = name ? name : "";
+					using Action = Fox::Scripting::MorphAction;
+					const auto names = scene->GetMorphTargetNames(e);
+					switch (static_cast<Action>(action)) {
+					case Action::Get: return scene->GetMorphWeight(e, target);
+					case Action::Count: return static_cast<float>(names.size());
+					case Action::Has: return std::find(names.begin(), names.end(), target) != names.end() ? 1.0f : 0.0f;
+					default: break;
+					}
+					auto& registry = Graph().GetRegistry();
+					auto* morph = registry.TryGet<Fox::Scene::MorphComponent>(e);
+					if (!morph) {
+						if (static_cast<Action>(action) != Action::Set) return 0.0f;
+						morph = &registry.Add<Fox::Scene::MorphComponent>(e); // Setting a weight adds one
+					}
+					auto weight = std::find_if(morph->weights.begin(), morph->weights.end(), [&](const auto& w) { return w.target == target; });
+					switch (static_cast<Action>(action)) {
+					case Action::Set:
+						if (weight == morph->weights.end()) morph->weights.push_back({ target, value });
+						else weight->weight = value;
+						return value;
+					case Action::Clear:
+						if (weight != morph->weights.end()) morph->weights.erase(weight);
+						return 1.0f;
+					case Action::WaveOn:
+						for (auto& wave : morph->waves) {
+							if (wave.target == target) wave.enabled = value != 0.0f;
+						}
+						return value;
+					case Action::GetEnabled: return morph->enabled ? 1.0f : 0.0f;
+					case Action::SetEnabled: morph->enabled = value != 0.0f; return value;
+					default: return 0.0f;
+					}
+				}
+
 				static float IKControl(uint64_t id, int32_t action, const char* name, const float* v, uint64_t other, float value) {
 					Entity e;
 					if (!Valid(id, e)) return 0.0f;
@@ -1013,6 +1054,7 @@ namespace Fox {
 				api.PointerOverUI = ScriptBindings::PointerOverUI;
 				api.PointerFree = ScriptBindings::PointerFree;
 				api.IKControl = ScriptBindings::IKControl;
+				api.MorphControl = ScriptBindings::MorphControl;
 
 				// The game's named input
 				std::string inputError;

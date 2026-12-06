@@ -62,6 +62,7 @@ namespace Fox
         Destructible = 9,
         Animator = 10,
         IK = 11,
+        Morph = 12,
     }
 
     /// <summary>SDL scancodes: where the key is on a US layout</summary>
@@ -245,6 +246,8 @@ namespace Fox
         public Animator Animator => new Animator(this);
         /// <summary>Its IK: feet on the ground, looking and aiming at things, goals of its own for hands and chains</summary>
         public IK IK => new IK(this);
+        /// <summary>Its Morph: the weights of its model's morph targets (blend shapes)</summary>
+        public Morph Morph => new Morph(this);
 
         /// <summary>A script of this class on it (null: none)</summary>
         public T GetScript<T>() where T : Script => Host.FindScript<T>(this);
@@ -388,6 +391,32 @@ namespace Fox
     /// ground, the head looks at a target, the upper body aims a held weapon (the other hand on it), and goals set up
     /// in the editor (by name) reach for targets. Parts fade in and out; targets are followed smoothly.
     /// </summary>
+    public sealed unsafe class Morph
+    {
+        private readonly Entity entity;
+        internal Morph(Entity entity) { this.entity = entity; }
+        public bool Exists => entity.Has(ComponentType.Morph);
+
+        private float Control(int action, string name = null, float value = 0.0f)
+        {
+            fixed (byte* n = Native.Utf8(name ?? "")) return Native.Api->MorphControl(entity.Id, action, n, value);
+        }
+
+        /// <summary>A target's weight as it is now (smoothed, waves included)</summary>
+        public float Get(string target) => Control(0, target);
+        /// <summary>Sets a target's weight (0 none, 1 all of it); kept until cleared</summary>
+        public void Set(string target, float weight) => Control(1, target, weight);
+        /// <summary>Back to the model's default weight</summary>
+        public void Clear(string target) => Control(2, target);
+        public float this[string target] { get => Get(target); set => Set(target, value); }
+        /// <summary>How many morph targets the model has</summary>
+        public int Count => (int)Control(3);
+        public bool Has(string target) => Control(4, target) != 0.0f;
+        /// <summary>Turns the waves animating a target on or off</summary>
+        public void SetWaves(string target, bool on) => Control(5, target, on ? 1.0f : 0.0f);
+        public bool Enabled { get => Control(6) != 0.0f; set => Control(7, value: value ? 1.0f : 0.0f); }
+    }
+
     public sealed unsafe class IK
     {
         private readonly Entity entity;

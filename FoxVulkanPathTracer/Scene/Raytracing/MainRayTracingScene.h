@@ -336,6 +336,9 @@ namespace Fox {
                 // A joint's world matrix as it is posed now (attach things to hands); false: no such joint
                 bool GetJointTransform(Entity entity, const std::string& joint, glm::mat4& world) const;
                 std::vector<std::string> GetJointNames(Entity entity) const;
+                // Morph targets of the entity's model (empty: none) and their weights as they are now
+                std::vector<std::string> GetMorphTargetNames(Entity entity) const;
+                float GetMorphWeight(Entity entity, const std::string& target) const;
                 // New entity: a rigged model with an Animator playing the given clips
                 Entity AddAnimatedModel(const std::string& file, const std::vector<std::string>& clips, const glm::vec3& position);
 
@@ -557,7 +560,12 @@ namespace Fox {
                     bool posed = false;                                  // Given its joints since it was placed
                     Fox::Animation::Pose ikPose;                         // The Animator's pose with the IK applied
                     bool ikApplied = false;                              // Last posed with IK (without: pose it again)
+                    // Morph targets: their weights as given to the GPU, and the waves' clock and random cycle lengths
+                    std::vector<float> morphWeights;
+                    float morphTime = 0.0f;
+                    std::vector<float> morphCycleStart, morphCycleLength;
                 };
+                void UpdateMorphs(float dt);
                 std::unordered_map<Entity, RiggedPlacement> rigged;
                 bool animatorsPlaying = false;
                 std::shared_ptr<Rig> RigOf(const std::string& file, const Fox::Graphics::Geometry::Vulkan::Mesh& model);

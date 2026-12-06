@@ -81,6 +81,7 @@ namespace Fox.Interop
         public delegate* unmanaged<int> PointerOverUI;
         public delegate* unmanaged<int, int> PointerFree;
         public delegate* unmanaged<ulong, int, byte*, float*, ulong, float, float> IKControl;
+        public delegate* unmanaged<ulong, int, byte*, float, float> MorphControl;
     }
 
     [StructLayout(LayoutKind.Sequential)]

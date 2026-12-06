@@ -100,6 +100,8 @@ namespace Fox {
                 skinnedMeshes.clear();
                 bindPose.clear();
                 jointCount = 0;
+                morphDeltas.clear();
+                morphWeightCount = 0;
                 vertexOffset = 0;
                 indexOffset = 0;
                 materialOffset = 0;
@@ -200,6 +202,8 @@ namespace Fox {
                 previousPositionsSSBO = nullptr;
                 bindPoseSSBO = nullptr;
                 jointsSSBO = nullptr;
+                morphDeltasSSBO = nullptr;
+                morphWeightsSSBO = nullptr;
             }
 		
             uint32_t RayTracingScene::AddBLAS(
@@ -964,6 +968,20 @@ namespace Fox {
                 skinned.joints.assign(std::max<size_t>(mesh.bones.size(), 1), identity);
                 jointCount += static_cast<uint32_t>(skinned.joints.size());
 
+                // Morph targets: every target's offsets for every vertex, one after the other
+                skinned.firstMorphDelta = static_cast<uint32_t>(morphDeltas.size());
+                skinned.firstMorphWeight = morphWeightCount;
+                for (const auto& target : mesh.morphs) {
+                    skinned.morphWeights.push_back(target.weight);
+                    for (size_t i = 0; i < mesh.vertices.size(); i++) {
+                        MorphDelta delta{};
+                        if (i < target.positions.size()) std::memcpy(delta.position, &target.positions[i].x, sizeof(float) * 3);
+                        if (i < target.normals.size()) std::memcpy(delta.normal, &target.normals[i].x, sizeof(float) * 3);
+                        morphDeltas.push_back(delta);
+                    }
+                }
+                morphWeightCount += static_cast<uint32_t>(skinned.morphWeights.size());
+
                 for (size_t i = 0; i < mesh.vertices.size(); i++) {
                     const Fox::Graphics::Vulkan::Vertex& vertex = mesh.vertices[i];
                     SkinVertex skinVertex{};
@@ -1271,6 +1289,11 @@ namespace Fox {
                 }
             }
 
+            void RayTracingScene::SetMorphWeights(size_t skinnedMesh, const std::vector<float>& weights) {
+                SkinnedRecord& skinned = skinnedMeshes[skinnedMesh];
+                std::copy_n(weights.begin(), std::min(weights.size(), skinned.morphWeights.size()), skinned.morphWeights.begin());
+            }
+
             void RayTracingScene::SetSkinGrowth(size_t skinnedMesh, float leafFront, float leafSpan) {
                 SkinnedRecord& skinned = skinnedMeshes[skinnedMesh];
                 skinned.leafFront = leafFront;
@@ -1305,7 +1328,8 @@ namespace Fox {
                     }
                     const bool refitted = meshRecords[skinned.record].clusterMesh < 0;
                     skinningPass->Dispatch(cmd, { skinned.firstVertex, skinned.vertexCount, skinned.firstSkinVertex, skinned.firstJoint,
-                        skinned.leafFront, skinned.leafSpan, refitted ? 1.0f : 0.0f, 0.0f });
+                        skinned.leafFront, skinned.leafSpan, refitted ? 1.0f : 0.0f, static_cast<uint32_t>(skinned.morphWeights.size()),
+                        skinned.firstMorphDelta, skinned.firstMorphWeight, 0u, 0u });
                 }
 
                 // The refits read the new vertices, and so do the ray tracing shaders
@@ -1500,6 +1524,15 @@ namespace Fox {
                         const VkDeviceSize offset = sizeof(JointMatrix) * skinned.firstJoint;
                         for (VkDeviceSize done = 0; done < size; done += 65536) {
                             vkCmdUpdateBuffer(cmd, jointsSSBO->GetBuffer().Get(), offset + done, std::min<VkDeviceSize>(65536, size - done), data + done);
+                        }
+                    }
+                }
+                // Their morph target weights
+                if (morphWeightsSSBO) {
+                    for (const SkinnedRecord& skinned : skinnedMeshes) {
+                        if (!skinned.morphWeights.empty()) {
+                            vkCmdUpdateBuffer(cmd, morphWeightsSSBO->GetBuffer().Get(), sizeof(float) * skinned.firstMorphWeight,
+                                sizeof(float) * skinned.morphWeights.size(), skinned.morphWeights.data());
                         }
                     }
                 }
@@ -1785,6 +1818,8 @@ namespace Fox {
                 staticCounts.skinnedMeshes = skinnedMeshes.size();
                 staticCounts.bindPose = bindPose.size();
                 staticCounts.joints = jointCount;
+                staticCounts.morphDeltas = morphDeltas.size();
+                staticCounts.morphWeights = morphWeightCount;
 
                 if (submeshes.size() > MAX_SUBMESHES || materials.size() > MAX_MATERIALS) {
                     throw std::runtime_error("The static scene has more submeshes or materials than the scene buffers hold");
@@ -1997,22 +2032,33 @@ namespace Fox {
                 skinningPass = nullptr;
                 bindPoseSSBO = nullptr;
                 jointsSSBO = nullptr;
+                morphDeltasSSBO = nullptr;
+                morphWeightsSSBO = nullptr;
                 if (skinnedMeshes.empty()) {
                     return;
                 }
 
                 std::vector<JointMatrix> joints;
+                std::vector<float> weights;
                 for (const SkinnedRecord& skinned : skinnedMeshes) {
                     joints.insert(joints.end(), skinned.joints.begin(), skinned.joints.end());
+                    weights.insert(weights.end(), skinned.morphWeights.begin(), skinned.morphWeights.end());
                 }
+                // Never empty (bound either way)
+                std::vector<MorphDelta> deltas = morphDeltas;
+                if (deltas.empty()) deltas.push_back(MorphDelta{});
+                if (weights.empty()) weights.push_back(0.0f);
 
                 using Fox::Graphics::Vulkan::ShaderStorageBuffer;
                 const VkCommandPool pool = commandPool->Get();
                 bindPoseSSBO = ShaderStorageBuffer<SkinVertex>::CreateDeviceLocal(device, physicalDevice, pool, queue, "Skin Bind Pose", bindPose);
                 jointsSSBO = ShaderStorageBuffer<JointMatrix>::CreateDeviceLocal(device, physicalDevice, pool, queue, "Joint Matrices", joints);
+                morphDeltasSSBO = ShaderStorageBuffer<MorphDelta>::CreateDeviceLocal(device, physicalDevice, pool, queue, "Morph Deltas", deltas);
+                morphWeightsSSBO = ShaderStorageBuffer<float>::CreateDeviceLocal(device, physicalDevice, pool, queue, "Morph Weights", weights);
                 skinningPass = std::make_unique<Fox::Graphics::Vulkan::RayTracing::SkinningPass>(device,
                     bindPoseSSBO->GetBufferUnique(), jointsSSBO->GetBufferUnique(), vertexSSBO->GetBufferUnique(),
-                    vertexBuffers.back(), previousPositionsSSBO->GetBufferUnique());
+                    vertexBuffers.back(), previousPositionsSSBO->GetBufferUnique(),
+                    morphDeltasSSBO->GetBufferUnique(), morphWeightsSSBO->GetBufferUnique());
             }
 
             void RayTracingScene::DestroyBLAS(BottomLevelAccelerationStructure& blas) {
@@ -2143,6 +2189,8 @@ namespace Fox {
                 skinnedMeshes.resize(staticCounts.skinnedMeshes);
                 bindPose.resize(staticCounts.bindPose);
                 jointCount = staticCounts.joints;
+                morphDeltas.resize(staticCounts.morphDeltas);
+                morphWeightCount = staticCounts.morphWeights;
                 instances.resize(staticCounts.instances);
                 instanceBlasIndices.resize(staticCounts.instances);
                 instancePlacements.resize(staticCounts.instances);

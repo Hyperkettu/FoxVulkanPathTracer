@@ -126,6 +126,11 @@ namespace Fox {
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKComponent::Goal, name, enabled, type, joints, target, pole, matchRotation, forward,
 			maxAngle, iterations, blendTime, weight)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKComponent, enabled, inEditor, weight, feet, lookAt, aim, goals)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MorphComponent::Weight, target, weight)
+		NLOHMANN_JSON_SERIALIZE_ENUM(MorphComponent::Wave::Shape, {
+			{ MorphComponent::Wave::Shape::Sine, "sine" }, { MorphComponent::Wave::Shape::Pulse, "pulse" } })
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MorphComponent::Wave, target, enabled, shape, period, low, high, pulse, phase, jitter)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MorphComponent, enabled, inEditor, smoothing, weights, waves)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FoliageComponent, enabled, walkThrough, strength, maxAngle, frequency, damping, margin,
 			height, maxChain)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DecalComponent, enabled, image, normalMap, color, opacity, size, roughness,
@@ -761,6 +766,18 @@ namespace Fox {
 						},
 					},
 					{
+						"morph",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::MorphComponent* morph = graph.GetRegistry().TryGet<Fox::Scene::MorphComponent>(entity);
+							if (!morph) return false;
+							j = *morph;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::MorphComponent>(entity, j.get<Fox::Scene::MorphComponent>());
+						},
+					},
+					{
 						"foliage",
 						[](const SceneGraph& graph, Entity entity, json& j) {
 							const Fox::Scene::FoliageComponent* foliage = graph.GetRegistry().TryGet<Fox::Scene::FoliageComponent>(entity);
@@ -1266,6 +1283,7 @@ namespace Fox {
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::IKComponent>(graph,
 					[](const Fox::Scene::IKComponent&, const Fox::Scene::IKComponent&) { return true; },
 					[](const Fox::Scene::IKComponent&, Fox::Scene::IKComponent& value) { value.state = Fox::Scene::IKComponent::State{}; }));
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::MorphComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::FoliageComponent>(graph,
 					[](const Fox::Scene::FoliageComponent&, const Fox::Scene::FoliageComponent&) { return true; },
 					[](const Fox::Scene::FoliageComponent&, Fox::Scene::FoliageComponent& value) {
