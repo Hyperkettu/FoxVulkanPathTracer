@@ -108,6 +108,12 @@ namespace Fox {
 						ResetHistory(); // The camera jumped
 					}
 				}
+				if (shell.IsOpen(Window::Cutscenes)) {
+					shell.Place(Window::Cutscenes, uiScale);
+					if (cutsceneEditor.Draw(scene, *camera, shell.OpenFlag(Window::Cutscenes), uiScale)) {
+						ResetHistory(); // The camera jumped
+					}
+				}
 				if (shell.IsOpen(Window::Terrain)) {
 					shell.Place(Window::Terrain, uiScale);
 					terrainEditor.Draw(scene, GizmoView(), MouseInDisplayPixels(), ImGui::GetIO().WantCaptureMouse, shell.OpenFlag(Window::Terrain), uiScale);
@@ -717,6 +723,7 @@ namespace Fox {
 				windowItem(Window::Terrain, "Terrain", "", "sculpt paint");
 				windowItem(Window::MeshPaint, "Mesh Paint", "", "scatter paint trees models density foliage");
 				windowItem(Window::Camera, "Camera Paths", "", "flight keys");
+				windowItem(Window::Cutscenes, "Cutscenes", "", "cinematic timeline sequence camera shots subtitles events");
 				windowItem(Window::Profiler, "GPU Profiler", "", "performance timing frame triangles memory statistics stats");
 				windowItem(Window::Input, "Input Actions", "", "keys bindings controls jump axis rebind");
 				windowItem(Window::Log, "Log", "", "console output messages errors warnings print editor.log");

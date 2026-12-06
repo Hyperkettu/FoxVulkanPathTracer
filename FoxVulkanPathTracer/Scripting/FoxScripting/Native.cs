@@ -82,6 +82,8 @@ namespace Fox.Interop
         public delegate* unmanaged<int, int> PointerFree;
         public delegate* unmanaged<ulong, int, byte*, float*, ulong, float, float> IKControl;
         public delegate* unmanaged<ulong, int, byte*, float, float> MorphControl;
+        public delegate* unmanaged<int, byte*, float, float> CutsceneControl;
+        public delegate* unmanaged<byte*, int, int> GetPlayingCutscene;
     }
 
     [StructLayout(LayoutKind.Sequential)]

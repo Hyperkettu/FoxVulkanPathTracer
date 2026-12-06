@@ -88,6 +88,51 @@ namespace Fox {
 			return buttonsShown;
 		}
 
+		void DrawCutsceneOverlay(Fox::Scene::RayTracing::MainRayTracingScene& scene, ImDrawList* list, ImVec2 display) {
+			const auto overlay = scene.GetCutsceneOverlay();
+			if (overlay.letterbox > 0.0f) {
+				const float bar = std::floor(display.y * overlay.letterbox);
+				list->AddRectFilled(ImVec2(0.0f, 0.0f), ImVec2(display.x, bar), IM_COL32(0, 0, 0, 255));
+				list->AddRectFilled(ImVec2(0.0f, display.y - bar), ImVec2(display.x, display.y), IM_COL32(0, 0, 0, 255));
+			}
+			// The subtitle: centred low on the screen (in the lower bar when there is one), the speaker's name before it
+			if (!overlay.text.empty()) {
+				ImFont* font = ImGui::GetFont();
+				const float size = std::max(display.y * 0.032f, 14.0f);
+				const std::string speaker = overlay.speaker.empty() ? std::string() : overlay.speaker + ":  ";
+				const float wrap = display.x * 0.7f;
+				const ImVec2 speakerSize = font->CalcTextSizeA(size, FLT_MAX, 0.0f, speaker.c_str());
+				const ImVec2 textSize = font->CalcTextSizeA(size, FLT_MAX, wrap - speakerSize.x, overlay.text.c_str());
+				const float width = speakerSize.x + textSize.x;
+				const float bar = display.y * std::max(overlay.letterbox, 0.0f);
+				const float y = bar > textSize.y * 1.3f ? display.y - bar * 0.5f - textSize.y * 0.5f : display.y * 0.86f - textSize.y;
+				const float x = (display.x - width) * 0.5f;
+				if (bar <= textSize.y * 1.3f) {
+					list->AddRectFilled(ImVec2(x - size * 0.6f, y - size * 0.3f), ImVec2(x + width + size * 0.6f, y + textSize.y + size * 0.3f),
+						IM_COL32(0, 0, 0, 150), size * 0.3f);
+				}
+				for (int shadow = 1; shadow >= 0; shadow--) {
+					const ImVec2 offset(shadow * 2.0f, shadow * 2.0f);
+					if (!speaker.empty()) {
+						list->AddText(font, size, ImVec2(x + offset.x, y + offset.y), shadow ? IM_COL32(0, 0, 0, 200) : IM_COL32(255, 200, 90, 255), speaker.c_str());
+					}
+					list->AddText(font, size, ImVec2(x + speakerSize.x + offset.x, y + offset.y), shadow ? IM_COL32(0, 0, 0, 200) : IM_COL32(255, 255, 255, 255),
+						overlay.text.c_str(), nullptr, wrap - speakerSize.x);
+				}
+			}
+			if (overlay.playing && overlay.skippable) {
+				const float size = std::max(display.y * 0.018f, 11.0f);
+				const char* hint = "Space: skip";
+				const ImVec2 hintSize = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, hint);
+				const float bar = display.y * overlay.letterbox;
+				list->AddText(ImGui::GetFont(), size, ImVec2(display.x - hintSize.x - size, std::max(bar * 0.5f - hintSize.y * 0.5f, size * 0.5f)),
+					IM_COL32(255, 255, 255, 140), hint);
+			}
+			if (overlay.fade > 0.0f) {
+				list->AddRectFilled(ImVec2(0.0f, 0.0f), display, IM_COL32(0, 0, 0, static_cast<int>(glm::clamp(overlay.fade, 0.0f, 1.0f) * 255.0f)));
+			}
+		}
+
 		bool PointerOverButton() {
 			return pointerOverButton;
 		}

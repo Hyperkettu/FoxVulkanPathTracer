@@ -730,6 +730,8 @@ namespace Fox {
 						}
 					});
 				}
+				// Cutscene: its events and glides, and the input taken from the scripts while it blocks it
+				UpdateCutscene(step);
 				if (physicsPlaying) {
 					UpdateScripts(step);
 					graph.UpdateTransforms();

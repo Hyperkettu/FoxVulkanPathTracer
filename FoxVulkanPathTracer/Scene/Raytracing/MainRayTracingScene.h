@@ -141,6 +141,32 @@ namespace Fox {
                 // Camera paths (saved with the scene) and the camera's flight
                 Fox::Scene::CameraManager& GetCameraManager() { return cameraManager; }
 
+                // --- Cutscenes (Scene/Cutscene.h, saved with the scene; MainRayTracingSceneCutscene.cpp) ---
+                // Played while the game plays: one at a time; playing another ends the one playing
+                std::vector<Fox::Scene::Cutscene>& GetCutscenes() { return cutscenes; }
+                int FindCutscene(const std::string& name) const;
+                bool PlayCutscene(int index);                    // False: no such cutscene, or the game is not playing
+                void StopCutscene();                             // Ends it where it is
+                void SkipCutscene();                             // To its end: what is left happens at once
+                void PauseCutscene(bool paused) { cutscenePlayer.paused = paused; }
+                bool IsCutscenePlaying() const { return cutscenePlayer.index >= 0; }
+                bool IsCutscenePaused() const { return cutscenePlayer.paused; }
+                int GetPlayingCutsceneIndex() const { return cutscenePlayer.index; }
+                std::string GetPlayingCutscene() const;
+                float GetCutsceneTime() const { return cutscenePlayer.time; }
+                void SeekCutscene(float time) { cutscenePlayer.time = std::max(time, 0.0f); }
+                // What the camera looks through while one plays (false: none plays, or it has no camera keys)
+                bool GetCutsceneView(Fox::Scene::Cutscene::View& view);
+                // A cutscene's camera at a time (the editor's preview)
+                bool CutsceneViewAt(int index, float time, Fox::Scene::Cutscene::View& view);
+                // Drawn over the image: letterbox bars (fraction of the screen each), black (0..1), the subtitle
+                struct CutsceneOverlay {
+                    bool playing = false, hideUI = false, skippable = false;
+                    float letterbox = 0.0f, fade = 0.0f;
+                    std::string speaker, text;
+                };
+                CutsceneOverlay GetCutsceneOverlay() const;
+
                 // --- Terrain: in place of the ground plane while environment.terrain is on (see Editor/TerrainEditor) ---
                 Fox::Scene::Terrain& GetTerrain() { return terrain; }
                 bool IsTerrainPlaced() const { return terrainPlaced; }
@@ -761,6 +787,24 @@ namespace Fox {
                 void ForgetStalePlacements();
                 Environment environment;
                 Fox::Scene::CameraManager cameraManager;
+                std::vector<Fox::Scene::Cutscene> cutscenes;
+                struct CutscenePlayer {
+                    int index = -1;
+                    float time = 0.0f;
+                    bool paused = false;
+                    bool wasPlaying = false;
+                    std::vector<size_t> order;   // Its events by time
+                    size_t nextEvent = 0;
+                    struct Glide { Entity entity; Fox::Scene::Transform from, to; float start, duration; };
+                    std::vector<Glide> glides;
+                    struct Subtitle { std::string speaker, text; float until = 0.0f; } subtitle;
+                    float afterFade = 0.0f, afterFadeLength = 0.0f; // Back from black after it
+                    std::unordered_map<std::string, Entity> entities; // Found by name
+                } cutscenePlayer;
+                void UpdateCutscene(float dt);
+                void EndCutscene(bool skipped);
+                void FireCutsceneEvent(const Fox::Scene::Cutscene& cutscene, const Fox::Scene::CutsceneEvent& event, bool skipping);
+                Entity FindCutsceneEntity(const std::string& name);
                 Fox::Scene::Terrain terrain;
                 size_t terrainSurface = 0;
                 bool terrainPlaced = false;

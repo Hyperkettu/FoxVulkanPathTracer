@@ -15,7 +15,9 @@
 //   ],
 //   "cameraPaths": [ { "name": "Path 1", "speed": 4, "ease": 1.5, "loop": false, "lookAlongPath": false,
 //                      "keys": [ { "position": [x, y, z], "target": [x, y, z] }, ... ] } ],
-//   "activeCameraPath": 0
+//   "activeCameraPath": 0,
+//   "cutscenes": [ { "name": "Intro", "duration": 12, "camera": [ { "time": 0, "position": [...], "target": [...] }, ... ],
+//                    "events": [ { "time": 1, "type": "animation", "entity": "Fox", "name": "Walk" }, ... ] } ]
 // }
 //
 // Entities are listed parents first; "parent" is the index of the parent in the list (-1 or missing: a root), and
@@ -193,6 +195,22 @@ namespace Fox {
 			normalGreenUp, tiling, tint, roughnessScale, normalStrength)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainSettings, size, resolution, blendResolution, position, blendSoftness, layers)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraPath, name, speed, ease, loop, lookAlongPath, keys)
+		NLOHMANN_JSON_SERIALIZE_ENUM(CutsceneCameraKey::Ease, {
+			{ CutsceneCameraKey::Ease::Smooth, "smooth" }, { CutsceneCameraKey::Ease::Linear, "linear" },
+			{ CutsceneCameraKey::Ease::In, "in" }, { CutsceneCameraKey::Ease::Out, "out" } })
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CutsceneCameraKey, time, cut, ease, position, target, fov, positionEntity, lookAt, path)
+		NLOHMANN_JSON_SERIALIZE_ENUM(CutsceneEvent::Type, {
+			{ CutsceneEvent::Type::Script, "script" }, { CutsceneEvent::Type::Animation, "animation" },
+			{ CutsceneEvent::Type::StopAnimation, "stopAnimation" }, { CutsceneEvent::Type::WalkTo, "walkTo" },
+			{ CutsceneEvent::Type::MoveTo, "moveTo" }, { CutsceneEvent::Type::Teleport, "teleport" },
+			{ CutsceneEvent::Type::LookAt, "lookAt" }, { CutsceneEvent::Type::StopLooking, "stopLooking" },
+			{ CutsceneEvent::Type::Morph, "morph" }, { CutsceneEvent::Type::Sound, "sound" },
+			{ CutsceneEvent::Type::StopSound, "stopSound" }, { CutsceneEvent::Type::Subtitle, "subtitle" },
+			{ CutsceneEvent::Type::Show, "show" }, { CutsceneEvent::Type::Hide, "hide" } })
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CutsceneEvent, time, type, entity, target, name, position, rotation, value,
+			duration, fade, loop)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cutscene, name, duration, playOnStart, skippable, letterbox, letterboxSize, hideUI,
+			blockInput, fadeIn, fadeOut, camera, events)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SurfaceMaterial,
 			color, roughness, metallic, transmission, ior, attenuationColor, attenuationDistance, emission, emissionStrength, emissionMap)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SurfaceTextures,
@@ -1154,6 +1172,7 @@ namespace Fox {
 				}
 				file["cameraPaths"] = cameraManager.GetPaths();
 				file["activeCameraPath"] = cameraManager.GetActivePath();
+				file["cutscenes"] = cutscenes;
 				if (fromSnapshot) {
 					file["entities"] = json::parse(playScene->entities);
 					file["treeAssets"] = json::parse(playScene->treeAssets);
@@ -1486,6 +1505,7 @@ namespace Fox {
 				Environment newEnvironment;
 				CameraPose newCamera;
 				std::vector<Fox::Scene::CameraPath> newPaths;
+				std::vector<Fox::Scene::Cutscene> newCutscenes;
 				int newActivePath = 0;
 				Fox::Scene::Terrain newTerrain;
 				try {
@@ -1503,6 +1523,7 @@ namespace Fox {
 					}
 					newPaths = file.value("cameraPaths", std::vector<Fox::Scene::CameraPath>{});
 					newActivePath = file.value("activeCameraPath", 0);
+					newCutscenes = file.value("cutscenes", std::vector<Fox::Scene::Cutscene>{});
 					newCamera = file.value("camera", CameraPose{});
 					newEnvironment = file.value("environment", Environment{});
 
@@ -1546,6 +1567,8 @@ namespace Fox {
 				}
 				cameraManager.Clear();
 				cameraManager.GetPaths() = std::move(newPaths);
+				cutscenes = std::move(newCutscenes);
+				cutscenePlayer = CutscenePlayer{};
 				cameraManager.SetActivePath(newActivePath);
 				camera = newCamera;
 				pendingCamera = newCamera; // The renderer moves the camera there (TakePendingCamera)

@@ -200,9 +200,12 @@ namespace Fox
                 string clip = Marshal.PtrToStringUTF8((IntPtr)detail) ?? "";
                 foreach (Instance instance in instances.Values.ToArray())
                 {
-                    if (instance.Entity != self || !instance.Started || instance.Faulted) continue;
+                    if ((entity != 0 && instance.Entity != self) || !instance.Started || instance.Faulted) continue;
                     Script script = instance.Script;
                     if (kind == 0) Call(instance, "OnAnimationEvent", () => script.OnAnimationEvent(eventName, clip));
+                    else if (kind == 1) Call(instance, "OnCutsceneEvent", () => script.OnCutsceneEvent(eventName, clip));
+                    else if (kind == 2) Call(instance, "OnCutsceneStart", () => script.OnCutsceneStart(eventName));
+                    else if (kind == 3) Call(instance, "OnCutsceneEnd", () => script.OnCutsceneEnd(eventName, clip == "skipped"));
                 }
             }
             catch (Exception e)

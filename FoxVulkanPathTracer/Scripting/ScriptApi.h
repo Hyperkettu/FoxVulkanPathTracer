@@ -52,6 +52,21 @@ namespace Fox {
 			Count,
 		};
 
+		// Cutscenes from scripts (NativeApi::CutsceneControl); name: a cutscene of the scene
+		enum class CutsceneAction : int32_t {
+			Play = 0,   // name; 1 if it started (the game is playing and there is such a cutscene)
+			Stop,       // Ends the playing one where it is
+			Skip,       // To its end: what is left happens at once
+			Pause,      // value != 0: paused, 0: going on
+			IsPlaying,  // name: that one (else any)
+			Time,       // Seconds into the playing one
+			Duration,   // name: of that one (else the playing one)
+			Exists,     // name
+			Count,
+			Seek,       // value: seconds into the playing one (events before it do not happen)
+			IsPaused,
+		};
+
 		// Destructibles from scripts (NativeApi::DestructibleControl)
 		enum class DestructibleAction : int32_t {
 			BreakAll = 0, // Every piece off (playing); returns how many broke
@@ -227,6 +242,9 @@ namespace Fox {
 			float (*IKControl)(uint64_t entity, int32_t action, const char* name, const float* vec3, uint64_t other, float value);
 			// Morph targets (MorphAction)
 			float (*MorphControl)(uint64_t entity, int32_t action, const char* name, float value);
+			// Cutscenes (CutsceneAction), and the name of the one playing (its length; 0: none)
+			float (*CutsceneControl)(int32_t action, const char* name, float value);
+			int32_t (*GetPlayingCutscene)(char* buffer, int32_t capacity);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)
@@ -240,7 +258,9 @@ namespace Fox {
 			int32_t (*GetInfo)(char* buffer, int32_t capacity);  // JSON of classes, fields and errors (see Host.GetInfo)
 			// A contact or trigger began or ended for the entity (ContactKind): data7 = point, normal (away from other), speed
 			void (*Contact)(uint64_t entity, int32_t kind, uint64_t other, const float* data7);
-			// A named event of the entity: kind 0, an animation event (name; detail: the clip)
+			// A named event of the entity: kind 0, an animation event (name; detail: the clip); kind 1, a cutscene's
+			// event (detail: the cutscene); 2 a cutscene started (name), 3 it ended (detail "skipped" if it was).
+			// entity 0: every script hears it
 			void (*Event)(uint64_t entity, int32_t kind, const char* name, const char* detail);
 		};
 	}

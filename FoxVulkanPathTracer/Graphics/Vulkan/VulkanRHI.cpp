@@ -1630,8 +1630,12 @@ if (!gbuffer) {
 					else if (raytracingScene->IsHoldingCloth()) {
 						raytracingScene->DragCloth(rayOrigin, rayDirection);
 					}
-					Fox::UI::DrawGameUI(*raytracingScene, ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize, ImGui::GetIO().DeltaTime,
-						[this](int index) { return ImGuiTexture(index); }, rayOrigin, rayDirection);
+					// A cutscene may hide the game's UI; its own bars, fades and subtitles go over everything of the game
+					if (!raytracingScene->GetCutsceneOverlay().hideUI) {
+						Fox::UI::DrawGameUI(*raytracingScene, ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize, ImGui::GetIO().DeltaTime,
+							[this](int index) { return ImGuiTexture(index); }, rayOrigin, rayDirection);
+					}
+					Fox::UI::DrawCutsceneOverlay(*raytracingScene, ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize);
 				}
 
 				if (editMode) {
@@ -1843,13 +1847,29 @@ if (!gbuffer) {
 			}
 
 			bool VulkanRHI::LooksThroughGameCamera() const {
-				// A camera path playing (a script's cutscene) is looked through instead, until it ends or stops
+				// A camera path playing (a script's cutscene) is looked through instead, until it ends or stops. A
+				// cutscene with camera keys is looked through before either.
+				if (raytracingScene && raytracingScene->IsPlaying() && !cameraEjected && raytracingScene->IsCutscenePlaying()) {
+					Fox::Scene::Cutscene::View view;
+					if (raytracingScene->GetCutsceneView(view)) return true;
+				}
 				return raytracingScene && raytracingScene->IsPlaying() && !cameraEjected && raytracingScene->FindGameCamera()
 					&& !raytracingScene->GetCameraManager().IsPlaying();
 			}
 
 			void VulkanRHI::FollowGameCamera() {
 				if (!LooksThroughGameCamera()) {
+					return;
+				}
+				if (Fox::Scene::Cutscene::View view; raytracingScene->IsCutscenePlaying() && raytracingScene->GetCutsceneView(view)) {
+					auto& camera = Managers::SceneManager::Get().GetCurrentScene()->GetMainCamera();
+					// A hard cut: what the image accumulated is of another view
+					if (glm::distance(camera->GetPosition(), view.position) > 1.5f || glm::dot(camera->GetForward(), view.forward) < 0.85f) {
+						ResetHistory();
+					}
+					camera->SetPosition(view.position);
+					camera->SetCameraTarget(view.position + view.forward);
+					camera->SetFov(glm::radians(glm::clamp(view.fov, 5.0f, 170.0f)));
 					return;
 				}
 				const auto entity = raytracingScene->FindGameCamera();

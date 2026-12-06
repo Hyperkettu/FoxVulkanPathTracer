@@ -801,6 +801,43 @@ namespace Fox {
 					}
 				}
 
+				static float CutsceneControl(int32_t action, const char* name, float value) {
+					using Action = Fox::Scripting::CutsceneAction;
+					const std::string wanted = name ? name : "";
+					const int found = scene->FindCutscene(wanted);
+					switch (static_cast<Action>(action)) {
+					case Action::Play:
+						if (found < 0) {
+							std::cout << "Scripts: Cutscenes.Play(\"" << wanted << "\"): no cutscene of that name\n";
+							return 0.0f;
+						}
+						return scene->PlayCutscene(found) ? 1.0f : 0.0f;
+					case Action::Stop: scene->StopCutscene(); return 1.0f;
+					case Action::Skip: scene->SkipCutscene(); return 1.0f;
+					case Action::Pause: scene->PauseCutscene(value != 0.0f); return 1.0f;
+					case Action::IsPlaying:
+						return scene->IsCutscenePlaying() && (wanted.empty() || scene->GetPlayingCutscene() == wanted) ? 1.0f : 0.0f;
+					case Action::Time: return scene->IsCutscenePlaying() ? scene->GetCutsceneTime() : 0.0f;
+					case Action::Duration: {
+						const int index = wanted.empty() ? scene->GetPlayingCutsceneIndex() : found;
+						return index >= 0 ? scene->GetCutscenes()[index].duration : 0.0f;
+					}
+					case Action::Exists: return found >= 0 ? 1.0f : 0.0f;
+					case Action::Count: return static_cast<float>(scene->GetCutscenes().size());
+					case Action::Seek: scene->SeekCutscene(value); return 1.0f;
+					case Action::IsPaused: return scene->IsCutscenePaused() ? 1.0f : 0.0f;
+					default: return 0.0f;
+					}
+				}
+				static int32_t GetPlayingCutscene(char* buffer, int32_t capacity) {
+					if (!buffer || capacity <= 0) return 0;
+					const std::string name = scene->GetPlayingCutscene();
+					const int32_t length = static_cast<int32_t>(std::min<size_t>(name.size(), static_cast<size_t>(capacity - 1)));
+					std::memcpy(buffer, name.data(), length);
+					buffer[length] = 0;
+					return length;
+				}
+
 				static float MorphControl(uint64_t id, int32_t action, const char* name, float value) {
 					Entity e;
 					if (!Valid(id, e)) return 0.0f;
@@ -1055,6 +1092,8 @@ namespace Fox {
 				api.PointerFree = ScriptBindings::PointerFree;
 				api.IKControl = ScriptBindings::IKControl;
 				api.MorphControl = ScriptBindings::MorphControl;
+				api.CutsceneControl = ScriptBindings::CutsceneControl;
+				api.GetPlayingCutscene = ScriptBindings::GetPlayingCutscene;
 
 				// The game's named input
 				std::string inputError;

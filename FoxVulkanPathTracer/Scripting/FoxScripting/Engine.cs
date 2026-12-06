@@ -42,6 +42,12 @@ namespace Fox
         public virtual void OnBreak(BreakInfo info) { }
         /// <summary>Its Animator's clip passed one of its events (a footstep): the event's name and the clip's</summary>
         public virtual void OnAnimationEvent(string name, string clip) { }
+        /// <summary>A cutscene reached one of its script events (sent to this entity, or to every script): the event's name and the cutscene's</summary>
+        public virtual void OnCutsceneEvent(string name, string cutscene) { }
+        /// <summary>A cutscene started playing (every script hears it)</summary>
+        public virtual void OnCutsceneStart(string cutscene) { }
+        /// <summary>A cutscene ended: played to its end, stopped, or skipped by the player</summary>
+        public virtual void OnCutsceneEnd(string cutscene, bool skipped) { }
 
         // Shortcuts to its entity
         public Vector3 Position { get => Entity.Position; set => Entity.Position = value; }
@@ -628,6 +634,45 @@ namespace Fox
 
     /// <summary>The scene's camera paths (the Camera Paths window). While one plays, it is what the game looks through
     /// (a cutscene); when it ends or stops, the game's camera again.</summary>
+    /// <summary>
+    /// The scene's cutscenes (made in the editor: Window > Cutscenes): timelines of camera shots and events that play
+    /// while the player watches. One plays at a time; while it blocks input scripts see no keys or clicks. Scripts hear
+    /// OnCutsceneStart, OnCutsceneEvent and OnCutsceneEnd.
+    /// </summary>
+    public static unsafe class Cutscenes
+    {
+        private static float Control(int action, string name = null, float value = 0.0f)
+        {
+            fixed (byte* n = Native.Utf8(name ?? "")) return Native.Api->CutsceneControl(action, n, value);
+        }
+
+        /// <summary>Plays the cutscene of that name (ending one playing). False if there is none, or the game is not playing.</summary>
+        public static bool Play(string name) => Control(0, name) != 0.0f;
+        /// <summary>Ends the playing one where it is</summary>
+        public static void Stop() => Control(1);
+        /// <summary>Skips to its end: what is left happens at once (characters are put where they were going)</summary>
+        public static void Skip() => Control(2);
+        public static bool Paused { get => Control(10) != 0.0f; set => Control(3, null, value ? 1.0f : 0.0f); }
+        /// <summary>A cutscene plays (of that name, if given)</summary>
+        public static bool IsPlaying(string name = null) => Control(4, name) != 0.0f;
+        /// <summary>Seconds into the playing one</summary>
+        public static float Time { get => Control(5); set => Control(9, null, value); }
+        /// <summary>Seconds the cutscene of that name lasts (else the playing one)</summary>
+        public static float Duration(string name = null) => Control(6, name);
+        public static bool Exists(string name) => Control(7, name) != 0.0f;
+        public static int Count => (int)Control(8);
+        /// <summary>The name of the one playing ("" when none)</summary>
+        public static string Current
+        {
+            get
+            {
+                byte* buffer = stackalloc byte[256];
+                int length = Native.Api->GetPlayingCutscene(buffer, 256);
+                return length > 0 ? System.Text.Encoding.UTF8.GetString(buffer, length) : "";
+            }
+        }
+    }
+
     public static unsafe class CameraPaths
     {
         private static float Control(int action, string name = null, float value = 0.0f)

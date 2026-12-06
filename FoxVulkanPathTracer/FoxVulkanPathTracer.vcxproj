@@ -286,7 +286,9 @@
     <ClCompile Include="Editor\TreeEditor.cpp" />
     <ClCompile Include="Editor\SceneEditor.cpp" />
     <ClCompile Include="Editor\CameraEditor.cpp" />
+    <ClCompile Include="Editor\CutsceneEditor.cpp" />
     <ClCompile Include="Scene\CameraManager.cpp" />
+    <ClCompile Include="Scene\Cutscene.cpp" />
     <ClCompile Include="Scene\Terrain.cpp" />
     <ClCompile Include="Editor\TerrainEditor.cpp" />
     <ClCompile Include="Scene\SceneFile.cpp" />
@@ -354,6 +356,7 @@
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneAnimation.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneIK.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneFoliage.cpp" />
+    <ClCompile Include="Scene\Raytracing\MainRayTracingSceneCutscene.cpp" />
     <ClCompile Include="Scene\Fracture.cpp" />
     <ClCompile Include="Scene\Cloth.cpp" />
     <ClCompile Include="Graphics\Vulkan\Raytracing\HybridRasterPass.cpp" />
@@ -436,6 +439,8 @@
     <ClInclude Include="Scene\ECS\Registry.h" />
     <ClInclude Include="Scene\ECS\Components.h" />
     <ClInclude Include="Editor\CameraEditor.h" />
+    <ClInclude Include="Editor\CutsceneEditor.h" />
+    <ClInclude Include="Scene\Cutscene.h" />
     <ClInclude Include="Scene\CameraManager.h" />
     <ClInclude Include="Scene\Terrain.h" />
     <ClInclude Include="Editor\TerrainEditor.h" />

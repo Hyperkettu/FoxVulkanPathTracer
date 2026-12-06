@@ -119,6 +119,449 @@
       "speed": 9.0
     }
   ],
+  "cutscenes": [
+    {
+      "name": "Meet Jelly",
+      "duration": 15.0,
+      "playOnStart": false,
+      "skippable": true,
+      "letterbox": true,
+      "letterboxSize": 0.11,
+      "hideUI": true,
+      "blockInput": true,
+      "fadeIn": 0.6,
+      "fadeOut": 0.8,
+      "camera": [
+        {
+          "time": 0.0,
+          "cut": false,
+          "ease": "smooth",
+          "position": [
+            25.0,
+            6.607,
+            15.0
+          ],
+          "target": [
+            -0.6,
+            0.7,
+            0.5
+          ],
+          "fov": 50,
+          "positionEntity": "",
+          "lookAt": "HyperFox",
+          "path": ""
+        },
+        {
+          "time": 3.6,
+          "cut": false,
+          "ease": "smooth",
+          "position": [
+            26.9,
+            4.607,
+            17.3
+          ],
+          "target": [
+            -0.6,
+            0.8,
+            0.5
+          ],
+          "fov": 45,
+          "positionEntity": "",
+          "lookAt": "HyperFox",
+          "path": ""
+        },
+        {
+          "time": 3.7,
+          "cut": true,
+          "ease": "smooth",
+          "position": [
+            30.55,
+            3.707,
+            20.45
+          ],
+          "target": [
+            0,
+            0.42,
+            0
+          ],
+          "fov": 40,
+          "positionEntity": "",
+          "lookAt": "Jelly (morph example)",
+          "path": ""
+        },
+        {
+          "time": 7.4,
+          "cut": false,
+          "ease": "smooth",
+          "position": [
+            30.3,
+            3.607,
+            20.6
+          ],
+          "target": [
+            0,
+            0.42,
+            0
+          ],
+          "fov": 36,
+          "positionEntity": "",
+          "lookAt": "Jelly (morph example)",
+          "path": ""
+        },
+        {
+          "time": 7.5,
+          "cut": true,
+          "ease": "smooth",
+          "position": [
+            28.15,
+            2.78,
+            21.35
+          ],
+          "target": [
+            0,
+            1.45,
+            0
+          ],
+          "fov": 42,
+          "positionEntity": "",
+          "lookAt": "HyperFox",
+          "path": ""
+        },
+        {
+          "time": 10.4,
+          "cut": false,
+          "ease": "smooth",
+          "position": [
+            28.3,
+            2.83,
+            21.1
+          ],
+          "target": [
+            0,
+            1.4,
+            0
+          ],
+          "fov": 38,
+          "positionEntity": "",
+          "lookAt": "HyperFox",
+          "path": ""
+        },
+        {
+          "time": 10.5,
+          "cut": true,
+          "ease": "smooth",
+          "position": [
+            32.0,
+            3.907,
+            18.2
+          ],
+          "target": [
+            -0.2,
+            0.7,
+            0.2
+          ],
+          "fov": 45,
+          "positionEntity": "",
+          "lookAt": "HyperFox",
+          "path": ""
+        },
+        {
+          "time": 15.0,
+          "cut": false,
+          "ease": "smooth",
+          "position": [
+            35.0,
+            7.107,
+            15.0
+          ],
+          "target": [
+            -0.2,
+            0.6,
+            0.4
+          ],
+          "fov": 50,
+          "positionEntity": "",
+          "lookAt": "HyperFox",
+          "path": ""
+        }
+      ],
+      "events": [
+        {
+          "time": 0.4,
+          "type": "walkTo",
+          "entity": "HyperFox",
+          "target": "",
+          "name": "",
+          "position": [
+            29.4,
+            2.107,
+            20.4
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 1.0,
+          "duration": 2.0,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 1.2,
+          "type": "lookAt",
+          "entity": "HyperFox",
+          "target": "Jelly (morph example)",
+          "name": "",
+          "position": [
+            0,
+            0.45,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 1.0,
+          "duration": 2.0,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 3.9,
+          "type": "morph",
+          "entity": "Jelly (morph example)",
+          "target": "",
+          "name": "Smile",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 1.0,
+          "duration": 2.0,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 4.0,
+          "type": "subtitle",
+          "entity": "",
+          "target": "Jelly",
+          "name": "Oh! A fox! Hello there!",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 1.0,
+          "duration": 3.2,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 5.6,
+          "type": "morph",
+          "entity": "Jelly (morph example)",
+          "target": "",
+          "name": "Blink",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 1.0,
+          "duration": 2.0,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 5.8,
+          "type": "morph",
+          "entity": "Jelly (morph example)",
+          "target": "",
+          "name": "Blink",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 0.0,
+          "duration": 2.0,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 7.6,
+          "type": "subtitle",
+          "entity": "",
+          "target": "HyperFox",
+          "name": "Hi, little one. Want to come along on an adventure?",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 1.0,
+          "duration": 2.8,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 8.2,
+          "type": "morph",
+          "entity": "Jelly (morph example)",
+          "target": "",
+          "name": "Puff",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 1.0,
+          "duration": 2.0,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 10.6,
+          "type": "morph",
+          "entity": "Jelly (morph example)",
+          "target": "",
+          "name": "Puff",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 0.0,
+          "duration": 2.0,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 10.6,
+          "type": "moveTo",
+          "entity": "Jelly (morph example)",
+          "target": "",
+          "name": "",
+          "position": [
+            29.15,
+            2.039,
+            20.95
+          ],
+          "rotation": [
+            0,
+            200,
+            0
+          ],
+          "value": 1.0,
+          "duration": 1.6,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 11.2,
+          "type": "subtitle",
+          "entity": "",
+          "target": "Jelly",
+          "name": "Yay! Let's go!",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 1.0,
+          "duration": 2.6,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 13.5,
+          "type": "script",
+          "entity": "",
+          "target": "",
+          "name": "JellyJoined",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 1.0,
+          "duration": 2.0,
+          "fade": 0.25,
+          "loop": -1
+        },
+        {
+          "time": 14.2,
+          "type": "lookAt",
+          "entity": "HyperFox",
+          "target": "Fox camera",
+          "name": "",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "value": 1.0,
+          "duration": 2.0,
+          "fade": 0.25,
+          "loop": -1
+        }
+      ]
+    }
+  ],
   "entities": [
     {
       "active": true,
@@ -8338,6 +8781,19 @@
               "pulse": 0.25,
               "phase": 0.5,
               "jitter": 0.0
+            }
+          ]
+        },
+        "script": {
+          "enabled": true,
+          "scripts": [
+            {
+              "class": "CutsceneTrigger",
+              "fields": {
+                "cutscene": "Meet Jelly",
+                "radius": "1.2",
+                "trigger": "HyperFox"
+              }
             }
           ]
         },

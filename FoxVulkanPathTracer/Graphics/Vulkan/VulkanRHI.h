@@ -245,6 +245,7 @@ namespace Fox {
 				InputCapture inputCapture;
 				bool CapturingInput() const { return inputCapture.action >= 0 || inputCapture.axis >= 0; }
 				Fox::Editor::CameraEditor cameraEditor;
+				Fox::Editor::CutsceneEditor cutsceneEditor;
 				Fox::Editor::TerrainEditor terrainEditor;
 				uint32_t textureVersion = 0;     // Of the scene's texture library, when the descriptors were written
 				bool editMode = false;

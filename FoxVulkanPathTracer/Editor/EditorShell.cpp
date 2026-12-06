@@ -42,6 +42,7 @@ namespace Fox {
 			case Window::Terrain: return "Terrain";
 			case Window::MeshPaint: return "Mesh Paint";
 			case Window::Camera: return "Camera";
+			case Window::Cutscenes: return "Cutscenes";
 			case Window::Controls: return "Controls";
 			case Window::Input: return "Input Actions";
 			case Window::Profiler: return "GPU Profiler";
