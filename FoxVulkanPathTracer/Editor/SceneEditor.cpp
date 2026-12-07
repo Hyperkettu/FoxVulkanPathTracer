@@ -100,6 +100,57 @@ namespace Fox {
 			ImGui::SameLine();
 			ImGui::TextDisabled("Saved with the scene");
 
+			// Time of day: the sun on its path, the moon at night, the sky darkening after sunset (live)
+			ImGui::SeparatorText("Time of day");
+			{
+				auto& day = environment.timeOfDay;
+				ImGui::Checkbox("Time of day", &day.enabled);
+				ImGui::SetItemTooltip("The hour places and colours the sun (the \"Sun\" entity's light, else the first directional light):\n"
+					"golden low in the sky, a dim blue moon at night, and the sky darkening from dusk to night");
+				if (day.enabled) {
+					const auto& now = scene.GetDaylight();
+					ImGui::SameLine();
+					ImGui::TextDisabled("%s, sun %+.0f deg", now.daylight > 0.98f ? "day" : now.daylight < 0.02f ? "night" : now.sunElevation >= 0.0f ? "low sun" : "twilight",
+						now.sunElevation);
+					const int minutes = static_cast<int>(day.hour * 60.0f + 0.5f) % (24 * 60);
+					char clock[16];
+					std::snprintf(clock, sizeof(clock), "%02d:%02d", minutes / 60, minutes % 60);
+					ImGui::SliderFloat("Hour", &day.hour, 0.0f, 24.0f, clock);
+					ImGui::SetItemTooltip("0 and 24: midnight, 12: noon");
+					static const std::pair<const char*, float> moments[] = { { "Dawn", 5.5f }, { "Morning", 8.0f }, { "Noon", 12.0f },
+						{ "Evening", 18.5f }, { "Dusk", 20.3f }, { "Night", 23.0f } };
+					for (size_t i = 0; i < std::size(moments); ++i) {
+						if (i > 0) ImGui::SameLine();
+						if (ImGui::SmallButton(moments[i].first)) day.hour = moments[i].second;
+					}
+					ImGui::DragFloat("Day length", &day.dayLength, 5.0f, 0.0f, 86400.0f, day.dayLength > 0.0f ? "%.0f s a day" : "time stands still");
+					ImGui::SetItemTooltip("Seconds of game time a whole day takes while the game plays (0: the hour stays)");
+					ImGui::Checkbox("Time passes in edit mode", &day.runInEditor);
+					if (ImGui::TreeNode("Sun, moon and sky")) {
+						ImGui::SliderFloat("Latitude", &day.latitude, -89.0f, 89.0f, "%.0f deg");
+						ImGui::SetItemTooltip("How high the sun climbs: 0 at the equator (overhead at noon), towards 90 near the poles");
+						ImGui::SliderInt("Day of the year", &day.dayOfYear, 1, 365);
+						ImGui::SetItemTooltip("The season: about 172 midsummer (long days, a high sun), 355 midwinter (north of the equator)");
+						ImGui::SliderFloat("North", &day.north, -180.0f, 180.0f, "%.0f deg");
+						ImGui::SetItemTooltip("Turns the compass: 0 has north towards -z, so the sun rises at +x");
+						char sunName[128];
+						std::snprintf(sunName, sizeof(sunName), "%s", day.sun.c_str());
+						if (ImGui::InputText("Sun entity", sunName, sizeof(sunName))) day.sun = sunName;
+						ImGui::DragFloat("Sun intensity", &day.sunIntensity, 0.1f, 0.0f, 1000.0f, "%.1f");
+						ImGui::ColorEdit3("Sun colour", &day.sunColor.x);
+						ImGui::DragFloat("Moonlight", &day.moonIntensity, 0.01f, 0.0f, 20.0f, "%.2f");
+						ImGui::ColorEdit3("Moon colour", &day.moonColor.x);
+						ImGui::SliderFloat("Night sky", &day.nightSky, 0.0f, 0.5f, "%.3f");
+						ImGui::SetItemTooltip("The sky's brightness at night, of its daytime brightness");
+						ImGui::ColorEdit3("Night sky colour", &day.nightTint.x);
+						ImGui::ColorEdit3("Twilight colour", &day.twilightTint.x);
+						ImGui::SliderFloat("Night exposure", &day.nightExposure, 0.0f, 4.0f, "%+.1f EV");
+						ImGui::SetItemTooltip("Stops the image is brightened at night, so it stays readable: 0 for a truly dark night");
+						ImGui::TreePop();
+					}
+				}
+			}
+
 			// One wind for every tree: live
 			ImGui::SeparatorText("Wind");
 			ImGui::SliderFloat("Wind towards", &environment.windDirection, -180.0f, 180.0f, "%.0f deg");

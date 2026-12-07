@@ -125,6 +125,38 @@ namespace Fox {
                 // The game's own mouse pointer (Environment window > Mouse cursor): an image from Textures/ in place of the
                 // system's arrow while the game plays with the pointer free (UI buttons shown, or a script frees it) and in
                 // a published game. Scripts can change it (Cursor.Set) and hide it (Cursor.Visible).
+                // Time of day (MainRayTracingSceneTimeOfDay.cpp): while enabled the hour places the sun (an entity's
+                // directional light, "Sun" or the first one) on its path across the sky and colours it, a moon lights the
+                // night instead, and the sky (the environment map) darkens and turns blue after sunset, warm at dawn and dusk
+                struct TimeOfDay {
+                    bool enabled = false;
+                    float hour = 10.0f;              // 0..24
+                    float dayLength = 1200.0f;       // Seconds of game time for a whole day (0: the hour stays)
+                    bool runInEditor = false;        // Time passes in edit mode too (otherwise only while playing)
+                    float latitude = 45.0f;          // Degrees: how high the sun climbs
+                    int dayOfYear = 100;             // 1..365: the season (longer days in summer, north of the equator)
+                    float north = 0.0f;              // Degrees about +y: where north is (0: towards -z, the sun rises at +x)
+                    std::string sun = "Sun";         // The entity whose directional light is the sun (else the first one)
+                    float sunIntensity = 18.0f;      // The sun's irradiance high in the sky
+                    glm::vec3 sunColor{ 1.0f, 0.95f, 0.88f };
+                    float moonIntensity = 0.35f;     // Moonlight's irradiance (0: no moon)
+                    glm::vec3 moonColor{ 0.55f, 0.68f, 1.0f };
+                    float nightSky = 0.03f;          // The sky's brightness at night, of its daytime brightness
+                    glm::vec3 nightTint{ 0.35f, 0.48f, 1.0f };   // The night sky's colour
+                    glm::vec3 twilightTint{ 1.0f, 0.62f, 0.42f }; // The sky's colour about sunrise and sunset
+                    float nightExposure = 1.5f;      // Stops brighter the image is made at night, so it stays readable (still darker)
+                };
+                // What the time of day makes of the light now
+                struct DaylightState {
+                    float sunElevation = 90.0f;      // Degrees above the horizon (negative: below)
+                    float sunAzimuth = 0.0f;         // Degrees from north towards east
+                    float daylight = 1.0f;           // 0 at night .. 1 by day
+                    float skyScale = 1.0f;           // The environment map's brightness
+                    glm::vec3 skyTint{ 1.0f };
+                    float exposureOffset = 0.0f;     // EV added to the image's exposure
+                    bool moon = false;               // The light is the moon's
+                };
+
                 struct MouseCursor {
                     std::string image;            // Empty: the system's arrow
                     int hotspotX = 0;             // The pixel of the image that points (from its top left corner)
@@ -147,6 +179,7 @@ namespace Fox {
                     float windDirection = 19.3f;
                     CullingGrid cullingGrid;
                     MouseCursor cursor;
+                    TimeOfDay timeOfDay;
                 };
 
                 // The sun a new scene starts with (an entity with a directional LightComponent)
@@ -283,6 +316,11 @@ namespace Fox {
                 };
                 static constexpr float MAX_GAME_STEP = 0.1f; // Seconds: a long frame (a hitch, a breakpoint) counts as this
                 static constexpr float STEP_FRAME = 1.0f / 60.0f;
+
+                // The light the time of day makes now (environment.timeOfDay; while it is off: daytime, as the scene is)
+                const DaylightState& GetDaylight() const { return daylight; }
+                // The time of day's light at an hour: the direction towards the light (sun or moon), its colour and irradiance
+                static DaylightState ComputeDaylight(const TimeOfDay& settings, glm::vec3& towardsLight, glm::vec3& color, float& intensity);
 
                 bool StartPlay(std::string& error);
                 // restore: put the scene back as it was when play started (false: keep it as it is now)
@@ -863,6 +901,12 @@ namespace Fox {
                 std::mt19937 waterRandom{ 4242u };
                 // The placed lights as their entities are now
                 void SyncLights();
+                // Moves the hour on (step: seconds) and lights the scene by it (MainRayTracingSceneTimeOfDay.cpp)
+                void UpdateTimeOfDay(float step);
+                DaylightState daylight;
+                // The sun as it was before the time of day took it over: put back when it is turned off
+                struct SunBefore { bool taken = false; Entity entity{}; glm::vec3 color{ 1.0f }; float intensity = 0.0f; glm::quat rotation{ 1.0f, 0.0f, 0.0f, 0.0f }; };
+                SunBefore sunBefore;
                 bool objectsChanged = false;
                 // Meshes whose object is no longer theirs (the objects were rebuilt without them) are not placed
                 void ForgetStalePlacements();

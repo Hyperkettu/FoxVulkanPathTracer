@@ -1027,6 +1027,29 @@ namespace Fox {
 					}
 				}
 
+				// Time of day: 0 enabled, 1 hour, 2 day length (settable); 3 sun elevation, 4 daylight, 5 sun azimuth
+				static float TimeOfDayControl(int32_t action, int32_t set, float value) {
+					auto& day = scene->environment.timeOfDay;
+					if (set == 1) {
+						switch (action) {
+						case 0: day.enabled = value != 0.0f; break;
+						case 1: day.hour = std::fmod(std::fmod(value, 24.0f) + 24.0f, 24.0f); break;
+						case 2: day.dayLength = std::max(value, 0.0f); break;
+						default: break;
+						}
+					}
+					const auto& now = scene->daylight;
+					switch (action) {
+					case 0: return day.enabled ? 1.0f : 0.0f;
+					case 1: return day.hour;
+					case 2: return day.dayLength;
+					case 3: return now.sunElevation;
+					case 4: return now.daylight;
+					case 5: return now.sunAzimuth;
+					default: return 0.0f;
+					}
+				}
+
 				// MaterialAction (ScriptApi.h)
 				static float MaterialControl(uint64_t id, int32_t action, const char* fileText, const char* nameText, float* value, int32_t slot) {
 					using Action = Fox::Scripting::MaterialAction;
@@ -1350,6 +1373,7 @@ namespace Fox {
 				api.ParticleControl = ScriptBindings::ParticleControl;
 				api.SpawnEffect = ScriptBindings::SpawnEffect;
 				api.ListEffects = ScriptBindings::ListEffects;
+				api.TimeOfDayControl = ScriptBindings::TimeOfDayControl;
 
 				// The game's named input
 				std::string inputError;

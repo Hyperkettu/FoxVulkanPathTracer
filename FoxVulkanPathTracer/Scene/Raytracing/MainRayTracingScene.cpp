@@ -776,6 +776,7 @@ namespace Fox {
 				UpdateParticles(step);
 				UpdateCloths(step);
 				UpdateTexts();
+				UpdateTimeOfDay(step);
 				SyncLights();
 				SyncDecals();
 				UpdateNodeMaterials();

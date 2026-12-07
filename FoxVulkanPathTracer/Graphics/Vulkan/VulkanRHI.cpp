@@ -1529,7 +1529,23 @@ if (!gbuffer) {
 					}
 				}
 
-				postProcessor->SetGrade(raytracingScene->GetEnvironment().image);
+				{
+					// The time of day: the sky's brightness and colour, and the image a little brighter at night
+					const auto& daylight = raytracingScene->GetDaylight();
+					auto grade = raytracingScene->GetEnvironment().image;
+					grade.exposure += daylight.exposureOffset;
+					postProcessor->SetGrade(grade);
+					if (daylight.skyScale != Fox::Graphics::Managers::Vulkan::TextureManager::SKY_SCALE || daylight.skyTint != Fox::Graphics::Managers::Vulkan::TextureManager::SKY_TINT) {
+						// A jump (the hour set, not passing): what the image accumulated is of another light
+						const float ratio = std::max(daylight.skyScale, Fox::Graphics::Managers::Vulkan::TextureManager::SKY_SCALE) / std::max(std::min(daylight.skyScale, Fox::Graphics::Managers::Vulkan::TextureManager::SKY_SCALE), 1e-4f);
+						if (ratio > 1.25f) {
+							ResetHistory();
+						}
+						Fox::Graphics::Managers::Vulkan::TextureManager::SKY_SCALE = daylight.skyScale;
+						Fox::Graphics::Managers::Vulkan::TextureManager::SKY_TINT = daylight.skyTint;
+						Fox::Graphics::Managers::Vulkan::TextureManager::Get().UpdateEnvironment();
+					}
+				}
 				postProcessor->Record(commandList, swapchain->GetFramebuffer(imageIndex), displayExtent,
 					[this, displayExtent](CommandList& pass) {
 						overlay->Record(pass, overlayVertices, currentFrame, displayExtent);

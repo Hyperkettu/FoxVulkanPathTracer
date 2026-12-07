@@ -289,6 +289,8 @@ namespace Fox {
 			uint64_t (*SpawnEffect)(const char* name, const float* position, uint64_t parent);
 			// The built-in effects' names and the effect files, one a line; its length
 			int32_t (*ListEffects)(char* buffer, int32_t capacity);
+			// Time of day (TimeOfDayAction): set when set is 1 (value), the value now
+			float (*TimeOfDayControl)(int32_t action, int32_t set, float value);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

@@ -1179,6 +1179,28 @@ namespace Fox
         }
     }
 
+    /// <summary>The time of day (Environment window > Time of day): the hour moves the sun, and the sky darkens at night</summary>
+    public static unsafe class Sky
+    {
+        static float Get(int action) => Native.Api->TimeOfDayControl(action, 0, 0.0f);
+        static void Set(int action, float value) => Native.Api->TimeOfDayControl(action, 1, value);
+
+        /// <summary>Whether the time of day lights the scene</summary>
+        public static bool TimeOfDay { get => Get(0) != 0.0f; set => Set(0, value ? 1.0f : 0.0f); }
+        /// <summary>The hour, 0..24 (12: noon)</summary>
+        public static float Hour { get => Get(1); set => Set(1, value); }
+        /// <summary>Seconds of game time a whole day takes (0: the hour stays)</summary>
+        public static float DayLength { get => Get(2); set => Set(2, value); }
+        /// <summary>Degrees of the sun above the horizon (negative: below)</summary>
+        public static float SunElevation => Get(3);
+        /// <summary>0 at night .. 1 by day</summary>
+        public static float Daylight => Get(4);
+        /// <summary>The sun is down and dusk is over</summary>
+        public static bool IsNight => Get(4) < 0.05f;
+        /// <summary>Degrees of the sun from north towards east</summary>
+        public static float SunAzimuth => Get(5);
+    }
+
     public static unsafe class Cursor
     {
         /// <summary>An image (png, ...; from the working directory, e.g. "Textures/cursors/hand.png") as the cursor, at the

@@ -104,6 +104,7 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
     * **Settings:** the **Hotspot** (the pixel of the image that points, from its top left corner), the **Size** of its longer side in pixels, and **Scale with the UI** (the size is then at the UI canvas's resolution and follows the window like the UI).
     * **How it is drawn:** it is the system's own pointer (an SDL colour cursor made from the image, scaled once when it changes), so it moves at the mouse's rate, not the frame rate. Code: `Platform/MouseCursor`.
     * **Scripts:** `Cursor.Set("Textures/cursors/hand.png", hotspotX, hotspotY)` changes it, `Cursor.Reset()` goes back to the scene's, `Cursor.Visible = false` hides the pointer (it still points and clicks), and `Cursor.Image` tells the one in use. All of it is undone when play stops.
+* **Time of day** (Environment window > **Time of day**, see [Time of day](#time-of-day)): the hour moves the sun along its real path. The sun turns golden low in the sky and red at the horizon, a dim blue moon lights the night, and the sky darkens after sunset through a warm dusk to a dark blue night. Time passes while the game plays; `Sky.Hour` and `Sky.IsNight` in scripts, and the `time_of_day` MCP tool.
 * **Node materials** (Window > **Material Editor**, see [Node materials](#node-materials)): Unreal-like material graphs. Every input of a surface is a constant until a texture, noise, a parameter or maths is linked into it.
   * **Surfaces:** **Path Traced PBR** (base colour, opacity, metallic, roughness, specular, normal, emission, transmission, IOR, absorption, ambient occlusion), **Glass**, **Tinted Glass**, **Frosted Glass**, **Water**, **Metal** (measured gold, silver, copper, ...), **Plastic**, **Emissive** and **Blend**.
   * **Using them:** a **Material** component gives a model (every slot, or one per slot) or a sphere node materials in place of its own. Drag a material from the Content Browser onto an object in the view or the Hierarchy to add one. Edits show live.
@@ -746,6 +747,36 @@ depth range, volume and steps every second.
 Limits: a vertical wave front cannot break (the equations have one height per point: breaking shows as foam and spray
 instead), spray does not collide with objects, and light refracted through the surface is not focused into caustics on
 the bed.
+
+### Time of day
+
+**Environment window > Time of day** (saved with the scene; `Scene/Raytracing/MainRayTracingSceneTimeOfDay.cpp`) lights
+the scene by the hour:
+
+* **The sun** is the "Sun" entity's directional light (else the first directional light). The hour, the **Latitude**
+  and the **Day of the year** place it as the real sun: it rises in the east, climbs to its noon height and sets in the
+  west, higher and for longer in summer. **North** turns the compass (0: north is -z, the sun rises at +x). The lower it
+  is, the more air its light passes through, which takes out blue first: white at noon, golden in the evening, red at
+  the horizon.
+* **The moon** lights the night once dusk deepens: faint and blue, from opposite the sun, with soft shadows.
+* **The sky** (the environment map, through its brightness and a tint) is full by day, warm around sunrise and sunset,
+  and fades through civil and nautical twilight to the **Night sky** brightness (3% by default) in the **Night sky
+  colour**. Fog and clouds are lit by it and the sun, so they darken too.
+* **Night exposure** brightens the image at night by that many stops (1.5 by default), so the game stays playable while
+  still clearly darker. Set it to 0 for a truly dark night.
+* **Hour** has a clock slider and buttons for dawn, morning, noon, evening, dusk and night. **Day length** is the
+  seconds of game time a whole day takes (20 minutes by default; 0 keeps the hour). Time passes while the game plays,
+  stops when it is paused, and goes back to the scene's hour when play stops. **Time passes in edit mode** lets it run
+  in the editor too.
+* While it is on, the sun's direction, colour and intensity are the time of day's (its own **Sun intensity** and
+  **Sun colour** give the light high in the sky). Turning it off puts the sun back as it was.
+
+**Scripts:** `Sky.TimeOfDay = true`, `Sky.Hour = 21.5f`, `Sky.DayLength = 600f`; read `Sky.IsNight`, `Sky.Daylight`
+(0 at night to 1 by day), `Sky.SunElevation` and `Sky.SunAzimuth`, for example to turn street lamps on at dusk.
+
+**MCP:** `time_of_day {enabled, hour, day_length, run_in_editor}` sets what is given and answers with the hour, the
+sun's elevation and azimuth, the daylight and the phase (day, low sun, twilight, night). The other settings are
+`timeOfDay` in `set_environment`.
 
 ### Volumetrics: fog, clouds and smoke
 

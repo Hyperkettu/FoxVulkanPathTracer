@@ -74,6 +74,9 @@ namespace Fox {
 
 					static uint32_t ENVIRONMENT_MAP_TEXTURE_INDEX;
 					static float ENVIRONMENT_MAP_INTENSITY;
+					// The time of day's sky (MainRayTracingScene::GetDaylight): times the intensity, and its colour
+					static float SKY_SCALE;
+					static glm::vec3 SKY_TINT;
 
 				private:
 					// Builds environmentSamplingTable from the HDR image at path

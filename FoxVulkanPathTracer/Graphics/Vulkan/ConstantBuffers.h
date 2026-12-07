@@ -110,6 +110,8 @@ namespace Fox {
 				float environmentMapIntensity;
 				uint32_t tableWidth;  // Resolution of the importance sampling table
 				uint32_t tableHeight;
+				float tint[3];        // The time of day's colour of the sky (white: as the map is)
+				float pad;
 			};
 
 			// One entry of the environment importance sampling (alias) table.

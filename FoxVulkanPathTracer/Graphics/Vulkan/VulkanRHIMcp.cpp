@@ -376,6 +376,37 @@ namespace Fox {
 						settle(reply, { { "ok", true } });
 					});
 
+				add("time_of_day", "Time of day",
+					"Reads and sets the time of day: the hour moves the sun (golden when low, a blue moon at night) and the sky darkens "
+					"after sunset. Fields given change; the answer is the state now: hour, sun elevation and azimuth, daylight (0 night .. 1 day). "
+					"More settings (latitude, season, moon, night sky): set_environment's timeOfDay.",
+					Schema({ { "enabled", Prop("boolean", "The time of day lights the scene") },
+						{ "hour", Prop("number", "0..24 (12: noon)") },
+						{ "day_length", Prop("number", "Seconds of game time a whole day takes while playing (0: the hour stays)") },
+						{ "run_in_editor", Prop("boolean", "Time passes in edit mode too") } }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						auto& day = raytracingScene->GetEnvironment().timeOfDay;
+						if (args.contains("enabled")) day.enabled = args["enabled"].get<bool>();
+						if (args.contains("hour")) day.hour = std::fmod(std::fmod(args["hour"].get<float>(), 24.0f) + 24.0f, 24.0f);
+						if (args.contains("day_length")) day.dayLength = std::max(args["day_length"].get<float>(), 0.0f);
+						if (args.contains("run_in_editor")) day.runInEditor = args["run_in_editor"].get<bool>();
+						const bool changed = args.contains("enabled") || args.contains("hour") || args.contains("day_length") || args.contains("run_in_editor");
+						const auto answer = [this]() {
+							const auto& day = raytracingScene->GetEnvironment().timeOfDay;
+							const auto& now = raytracingScene->GetDaylight();
+							return json{ { "enabled", day.enabled }, { "hour", day.hour }, { "day_length", day.dayLength }, { "run_in_editor", day.runInEditor },
+								{ "sun_elevation", now.sunElevation }, { "sun_azimuth", now.sunAzimuth }, { "daylight", now.daylight },
+								{ "sky_brightness", now.skyScale }, { "moon", now.moon },
+								{ "phase", !day.enabled ? "off" : now.daylight > 0.98f ? "day" : now.daylight < 0.02f ? "night" : now.sunElevation >= 0.0f ? "low sun" : "twilight" } };
+						};
+						if (!changed) return reply(Mcp::Result::Text(answer().dump(1, '\t')));
+						// After a frame, so the sun and sky have followed the hour
+						McpWait wait;
+						wait.frames = 2;
+						wait.done = [reply, answer](const std::string&) { reply(Mcp::Result::Text(answer().dump(1, '\t'))); };
+						mcpWaits.push_back(std::move(wait));
+					});
+
 				// --- Entities ---
 
 				add("list_entities", "List entities",

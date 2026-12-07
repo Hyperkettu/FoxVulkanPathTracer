@@ -90,6 +90,7 @@ namespace Fox.Interop
         public delegate* unmanaged<ulong, int, byte*, byte*, float, byte*, int, float> ParticleControl;
         public delegate* unmanaged<byte*, float*, ulong, ulong> SpawnEffect;
         public delegate* unmanaged<byte*, int, int> ListEffects;
+        public delegate* unmanaged<int, int, float, float> TimeOfDayControl;
     }
 
     [StructLayout(LayoutKind.Sequential)]

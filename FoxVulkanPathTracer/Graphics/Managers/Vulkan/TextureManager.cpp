@@ -6,6 +6,8 @@ std::once_flag Fox::Core::Singleton<Fox::Graphics::Managers::Vulkan::TextureMana
 
 uint32_t Fox::Graphics::Managers::Vulkan::TextureManager::ENVIRONMENT_MAP_TEXTURE_INDEX = ~0u;
 float Fox::Graphics::Managers::Vulkan::TextureManager::ENVIRONMENT_MAP_INTENSITY = 1.0f;
+float Fox::Graphics::Managers::Vulkan::TextureManager::SKY_SCALE = 1.0f;
+glm::vec3 Fox::Graphics::Managers::Vulkan::TextureManager::SKY_TINT{ 1.0f };
 
 namespace Fox {
 
@@ -137,7 +139,10 @@ namespace Fox {
 
 				void TextureManager::UpdateEnvironment() {
 					Fox::Graphics::Vulkan::Environment env{};
-					env.environmentMapIntensity = ENVIRONMENT_MAP_INTENSITY;
+					env.environmentMapIntensity = ENVIRONMENT_MAP_INTENSITY * SKY_SCALE;
+					env.tint[0] = SKY_TINT.r;
+					env.tint[1] = SKY_TINT.g;
+					env.tint[2] = SKY_TINT.b;
 					env.environmentMapTextureIndex = ENVIRONMENT_MAP_TEXTURE_INDEX;
 					env.tableWidth = environmentTableWidth;
 					env.tableHeight = environmentTableHeight;

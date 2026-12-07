@@ -21,6 +21,8 @@ struct Environment
     float environmentMapIntensity;
     uint tableWidth;   // Resolution of the importance sampling table
     uint tableHeight;
+    float3 tint;       // The time of day's colour of the sky (white: as the map is)
+    float pad;
 };
 
 // One cell of the importance sampling table, an alias table over a low resolution copy of the
@@ -56,7 +58,7 @@ float3 EnvironmentRadiance(float3 direction)
 {
     float2 uv = DirectionToEnvironmentUV(direction);
     float3 radiance = gTextures[NonUniformResourceIndex(environment.environmentMapTextureIndex)].SampleLevel(uv, 0.0f).rgb;
-    return radiance * environment.environmentMapIntensity;
+    return radiance * environment.environmentMapIntensity * environment.tint;
 }
 
 // Converts the probability of a table cell into a density over solid angle
