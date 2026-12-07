@@ -115,6 +115,22 @@ namespace Fox {
 			SlotCount,        // material slots of its model (1: a sphere)
 			Exists,           // file: 1 if it is a material that can be read
 		};
+		// Particles from scripts (NativeApi::ParticleControl): the entity's ParticleComponent; Enabled, Restart, Paused,
+		// Burst, Speed and Alive act on its descendants' too (a composite effect plays as one). Settings are named as in
+		// effect files and scene files ("rate", "gravity", "colors", ...); their values are JSON ("2.5", "[1, 0.5, 0]",
+		// "\"lit\"").
+		enum class ParticleAction : int32_t {
+			Has = 0,     // 1: it emits (it or its descendants)
+			Enabled,     // value 0 / 1; < 0: just ask
+			Restart,     // every particle gone, every cycle from the start
+			Paused,      // value 0 / 1; < 0: just ask
+			Burst,       // value: this many at once
+			Alive,       // particles alive now
+			SetSetting,  // name, text: its JSON value; returns 1 if it took it
+			GetSetting,  // name -> its JSON value into buffer; returns its length (-1: no such setting)
+			Speed,       // value: its simulation speed (1 normal); < 0: just ask
+			UseEffect,   // text: a built-in effect or effect file: this emitter takes its first emitter's settings
+		};
 		// Morph targets from scripts (NativeApi::MorphControl): the entity's MorphComponent. name: a target
 		enum class MorphAction : int32_t {
 			Get = 0,    // its weight now
@@ -267,6 +283,12 @@ namespace Fox {
 			// its length into buffer)
 			float (*MaterialControl)(uint64_t entity, int32_t action, const char* file, const char* name, float* value4, int32_t slot);
 			int32_t (*GetMaterialFile)(uint64_t entity, int32_t slot, char* buffer, int32_t capacity);
+			// Particles (ParticleAction); buffer: GetSetting's answer
+			float (*ParticleControl)(uint64_t entity, int32_t action, const char* name, const char* text, float value, char* buffer, int32_t capacity);
+			// A particle effect (built in, or an effect file) at position (under parent when not 0): its root entity (0: none)
+			uint64_t (*SpawnEffect)(const char* name, const float* position, uint64_t parent);
+			// The built-in effects' names and the effect files, one a line; its length
+			int32_t (*ListEffects)(char* buffer, int32_t capacity);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

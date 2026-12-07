@@ -49,6 +49,7 @@ namespace Fox {
 			case Window::Log: return "Log";
 			case Window::Mcp: return "AI Agent (MCP)";
 			case Window::Materials: return "Material Editor";
+			case Window::Particles: return "Particle Editor";
 			default: return "";
 			}
 		}
@@ -103,6 +104,7 @@ namespace Fox {
 				position = ImVec2(display.x - size.x - gap, bottom - browserHeight);
 				break;
 			case Window::Materials: // A node canvas: wide, beside the Hierarchy (over the Inspector)
+			case Window::Particles:
 				size = ImVec2(std::max(display.x - side - 3.0f * gap, std::min(900.0f * uiScale, display.x - 2.0f * gap)), columnHeight);
 				position = ImVec2(std::max(display.x - size.x - gap, gap), top);
 				break;

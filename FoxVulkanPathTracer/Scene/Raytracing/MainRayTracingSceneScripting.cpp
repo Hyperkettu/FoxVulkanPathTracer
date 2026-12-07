@@ -1123,6 +1123,116 @@ namespace Fox {
 					}
 				}
 
+				static int32_t CopyText(const std::string& text, char* buffer, int32_t capacity) {
+					if (!buffer || capacity <= 0) return static_cast<int32_t>(text.size());
+					const int32_t length = std::min(static_cast<int32_t>(text.size()), capacity - 1);
+					std::memcpy(buffer, text.data(), length);
+					buffer[length] = 0;
+					return length;
+				}
+
+				// ParticleAction (ScriptApi.h)
+				static float ParticleControl(uint64_t id, int32_t action, const char* nameText, const char* text, float value, char* buffer, int32_t capacity) {
+					using Action = Fox::Scripting::ParticleAction;
+					using Fox::Scene::ParticleComponent;
+					Entity e;
+					if (!Valid(id, e)) return 0.0f;
+					auto& registry = Graph().GetRegistry();
+					std::vector<ParticleComponent*> all;
+					for (Entity sub : Graph().Subtree(e)) {
+						if (auto* p = registry.TryGet<ParticleComponent>(sub)) all.push_back(p);
+					}
+					ParticleComponent* own = registry.TryGet<ParticleComponent>(e);
+					const std::string name = nameText ? nameText : "";
+					switch (static_cast<Action>(action)) {
+					case Action::Has:
+						return all.empty() ? 0.0f : 1.0f;
+					case Action::Enabled:
+						if (all.empty()) return 0.0f;
+						if (value >= 0.0f) for (auto* p : all) p->enabled = value != 0.0f;
+						return all.front()->enabled ? 1.0f : 0.0f;
+					case Action::Restart:
+						for (auto* p : all) p->restart = true;
+						return all.empty() ? 0.0f : 1.0f;
+					case Action::Paused:
+						if (all.empty()) return 0.0f;
+						if (value >= 0.0f) for (auto* p : all) p->paused = value != 0.0f;
+						return all.front()->paused ? 1.0f : 0.0f;
+					case Action::Burst:
+						for (auto* p : all) p->burstNow += std::max(0, static_cast<int>(value));
+						return all.empty() ? 0.0f : 1.0f;
+					case Action::Speed:
+						if (all.empty()) return 0.0f;
+						if (value >= 0.0f) for (auto* p : all) p->playSpeed = std::min(value, 10.0f);
+						return all.front()->playSpeed;
+					case Action::Alive: {
+						size_t alive = 0;
+						for (auto* p : all) alive += static_cast<size_t>(std::count_if(p->particles.begin(), p->particles.end(),
+							[](const Fox::Scene::Particle& particle) { return particle.alive; }));
+						return static_cast<float>(alive);
+					}
+					case Action::SetSetting: {
+						ParticleComponent* target = own ? own : (all.empty() ? nullptr : all.front());
+						if (!target || name.empty()) return 0.0f;
+						std::string error;
+						const std::string patch = "{\"" + name + "\":" + (text && text[0] ? text : "null") + "}";
+						if (!Fox::Scene::PatchParticleSettings(*target, patch, error)) {
+							std::cout << "Scripts: Particles.Set(\"" << name << "\"): " << error << "\n";
+							return 0.0f;
+						}
+						return 1.0f;
+					}
+					case Action::GetSetting: {
+						const ParticleComponent* target = own ? own : (all.empty() ? nullptr : all.front());
+						if (!target) return -1.0f;
+						const nlohmann::json settings = nlohmann::json::parse(Fox::Scene::ParticleSettingsJson(*target));
+						if (!settings.contains(name)) return -1.0f;
+						return static_cast<float>(CopyText(settings[name].dump(), buffer, capacity));
+					}
+					case Action::UseEffect: {
+						ParticleComponent* target = own ? own : (all.empty() ? nullptr : all.front());
+						Fox::Scene::Particles::Effect effect;
+						std::string error;
+						if (!text || !Fox::Scene::Particles::Find(text, effect, error)) {
+							std::cout << "Scripts: Particles.Use: " << error << "\n";
+							return 0.0f;
+						}
+						if (!target) {
+							target = &registry.Add<ParticleComponent>(e, effect.emitters.front().settings);
+						}
+						else {
+							*target = effect.emitters.front().settings;
+						}
+						scene->MarkStructureChanged();
+						return 1.0f;
+					}
+					default:
+						return 0.0f;
+					}
+				}
+
+				static uint64_t SpawnEffect(const char* name, const float* position, uint64_t parent) {
+					if (!scene || !name) return 0;
+					Fox::Scene::Particles::Effect effect;
+					std::string error;
+					if (!Fox::Scene::Particles::Find(name, effect, error)) {
+						std::cout << "Scripts: Effects.Spawn: " << error << "\n";
+						return 0;
+					}
+					const glm::vec3 at = position ? glm::vec3(position[0], position[1], position[2]) : glm::vec3(0.0f);
+					const Entity root = scene->AddParticleEffect(effect, at);
+					Entity p;
+					if (Valid(parent, p)) Graph().SetParent(root, p, true);
+					return Id(root);
+				}
+
+				static int32_t ListEffects(char* buffer, int32_t capacity) {
+					std::string list;
+					for (const auto& effect : Fox::Scene::Particles::BuiltIn()) list += effect.name + "\n";
+					for (const auto& file : Fox::Scene::Particles::ListFiles()) list += file + "\n";
+					return CopyText(list, buffer, capacity);
+				}
+
 				static int32_t GetMaterialFile(uint64_t id, int32_t slot, char* buffer, int32_t capacity) {
 					Entity e;
 					if (!Valid(id, e)) return 0;
@@ -1237,6 +1347,9 @@ namespace Fox {
 				api.CursorControl = ScriptBindings::CursorControl;
 				api.MaterialControl = ScriptBindings::MaterialControl;
 				api.GetMaterialFile = ScriptBindings::GetMaterialFile;
+				api.ParticleControl = ScriptBindings::ParticleControl;
+				api.SpawnEffect = ScriptBindings::SpawnEffect;
+				api.ListEffects = ScriptBindings::ListEffects;
 
 				// The game's named input
 				std::string inputError;

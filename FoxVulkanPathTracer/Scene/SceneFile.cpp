@@ -178,9 +178,96 @@ namespace Fox {
 		NLOHMANN_JSON_SERIALIZE_ENUM(ParticleComponent::Effect, {
 			{ ParticleComponent::Effect::Fire, "fire" }, { ParticleComponent::Effect::Magic, "magic" }, { ParticleComponent::Effect::Leaves, "leaves" },
 			{ ParticleComponent::Effect::Orbs, "orbs" }, { ParticleComponent::Effect::Sparks, "sparks" },
-			{ ParticleComponent::Effect::Rain, "rain" } })
-		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ParticleComponent, enabled, effect, maxParticles, rate, lifetime, size, speed, spread,
-			height, color, color2, brightness, windSpeed, light, lightIntensity, particleLights, litParticles, particleLightIntensity, burst, ramp, followCamera, texture)
+			{ ParticleComponent::Effect::Rain, "rain" }, { ParticleComponent::Effect::Custom, "custom" } })
+		NLOHMANN_JSON_SERIALIZE_ENUM(ParticleComponent::Shape, {
+			{ ParticleComponent::Shape::Point, "point" }, { ParticleComponent::Shape::Sphere, "sphere" }, { ParticleComponent::Shape::Hemisphere, "hemisphere" },
+			{ ParticleComponent::Shape::Box, "box" }, { ParticleComponent::Shape::Disc, "disc" }, { ParticleComponent::Shape::Ring, "ring" },
+			{ ParticleComponent::Shape::Cone, "cone" }, { ParticleComponent::Shape::Line, "line" } })
+		NLOHMANN_JSON_SERIALIZE_ENUM(ParticleComponent::Render, {
+			{ ParticleComponent::Render::Billboard, "billboard" }, { ParticleComponent::Render::Stretched, "stretched" },
+			{ ParticleComponent::Render::Flat, "flat" }, { ParticleComponent::Render::Tumbling, "tumbling" } })
+		NLOHMANN_JSON_SERIALIZE_ENUM(ParticleComponent::Look, {
+			{ ParticleComponent::Look::Glow, "glow" }, { ParticleComponent::Look::Lit, "lit" }, { ParticleComponent::Look::Heat, "heat" },
+			{ ParticleComponent::Look::Liquid, "liquid" } })
+		NLOHMANN_JSON_SERIALIZE_ENUM(ParticleComponent::Collision, {
+			{ ParticleComponent::Collision::None, "none" }, { ParticleComponent::Collision::Bounce, "bounce" },
+			{ ParticleComponent::Collision::Die, "die" }, { ParticleComponent::Collision::Stick, "stick" } })
+		NLOHMANN_JSON_SERIALIZE_ENUM(ParticleComponent::Flipbook, {
+			{ ParticleComponent::Flipbook::OverLife, "overLife" }, { ParticleComponent::Flipbook::Random, "random" },
+			{ ParticleComponent::Flipbook::Loop, "loop" } })
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ParticleComponent::ColorKey, t, color)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ParticleComponent::SizeKey, t, size)
+		// More settings than the JSON macros take (63): listed here instead. What a file leaves out keeps its default.
+#define FOX_PARTICLE_FIELDS(X) X(enabled) X(effect) X(maxParticles) X(rate) X(lifetime) X(size) X(speed) X(spread) X(height) \
+			X(color) X(color2) X(brightness) X(windSpeed) X(light) X(lightIntensity) X(particleLights) X(litParticles) \
+			X(particleLightIntensity) X(burst) X(ramp) X(followCamera) X(texture) X(playSpeed) X(volumetric) X(flameHeight) \
+			X(turbulence) X(shape) X(shapeSize) X(fromSurface) X(direction) X(cone) X(radial) X(speedVariation) X(lifeVariation) \
+			X(sizeVariation) X(gravity) X(drag) X(turbulenceScale) X(vortex) X(attraction) X(spinSpeed) X(colors) X(sizes) \
+			X(colorVariation) X(burstHue) X(look) X(render) X(stretch) X(sprite) X(columns) X(rows) X(flipbook) X(flipbookSpeed) \
+			X(softAlpha) X(opacity) X(castShadows) X(roughness) X(flicker) X(cooling) X(collision) X(bounciness) X(duration) \
+			X(loop) X(delay) X(loopDelay) X(burstArea)
+		void to_json(json& j, const ParticleComponent& p) {
+			j = json::object();
+#define FOX_PARTICLE_TO(field) j[#field] = p.field;
+			FOX_PARTICLE_FIELDS(FOX_PARTICLE_TO)
+#undef FOX_PARTICLE_TO
+		}
+		void from_json(const json& j, ParticleComponent& p) {
+			const ParticleComponent defaults{};
+#define FOX_PARTICLE_FROM(field) p.field = j.contains(#field) ? j.at(#field).get<decltype(p.field)>() : defaults.field;
+			FOX_PARTICLE_FIELDS(FOX_PARTICLE_FROM)
+#undef FOX_PARTICLE_FROM
+		}
+
+		std::string ParticleSettingsJson(const ParticleComponent& particles, int indent) {
+			json j = particles;
+			ShortenFloats(j);
+			return j.dump(indent);
+		}
+
+		bool ReadParticleSettings(const std::string& text, ParticleComponent& particles, std::string& error) {
+			try {
+				const json j = json::parse(text);
+				if (!j.is_object()) {
+					error = "particle settings must be a JSON object";
+					return false;
+				}
+				ParticleComponent read = particles; // Its scene state kept
+				from_json(j, read);
+				particles = std::move(read);
+				return true;
+			}
+			catch (const std::exception& e) {
+				error = e.what();
+				return false;
+			}
+		}
+
+		bool PatchParticleSettings(ParticleComponent& particles, const std::string& patch, std::string& error) {
+			try {
+				const json changes = json::parse(patch);
+				if (!changes.is_object()) {
+					error = "the changes must be a JSON object";
+					return false;
+				}
+				json j = particles;
+				for (auto it = changes.begin(); it != changes.end(); ++it) {
+					if (!j.contains(it.key())) {
+						error = "no particle setting '" + it.key() + "'";
+						return false;
+					}
+				}
+				j.merge_patch(changes);
+				ParticleComponent read = particles;
+				from_json(j, read);
+				particles = std::move(read);
+				return true;
+			}
+			catch (const std::exception& e) {
+				error = e.what();
+				return false;
+			}
+		}
 		NLOHMANN_JSON_SERIALIZE_ENUM(ClothComponent::Pins, {
 			{ ClothComponent::Pins::None, "none" }, { ClothComponent::Pins::TopEdge, "topEdge" }, { ClothComponent::Pins::TopCorners, "topCorners" },
 			{ ClothComponent::Pins::LeftEdge, "leftEdge" }, { ClothComponent::Pins::Corners, "corners" } })

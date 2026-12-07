@@ -42,7 +42,7 @@ void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
     float4 rows[3] = gTlas[info.tlasInstance].rows;
     Submesh submesh = gAllSubmeshes[info.submesh];
     Material material = gAllMaterials[submesh.materialIndex];
-    bool masked = material.alphaCutoff > 0.0f;
+    bool masked = material.alphaCutoff != 0.0f;
 
     for (uint t = thread; t < info.triangleCount; t += THREADS)
     {
@@ -95,7 +95,7 @@ void main(uint3 group : SV_GroupID, uint thread : SV_GroupIndex)
                     float alpha = material.baseColor.a;
                     if (material.baseColorTexture >= 0)
                         alpha *= SampleTexture(material.baseColorTexture, TransformUV(uv, material)).a;
-                    if (alpha < material.alphaCutoff)
+                    if (alpha < abs(material.alphaCutoff))
                         continue;
                 }
                 uint64_t value = (uint64_t(asuint(depth)) << 32) | uint64_t(payload);

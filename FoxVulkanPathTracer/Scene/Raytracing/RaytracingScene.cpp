@@ -1171,7 +1171,7 @@ namespace Fox {
                     const auto& submesh = submeshes[s];
                     const auto& material = materials[submesh.materialIndex];
                     const auto mask = alphaMasks.find(material.baseColorTexture);
-                    if (!material.IsAlphaTested() || mask == alphaMasks.end() || submesh.pad1 == 1) {
+                    if (!material.IsAlphaTested() || material.IsAlphaSoft() || mask == alphaMasks.end() || submesh.pad1 == 1) {
                         continue;
                     }
 

@@ -115,6 +115,10 @@ namespace Fox {
 					shell.Place(Window::Materials, uiScale);
 					materialEditor.Draw(scene, gizmo, spawn, shell.OpenFlag(Window::Materials), uiScale);
 				}
+				if (shell.IsOpen(Window::Particles)) {
+					shell.Place(Window::Particles, uiScale);
+					particleEditor.Draw(scene, gizmo, spawn, shell.OpenFlag(Window::Particles), uiScale);
+				}
 				if (shell.IsOpen(Window::Cutscenes)) {
 					shell.Place(Window::Cutscenes, uiScale);
 					if (cutsceneEditor.Draw(scene, *camera, shell.OpenFlag(Window::Cutscenes), uiScale)) {
@@ -642,6 +646,16 @@ namespace Fox {
 					"particles orbs wisps fairy lights fireflies enchanted glow");
 				shell.Add("Create/Effects/Falling Leaves", [&] { gizmo.Select(scene.AddParticles(spawn, ParticleEffect::Leaves)); }, "", true, -1,
 					"particles leaves autumn wind flying");
+				// The rest of the effect library (the Particle Editor has them all, and the effect files)
+				for (const Fox::Scene::Particles::Effect& effect : Fox::Scene::Particles::BuiltIn()) {
+					static const std::set<std::string> classic = { "Fire", "Magic", "Rain", "Sparks", "Magic orbs", "Falling leaves" };
+					if (classic.count(effect.name)) {
+						continue;
+					}
+					const Fox::Scene::Particles::Effect* chosen = &effect;
+					shell.Add("Create/Effects/" + effect.category + "/" + effect.name, [&, chosen] { gizmo.Select(scene.AddParticleEffect(*chosen, spawn)); }, "", true, -1,
+						"particles vfx effect " + effect.description);
+				}
 				using ClothKind = Fox::Scene::ClothComponent::Kind;
 				shell.Add("Create/Cloth/Curtain (textured)", [&] { gizmo.Select(scene.AddCloth(spawn + glm::vec3(0.0f, 2.8f, 0.0f), ClothKind::Curtain)); }, "", true, -1,
 					"cloth fabric curtain drape hanging textured simulation");
@@ -814,6 +828,7 @@ namespace Fox {
 				windowItem(Window::Camera, "Camera Paths", "", "flight keys");
 				windowItem(Window::Cutscenes, "Cutscenes", "", "cinematic timeline sequence camera shots subtitles events");
 				windowItem(Window::Materials, "Material Editor", "", "node material graph shader pbr glass water metal textures unreal");
+				windowItem(Window::Particles, "Particle Editor", "", "particles effects vfx emitter fire smoke explosion snow fireworks niagara cascade");
 				windowItem(Window::Profiler, "GPU Profiler", "", "performance timing frame triangles memory statistics stats");
 				windowItem(Window::Input, "Input Actions", "", "keys bindings controls jump axis rebind");
 				windowItem(Window::Log, "Log", "", "console output messages errors warnings print editor.log");

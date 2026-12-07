@@ -1540,6 +1540,276 @@ namespace Fox {
 						reply(Mcp::Result::Text("Material Editor open"));
 					});
 
+				// --- Particles ---
+
+				static const char* PARTICLE_SETTINGS_HELP =
+					"Settings (JSON, as get_particles shows them): effect (fire, magic, leaves, orbs, sparks, rain, custom), enabled, "
+					"maxParticles, rate (per s; with burst > 0: bursts per s), burst, lifetime, size (m), speed (m/s), color, brightness, "
+					"windSpeed, light, lightIntensity, particleLights, litParticles, particleLightIntensity, ramp, followCamera, playSpeed. "
+					"Fire: spread (radius), volumetric, flameHeight, turbulence (0..1.5). Custom emitters: shape (point, sphere, "
+					"hemisphere, box, disc, ring, cone, line), shapeSize [x,y,z], fromSurface, height, direction [x,y,z], cone (deg), "
+					"radial (0..1 outwards), speedVariation, lifeVariation, sizeVariation, gravity (m/s2 up: -9.81 falls, + rises), "
+					"drag, turbulence (curl noise m/s2), turbulenceScale (m), vortex (rad/s), attraction, spinSpeed, colors "
+					"([{t, color:[r,g,b,a]}] over life; alpha = opacity), sizes ([{t, size}] times size over life), colorVariation, "
+					"burstHue, look (glow, lit, heat, liquid), render (billboard, stretched, flat, tumbling), stretch, sprite (an image "
+					"in Textures/particles: soft, smoke_sheet (4x4), flame_sheet (4x4), star, ring, snowflake, flake, bubble, spark, "
+					"streak, orb; \"\" a plain square), columns, rows, flipbook (overLife, random, loop), flipbookSpeed, softAlpha, "
+					"opacity, castShadows, roughness, flicker, cooling, collision (none, bounce, die, stick), bounciness, duration "
+					"(s, 0 for ever), loop, delay, loopDelay, burstArea [x,y,z].";
+
+				auto effectJson = [](const Fox::Scene::Particles::Effect& effect, bool full) {
+					json j = { { "name", effect.name }, { "category", effect.category }, { "description", effect.description } };
+					if (!effect.file.empty()) j["file"] = effect.file;
+					json emitters = json::array();
+					for (const auto& e : effect.emitters) {
+						json item = { { "name", e.name }, { "offset", { e.offset.x, e.offset.y, e.offset.z } } };
+						if (e.rotation != glm::vec3(0.0f)) item["rotation"] = { e.rotation.x, e.rotation.y, e.rotation.z };
+						if (full) item["particles"] = json::parse(Fox::Scene::ParticleSettingsJson(e.settings));
+						emitters.push_back(item);
+					}
+					j["emitters"] = emitters;
+					return j;
+				};
+
+				add("list_particle_effects", "List particle effects",
+					"The particle effects that can be placed (spawn_particle_effect): the built-in ones by category (fire: Fire with a "
+					"volumetric flame, Campfire, Bonfire, Torch, Candle, Embers, Explosion; smoke: Smoke, Steam, Dust puff, Dust motes, "
+					"Ash; weather: Snow, Rain, Falling leaves; magic: Magic, Magic orbs, Portal, Healing aura; Fireworks, Confetti, "
+					"Fountain, Bubbles, Sparks) with their emitters, and the effect files (Effects/*.foxfx). full: every emitter's settings.",
+					Schema({ { "full", Prop("boolean", "Include each emitter's settings (default false)") } }), true,
+					[replyJson, effectJson](const json& args, Mcp::Reply reply) {
+						const bool full = args.value("full", false);
+						json builtIn = json::array();
+						for (const auto& effect : Fox::Scene::Particles::BuiltIn()) builtIn.push_back(effectJson(effect, full));
+						json files = json::array();
+						for (const std::string& file : Fox::Scene::Particles::ListFiles()) {
+							Fox::Scene::Particles::Effect effect;
+							std::string error;
+							if (Fox::Scene::Particles::Find(file, effect, error)) files.push_back(effectJson(effect, full));
+							else files.push_back({ { "file", file }, { "error", error } });
+						}
+						replyJson(reply, { { "builtIn", builtIn }, { "files", files } });
+					});
+
+				add("spawn_particle_effect", "Place particle effect",
+					"Places a particle effect (a built-in one by name, or an effect file) in the scene: one entity, or a root entity with "
+					"an emitter entity under it each (a campfire: flames, smoke, embers). Returns the root's id and its emitters.",
+					Schema({ { "effect", Prop("string", "A built-in effect's name (list_particle_effects) or an effect file") },
+						{ "position", Vec3Prop("World position (default: in front of the editor camera)") },
+						{ "parent", ENTITY_REF }, { "name", Prop("string", "The root entity's name (default: the effect's)") },
+						{ "select", Prop("boolean", "Select it in the editor (default true)") } }, { "effect" }),
+					false, [this, resolve, settle, camera](const json& args, Mcp::Reply reply) {
+						Fox::Scene::Particles::Effect effect;
+						std::string error;
+						if (!Fox::Scene::Particles::Find(args.value("effect", ""), effect, error)) return reply(Mcp::Result::Error(error));
+						glm::vec3 position(0.0f);
+						if (!ReadVec(args, "position", position)) {
+							const auto cam = camera();
+							position = cam ? cam->GetPosition() + cam->GetForward() * 6.0f : glm::vec3(0.0f);
+						}
+						Entity parent;
+						if (args.contains("parent") && !args["parent"].is_null() && !resolve(args, "parent", parent, reply)) return;
+						auto& scene = *raytracingScene;
+						auto& graph = scene.GetSceneGraph();
+						const Entity root = scene.AddParticleEffect(effect, position);
+						if (graph.IsValid(parent)) graph.SetParent(root, parent, true);
+						if (args.contains("name") && args["name"].is_string()) graph.SetName(root, args["name"].get<std::string>());
+						if (args.value("select", true)) gizmo.Select(root);
+						json emitters = json::array();
+						for (Entity e : graph.Subtree(root)) {
+							if (graph.GetRegistry().Has<Fox::Scene::ParticleComponent>(e)) emitters.push_back({ { "id", IdOf(e) }, { "name", graph.GetName(e) } });
+						}
+						settle(reply, { { "id", IdOf(root) }, { "name", graph.GetName(root) }, { "emitters", emitters } });
+					});
+
+				add("get_particles", "Get particles",
+					"The particle effect of an entity: each emitter under it (the entity itself or its descendants) with its settings and "
+					"how many particles are alive.",
+					Schema({ { "entity", ENTITY_REF } }, { "entity" }), true, [this, resolve, replyJson](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						auto& scene = *raytracingScene;
+						auto& graph = scene.GetSceneGraph();
+						json emitters = json::array();
+						for (Entity sub : graph.Subtree(e)) {
+							const auto* p = graph.GetRegistry().TryGet<Fox::Scene::ParticleComponent>(sub);
+							if (!p) continue;
+							json item = { { "id", IdOf(sub) }, { "name", graph.GetName(sub) }, { "alive", scene.CountParticles(sub) },
+								{ "room", p->particles.size() }, { "paused", p->paused }, { "settings", json::parse(Fox::Scene::ParticleSettingsJson(*p)) } };
+							if (!p->problem.empty()) item["problem"] = p->problem;
+							emitters.push_back(item);
+						}
+						if (emitters.empty()) return reply(Mcp::Result::Error(graph.GetName(e) + " gives off no particles"));
+						replyJson(reply, { { "entity", IdOf(e) }, { "emitters", emitters } });
+					});
+
+				{
+					static std::string setDescription = std::string("Changes settings of an emitter's particles (the fields given; the rest "
+						"stay). The entity is an emitter (an entity with particles); a composite's root changes its first emitter unless "
+						"emitter names one under it. Edits are live; a few (look, sprite, softAlpha, castShadows, maxParticles, effect) "
+						"rebuild it. ") + PARTICLE_SETTINGS_HELP;
+					add("set_particles", "Set particles", setDescription.c_str(),
+						Schema({ { "entity", ENTITY_REF }, { "emitter", Prop("string", "With a composite: the emitter's name under it") },
+							{ "settings", { { "type", "object" }, { "description", "The settings to change" } } },
+							{ "add", Prop("boolean", "Give the entity a particle component if it has none (default false)") } }, { "entity", "settings" }),
+						false, [this, resolve, settle](const json& args, Mcp::Reply reply) {
+							Entity e;
+							if (!resolve(args, "entity", e, reply)) return;
+							auto& graph = raytracingScene->GetSceneGraph();
+							auto& registry = graph.GetRegistry();
+							Entity target{};
+							const std::string emitterName = args.value("emitter", "");
+							for (Entity sub : graph.Subtree(e)) {
+								if (!registry.Has<Fox::Scene::ParticleComponent>(sub)) continue;
+								if (emitterName.empty() ? true : graph.GetName(sub) == emitterName) { target = sub; break; }
+							}
+							if (!graph.IsValid(target)) {
+								if (!args.value("add", false) || !emitterName.empty()) {
+									return reply(Mcp::Result::Error(emitterName.empty() ? graph.GetName(e) + " has no particles (add: true gives it some)"
+										: "No emitter named " + emitterName + " under " + graph.GetName(e)));
+								}
+								target = e;
+								registry.Add<Fox::Scene::ParticleComponent>(e, Fox::Scene::Particles::CustomDefaults());
+								raytracingScene->MarkStructureChanged();
+							}
+							auto& particles = registry.Get<Fox::Scene::ParticleComponent>(target);
+							std::string error;
+							if (!args.contains("settings") || !args["settings"].is_object()
+								|| !Fox::Scene::PatchParticleSettings(particles, args["settings"].dump(), error)) {
+								return reply(Mcp::Result::Error(error.empty() ? "settings must be an object" : error));
+							}
+							settle(reply, { { "id", IdOf(target) }, { "name", graph.GetName(target) },
+								{ "settings", json::parse(Fox::Scene::ParticleSettingsJson(particles)) } });
+						});
+				}
+
+				add("particle_control", "Control particles",
+					"Plays an entity's particle effect (it and every emitter under it): pause, play, restart (every particle gone and "
+					"each cycle from the start: an explosion goes off again), burst (value: how many at once from each emitter), speed "
+					"(value: simulation speed, 1 normal), enable, disable.",
+					Schema({ { "entity", ENTITY_REF },
+						{ "action", { { "type", "string" }, { "enum", { "pause", "play", "restart", "burst", "speed", "enable", "disable" } } } },
+						{ "value", Prop("number", "burst: how many; speed: how fast") } }, { "entity", "action" }),
+					false, [this, resolve, replyJson](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						auto& scene = *raytracingScene;
+						auto& graph = scene.GetSceneGraph();
+						const std::string action = args.value("action", "");
+						const float value = args.value("value", action == "burst" ? 50.0f : 1.0f);
+						size_t emitters = 0, alive = 0;
+						for (Entity sub : graph.Subtree(e)) {
+							auto* p = graph.GetRegistry().TryGet<Fox::Scene::ParticleComponent>(sub);
+							if (!p) continue;
+							emitters++;
+							alive += scene.CountParticles(sub);
+							if (action == "pause") p->paused = true;
+							else if (action == "play") p->paused = false;
+							else if (action == "restart") p->restart = true;
+							else if (action == "burst") p->burstNow += std::max(0, static_cast<int>(value));
+							else if (action == "speed") p->playSpeed = std::clamp(value, 0.0f, 10.0f);
+							else if (action == "enable") p->enabled = true;
+							else if (action == "disable") p->enabled = false;
+							else return reply(Mcp::Result::Error("Unknown action " + action));
+						}
+						if (emitters == 0) return reply(Mcp::Result::Error(graph.GetName(e) + " gives off no particles"));
+						replyJson(reply, { { "ok", true }, { "emitters", emitters }, { "alive", alive } });
+					});
+
+				add("save_particle_effect", "Save particle effect",
+					"Saves an entity's particle effect (its emitters, at their offsets from it) as an effect file (Effects/<name>.foxfx), "
+					"to be placed again (spawn_particle_effect, the Particle Editor's library, scripts' Effects.Spawn).",
+					Schema({ { "entity", ENTITY_REF }, { "name", Prop("string", "The effect's name (its file name)") },
+						{ "category", Prop("string", "Shown in the library (default Saved)") }, { "description", Prop("string", "What it is") } },
+						{ "entity", "name" }),
+					false, [this, resolve, replyJson](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						Fox::Scene::Particles::Effect effect = raytracingScene->GetParticleEffect(e);
+						if (effect.emitters.empty()) return reply(Mcp::Result::Error("It gives off no particles"));
+						effect.name = args.value("name", effect.name);
+						effect.category = args.value("category", std::string("Saved"));
+						effect.description = args.value("description", std::string());
+						const std::string path = Fox::Scene::Particles::PathOf(effect.name);
+						std::string error;
+						if (!Fox::Scene::Particles::Save(effect, path, error)) return reply(Mcp::Result::Error(error));
+						replyJson(reply, { { "file", path }, { "emitters", effect.emitters.size() } });
+					});
+
+				{
+					static std::string createDescription = std::string("Makes a new particle effect from emitters you describe and saves it as an "
+						"effect file (Effects/<name>.foxfx); place it with spawn_particle_effect (or give position to place it now). Each "
+						"emitter: { name, offset [x,y,z], rotation [deg], base (optional: a built-in effect whose first emitter it starts "
+						"from), settings { ... } (the particle settings to change) }. Without base an emitter starts as a custom one (effect: custom). ") + PARTICLE_SETTINGS_HELP;
+					add("create_particle_effect", "Create particle effect", createDescription.c_str(),
+						Schema({ { "name", Prop("string", "Its name (its file name)") }, { "category", Prop("string", "Library category") },
+							{ "description", Prop("string", "What it is") },
+							{ "emitters", { { "type", "array" }, { "description", "Its emitters" }, { "items", { { "type", "object" } } } } },
+							{ "position", Vec3Prop("Place it here too") } }, { "name", "emitters" }),
+						false, [this, settle, replyJson](const json& args, Mcp::Reply reply) {
+							Fox::Scene::Particles::Effect effect;
+							effect.name = args.value("name", std::string("Effect"));
+							effect.category = args.value("category", std::string("Saved"));
+							effect.description = args.value("description", std::string());
+							if (!args.contains("emitters") || !args["emitters"].is_array() || args["emitters"].empty()) {
+								return reply(Mcp::Result::Error("emitters: an array of at least one emitter"));
+							}
+							for (const json& item : args["emitters"]) {
+								Fox::Scene::Particles::Emitter part;
+								part.name = item.value("name", std::string("Emitter"));
+								ReadVec(item, "offset", part.offset);
+								ReadVec(item, "rotation", part.rotation);
+								part.settings = Fox::Scene::Particles::CustomDefaults();
+								std::string error;
+								if (item.contains("base") && item["base"].is_string()) {
+									Fox::Scene::Particles::Effect base;
+									if (!Fox::Scene::Particles::Find(item["base"].get<std::string>(), base, error)) {
+										return reply(Mcp::Result::Error("emitter " + part.name + ": " + error));
+									}
+									part.settings = base.emitters.front().settings;
+								}
+								for (const auto& [key, value] : item.items()) {
+									if (key != "name" && key != "offset" && key != "rotation" && key != "base" && key != "settings" && key != "particles") {
+										return reply(Mcp::Result::Error("emitter " + part.name + ": unknown field '" + key
+											+ "' (name, offset, rotation, base, settings)"));
+									}
+								}
+								// "settings" as set_particles calls them ("particles" also taken)
+								const char* settingsKey = item.contains("settings") ? "settings" : "particles";
+								if (item.contains(settingsKey) && (!item[settingsKey].is_object()
+									|| !Fox::Scene::PatchParticleSettings(part.settings, item[settingsKey].dump(), error))) {
+									return reply(Mcp::Result::Error("emitter " + part.name + ": " + (error.empty() ? "settings must be an object" : error)));
+								}
+								effect.emitters.push_back(std::move(part));
+							}
+							const std::string path = Fox::Scene::Particles::PathOf(effect.name);
+							std::string error;
+							if (!Fox::Scene::Particles::Save(effect, path, error)) return reply(Mcp::Result::Error(error));
+							json result = { { "file", path }, { "emitters", effect.emitters.size() } };
+							glm::vec3 position;
+							if (ReadVec(args, "position", position)) {
+								const Entity root = raytracingScene->AddParticleEffect(effect, position);
+								gizmo.Select(root);
+								result["id"] = IdOf(root);
+								return settle(reply, result);
+							}
+							replyJson(reply, result);
+						});
+				}
+
+				add("open_particle_editor", "Open particle editor", "Shows the Particle Editor window, editing an entity's effect if one is given.",
+					Schema({ { "entity", ENTITY_REF } }), false, [this, resolve](const json& args, Mcp::Reply reply) {
+						if (!editMode) SetEditMode(true);
+						shell.SetOpen(Window::Particles, true);
+						if (args.contains("entity") && !args["entity"].is_null()) {
+							Entity e;
+							if (!resolve(args, "entity", e, reply)) return;
+							gizmo.Select(e);
+							particleEditor.Open(e);
+						}
+						reply(Mcp::Result::Text("Particle Editor open"));
+					});
+
 				mcp.SetTools(std::move(tools));
 			}
 

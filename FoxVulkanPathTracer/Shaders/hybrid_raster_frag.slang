@@ -22,7 +22,7 @@ uint2 main(VertexOutput input) : SV_Target
     float alpha = material.baseColor.a;
     if (material.baseColorTexture >= 0)
         alpha *= SampleTexture(material.baseColorTexture, TransformUV(input.uv, material)).a;
-    if (alpha < material.alphaCutoff)
+    if (alpha < abs(material.alphaCutoff)) // Soft (negative): its magnitude as the cutoff
         discard;
 #endif
     return uint2(input.draw + 1, input.triangle);

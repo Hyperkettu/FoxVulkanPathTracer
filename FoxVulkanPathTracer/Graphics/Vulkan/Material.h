@@ -59,7 +59,9 @@ namespace Fox {
 				// blended by the weights of the blend map in baseColorTexture (see Shaders/terrain.slang). -1 = not terrain.
 				int layerMaterial = -1;
 
-				bool IsAlphaTested() const { return alphaCutoff > 0.0f; }
+				// Negative: soft (smoke, flames), each point there with the probability of its alpha (Shaders/common.slang)
+				bool IsAlphaTested() const { return alphaCutoff != 0.0f; }
+				bool IsAlphaSoft() const { return alphaCutoff < 0.0f; }
 				bool IsSolidGlass() const { return transmission > 0.5f && ior > 0.0f; }
 				bool IsThinGlass() const { return transmission > 0.5f && ior <= 0.0f; }
 			};

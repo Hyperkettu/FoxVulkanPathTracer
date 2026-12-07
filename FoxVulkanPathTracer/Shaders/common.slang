@@ -16,8 +16,19 @@ static const uint INSTANCE_MASK_ALL = 0xFF;
 
 // Material.layerMaterial of particles (ParticleComponent): the vertices' padding scales the emission (x: brightness 0..1)
 // and, from 0 up, colours it as fire of that heat (y: 1 white hot .. 0 out). Below 0 it blends from the material's emissive
-// colour (y = -1) to its second colour, baseColor at the emissive's strength (y = -2).
+// colour (y = -1) to its second colour, baseColor at the emissive's strength (y = -2). At -10 and below (PARTICLE_TINTED)
+// the particle has a colour of its own, in its first vertex's normal.w (UnpackParticleColor): base colour and
+// emission are multiplied by it. A particle's opacity is its vertices' position.w (1: as its image).
 static const int PARTICLE_MATERIAL = -3;
+static const float PARTICLE_TINTED = -9.5f;
+
+// A particle's colour: 8 bits each of linear red, green and blue as a whole number (red + 256 green + 65536 blue,
+// exact in a float; no bit pattern of it is a NaN, which could be lost on the way)
+float3 UnpackParticleColor(float value)
+{
+    uint packed = uint(clamp(value, 0.0f, 16777215.0f) + 0.5f);
+    return float3(float(packed & 0xffu), float((packed >> 8u) & 0xffu), float(packed >> 16u)) / 255.0f;
+}
 
 // Fire's colour by heat: white-yellow, orange, deep red, then nothing (soot)
 float3 FireColor(float heat)
@@ -147,11 +158,14 @@ float2 TransformUV(float2 uv, Material material)
 // Alpha testing: is this point of a triangle a hole (alpha below the material's cutoff)? Used by the
 // any-hit shader and by shadow ray queries, for the parts of leaves the opacity micromaps leave undecided.
 // submeshIndex: InstanceID() + GeometryIndex(); barycentrics: of vertices 1 and 2.
-bool IsAlphaHole(uint submeshIndex, uint primitive, float2 barycentrics)
+// A negative cutoff makes it soft (smoke, flames): the point is there with the probability of its alpha, decided
+// by noise (AlphaNoise: different for every ray and every layer along it), so over many samples a ray sees
+// through it in proportion to how transparent it is, and layers of it blend in any order.
+bool IsAlphaHole(uint submeshIndex, uint primitive, float2 barycentrics, float noise)
 {
     Submesh submesh = gAllSubmeshes[submeshIndex];
     Material material = gAllMaterials[submesh.materialIndex];
-    if (material.alphaCutoff <= 0.0f)
+    if (material.alphaCutoff == 0.0f)
         return false;
 
     uint baseIndex = submesh.indexOffset + primitive * 3;
@@ -163,6 +177,10 @@ bool IsAlphaHole(uint submeshIndex, uint primitive, float2 barycentrics)
     float alpha = material.baseColor.a;
     if (material.baseColorTexture >= 0)
         alpha *= SampleTexture(material.baseColorTexture, uv).a;
+    if (material.layerMaterial == PARTICLE_MATERIAL)
+        alpha *= gAllVertices[gAllIndices[baseIndex]].position.w; // The particle's own opacity (fading in and out)
+    if (material.alphaCutoff < 0.0f)
+        return alpha <= noise;
     return alpha < material.alphaCutoff;
 }
 
@@ -228,6 +246,21 @@ uint PCG_Hash(uint state)
 {
     uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
     return (word >> 22u) ^ word;
+}
+
+// Noise for soft alpha (IsAlphaHole), in [0, 1): from the ray and how far along it the surface is, so each ray, and
+// each layer one ray passes through, decides on its own
+float AlphaNoise(float3 origin, float3 direction, float t, uint primitive)
+{
+    uint h = PCG_Hash(asuint(origin.x) ^ 0x9e3779b9u);
+    h = PCG_Hash(h ^ asuint(origin.y));
+    h = PCG_Hash(h ^ asuint(origin.z));
+    h = PCG_Hash(h ^ asuint(direction.x));
+    h = PCG_Hash(h ^ asuint(direction.y));
+    h = PCG_Hash(h ^ asuint(direction.z));
+    h = PCG_Hash(h ^ asuint(t));
+    h = PCG_Hash(h ^ (primitive * 2654435761u));
+    return float(h >> 8u) * (1.0f / 16777216.0f);
 }
 
 // Advances the LCG step and returns a pseudo-random uint

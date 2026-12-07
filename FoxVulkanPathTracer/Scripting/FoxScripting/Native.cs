@@ -87,6 +87,9 @@ namespace Fox.Interop
         public delegate* unmanaged<int, byte*, int, int, int> CursorControl;
         public delegate* unmanaged<ulong, int, byte*, byte*, float*, int, float> MaterialControl;
         public delegate* unmanaged<ulong, int, byte*, int, int> GetMaterialFile;
+        public delegate* unmanaged<ulong, int, byte*, byte*, float, byte*, int, float> ParticleControl;
+        public delegate* unmanaged<byte*, float*, ulong, ulong> SpawnEffect;
+        public delegate* unmanaged<byte*, int, int> ListEffects;
     }
 
     [StructLayout(LayoutKind.Sequential)]

@@ -5,6 +5,10 @@
 //   - a cloud layer: a slab of the sky between two heights, its density from noise drifting with the wind.
 //   - smoke: up to MAX_VOLUMES boxes (VolumeComponent), each a soft puff or block of noisy, drifting density,
 //     optionally glowing.
+//   - flames (shape.w = 1; ParticleComponent fire): a turbulent teardrop of burning gas rising from the bottom of
+//     its box, licking up in tongues that tear off at the top, glowing by its temperature (blackbody: white-yellow
+//     in the hot core low down, through orange to deep red at the tips). Its glow is gathered along every ray
+//     that passes through it (MediumHit.glowAlong), as an emitting medium's light is; it absorbs little.
 //
 // Clouds and smoke are heterogeneous: their free paths and transmittance are found by marching a fixed number
 // of jittered steps through them (regular tracking), which keeps the cost bounded. Media are grey (extinction
@@ -26,6 +30,8 @@ static const int CLOUD_INDIRECT_STEPS = 12;   // Later bounces: they only need r
 static const int CLOUD_SHADOW_STEPS = 6;
 static const int SMOKE_STEPS = 24;
 static const int SMOKE_SHADOW_STEPS = 8;
+static const int FLAME_STEPS = 40;           // Camera rays and the first bounce
+static const int FLAME_INDIRECT_STEPS = 12;
 
 bool FogOn() { return camera.fogColor.w > 0.5f && camera.fog.x > 0.0f; }
 bool CloudsOn() { return camera.cloudShape.w > 0.5f && camera.cloudLayer.w > 0.0f; }
@@ -221,6 +227,86 @@ float SmokeDensity(VolumeData v, float3 p)
     return v.colorDensity.w * saturate(value * 2.0f);
 }
 
+// ------------------------------------------------------------------------------------------------
+// Flames (VolumeData.shape.w = 1): rows map into the flame's box (-0.5..0.5, its base at y = -0.5, leaning with the
+// wind), colorDensity: the smoke's albedo and the most extinction per metre (where it burns hottest), emission.rgb:
+// its glow at full heat (radiance per metre), motion: x the flicker's seed, y how fast the gas rises (m/s),
+// z a noise cell's size relative to the box, w the box's height (metres); shape.x how turbulent it is.
+// ------------------------------------------------------------------------------------------------
+
+bool IsFlame(VolumeData v) { return v.shape.w > 0.5f; }
+
+// Blackbody-like colour of burning gas by its heat (0 cold .. 1 hottest), radiance relative to full heat
+float3 FlameColor(float heat)
+{
+    heat = saturate(heat);
+    // Deep red, orange, yellow, then near white in the hottest core (soot glowing at 1000..1900 K)
+    float3 red = float3(0.6f, 0.05f, 0.005f);
+    float3 orange = float3(1.0f, 0.32f, 0.04f);
+    float3 yellow = float3(1.0f, 0.72f, 0.28f);
+    float3 white = float3(1.0f, 0.9f, 0.7f);
+    float3 color = heat < 0.35f ? lerp(red * saturate(heat / 0.12f), orange, saturate((heat - 0.12f) / 0.23f))
+                 : heat < 0.7f ? lerp(orange, yellow, (heat - 0.35f) / 0.35f)
+                 : lerp(yellow, white, (heat - 0.7f) / 0.3f);
+    // Radiance grows steeply with temperature
+    return color * (heat * heat * (0.35f + 2.65f * heat));
+}
+
+// The flame at p: extinction (per metre) and glow (radiance per metre)
+float FlameAt(VolumeData v, float3 p, out float3 glow)
+{
+    glow = float3(0.0f);
+    float3 local = VolumeLocal(v, p);
+    float h = local.y + 0.5f; // 0 at its base .. 1 at its top
+    if (h <= 0.0f || h >= 1.0f || abs(local.x) >= 0.5f || abs(local.z) >= 0.5f)
+        return 0.0f;
+
+    // Noise rising with the gas, in the box's own proportions (motion.z: a noise cell's size relative to the box)
+    float cell = max(v.motion.z, 0.05f);
+    float3 q = local * (2.0f / cell);
+    q.y -= v.motion.y * camera.time / max(v.motion.w, 0.005f) * (2.0f / cell);
+    q += v.motion.x;
+    float turbulence = v.shape.x;
+
+    // Swaying and licking: the gas pushed sideways by eddies, more the higher it is
+    float3 sway = float3(ValueNoise(q * 0.7f + float3(0.0f, 0.0f, 3.7f)), 0.0f, ValueNoise(q * 0.7f + float3(5.3f, 0.0f, 0.0f))) - float3(0.5f, 0.0f, 0.5f);
+    float3 eddy = float3(ValueNoise(q * 2.1f + float3(11.0f, 0.0f, 0.0f)), 0.0f, ValueNoise(q * 2.1f + float3(0.0f, 0.0f, 19.0f))) - float3(0.5f, 0.0f, 0.5f);
+    float2 xz = local.xz * 2.0f + (sway.xz * (0.5f + 1.4f * h) + eddy.xz * (0.25f + 0.6f * h)) * turbulence;
+
+    // A teardrop: full just above its base, narrowing to the tip (rounded at the bottom)
+    float width = pow(saturate(1.0f - h), 0.65f) * saturate(sqrt(h) * 3.2f + 0.15f) * 0.92f;
+    float r = length(xz) / max(width, 1e-3f);
+    if (r >= 1.0f)
+        return 0.0f;
+
+    // Tongues: noise stretched along the rise, eating into the flame more the higher it is (they tear off at the top)
+    float n = Fbm(float3(q.x * 1.3f, q.y * 0.55f, q.z * 1.3f) * 1.6f, 4);
+    float core = 1.0f - r;
+    float fuel = core * 1.5f - h * (0.9f + 0.4f * turbulence) + (n - 0.5f) * (1.4f + 2.0f * h) * (0.6f + 0.6f * turbulence);
+    float flame = saturate(fuel * 1.3f);
+    if (flame <= 0.0f)
+        return 0.0f;
+
+    // Hottest low in the core, cooling outwards and upwards (its glow fading into the air at its edges); a blue
+    // sheath at the very base where air meets the fuel
+    float heat = saturate(flame * (0.95f - 0.6f * h) * (0.55f + 0.45f * saturate(core * 2.0f)));
+    glow = FlameColor(heat) * v.emission.rgb * flame;
+    float base = saturate(1.0f - h * 9.0f) * saturate(r * 1.6f - 0.4f) * flame;
+    glow += float3(0.08f, 0.2f, 1.0f) * (base * 0.35f * MaxComponent(v.emission.rgb));
+    return v.colorDensity.w * flame * (0.25f + 0.75f * h);
+}
+
+// Extinction of a smoke volume or a flame
+float VolumeDensity(VolumeData v, float3 p)
+{
+    if (IsFlame(v))
+    {
+        float3 glow;
+        return FlameAt(v, p, glow);
+    }
+    return SmokeDensity(v, p);
+}
+
 bool VolumeInterval(VolumeData v, float3 origin, float3 direction, float far, out float t0, out float t1)
 {
     float3 o = VolumeLocal(v, origin);
@@ -250,6 +336,7 @@ struct MediumHit
     float3 albedo;    // Of the scattering (the rest is absorbed)
     float3 emission;  // Radiance given off there (glowing smoke)
     float g;          // Phase function anisotropy
+    float3 glowAlong; // Light given off along the ray before t, already attenuated on its way (flames): add it
 };
 
 // Marches [t0, t1] through clouds (volume < 0) or a smoke volume, for the distance where the optical depth
@@ -262,7 +349,7 @@ float March(int volume, float3 origin, float3 direction, float t0, float t1, int
     {
         float t = t0 + (float(i) + jitter) * dt;
         float3 p = origin + direction * t;
-        float sigma = volume < 0 ? CloudDensity(p) : SmokeDensity(camera.volumes[volume], p);
+        float sigma = volume < 0 ? CloudDensity(p) : VolumeDensity(camera.volumes[volume], p);
         float next = depth + sigma * dt;
         if (next >= target)
             return t0 + float(i) * dt + (target - depth) / max(sigma, 1e-9f);
@@ -281,6 +368,7 @@ MediumHit SampleMedia(float3 origin, float3 direction, float far, bool indirect,
     result.albedo = float3(0.0f);
     result.emission = float3(0.0f);
     result.g = 0.0f;
+    result.glowAlong = float3(0.0f);
 
     // Each medium on its own: the nearest of their collisions is the first one in all of them together
     if (FogOn())
@@ -317,6 +405,43 @@ MediumHit SampleMedia(float3 origin, float3 direction, float far, bool indirect,
         VolumeData v = camera.volumes[i];
         if (!VolumeInterval(v, origin, direction, result.t, t0, t1))
             continue;
+        if (IsFlame(v))
+        {
+            // Its glow gathered along the way (each step's light dimmed by the flame before it), until the ray
+            // scatters in its smoke, if it does
+            int steps = indirect ? FLAME_INDIRECT_STEPS : FLAME_STEPS;
+            float dt = (t1 - t0) / float(steps);
+            float jitter = NextRandomFloat(rng);
+            float target = -log(1.0f - NextRandomFloat(rng));
+            float marched = 0.0f;
+            float3 gathered = float3(0.0f);
+            float collision = -1.0f;
+            for (int s = 0; s < steps; s++)
+            {
+                float t = t0 + (float(s) + jitter) * dt;
+                float3 glow;
+                float sigma = FlameAt(v, origin + direction * t, glow);
+                gathered += glow * (exp(-marched) * dt);
+                float next = marched + sigma * dt;
+                if (next >= target)
+                {
+                    collision = t0 + float(s) * dt + (target - marched) / max(sigma, 1e-9f);
+                    break;
+                }
+                marched = next;
+            }
+            result.glowAlong += gathered;
+            if (collision >= 0.0f && collision < result.t)
+            {
+                result.valid = true;
+                result.t = collision;
+                result.kind = MEDIUM_SMOKE;
+                result.albedo = v.colorDensity.rgb;
+                result.emission = float3(0.0f);
+                result.g = 0.0f;
+            }
+            continue;
+        }
         float t = March(int(i), origin, direction, t0, t1, SMOKE_STEPS, -log(1.0f - NextRandomFloat(rng)), NextRandomFloat(rng), depth);
         if (t >= 0.0f && t < result.t)
         {

@@ -301,6 +301,7 @@
     <ClCompile Include="Scene\WaterSimulation.cpp" />
     <ClCompile Include="Editor\SceneGraphEditor.cpp" />
     <ClCompile Include="Editor\MaterialEditor.cpp" />
+    <ClCompile Include="Editor\ParticleEditor.cpp" />
     <ClCompile Include="Editor\EditorShell.cpp" />
     <ClCompile Include="Editor\ContentBrowser.cpp" />
     <ClCompile Include="Editor\MeshPainter.cpp" />
@@ -363,6 +364,8 @@
     <ClCompile Include="Scene\Materials\MaterialGraph.cpp" />
     <ClCompile Include="Scene\Materials\MaterialCompiler.cpp" />
     <ClCompile Include="Scene\Materials\MaterialLibrary.cpp" />
+    <ClCompile Include="Scene\Particles\ParticleEffects.cpp" />
+    <ClCompile Include="Scene\Raytracing\MainRayTracingSceneParticles.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneDestruction.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneAnimation.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneIK.cpp" />
@@ -432,10 +435,12 @@
     <ClInclude Include="Scene\Materials\MaterialGraph.h" />
     <ClInclude Include="Scene\Materials\MaterialCompiler.h" />
     <ClInclude Include="Scene\Materials\MaterialLibrary.h" />
+    <ClInclude Include="Scene\Particles\ParticleEffects.h" />
     <ClInclude Include="Editor\TreeEditor.h" />
     <ClInclude Include="Editor\SceneEditor.h" />
     <ClInclude Include="Editor\SceneGraphEditor.h" />
     <ClInclude Include="Editor\MaterialEditor.h" />
+    <ClInclude Include="Editor\ParticleEditor.h" />
     <ClInclude Include="Editor\EditorShell.h" />
     <ClInclude Include="Editor\ContentBrowser.h" />
     <ClInclude Include="Editor\MeshPainter.h" />

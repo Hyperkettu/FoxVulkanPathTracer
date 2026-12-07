@@ -248,6 +248,7 @@ namespace Fox {
 				Fox::Editor::CameraEditor cameraEditor;
 				Fox::Editor::CutsceneEditor cutsceneEditor;
 				Fox::Editor::MaterialEditor materialEditor;
+				Fox::Editor::ParticleEditor particleEditor;
 				Fox::Editor::TerrainEditor terrainEditor;
 
 				// The MCP server for AI agents (Editor/McpServer.h; its tools and window in VulkanRHIMcp.cpp)

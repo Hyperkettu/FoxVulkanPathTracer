@@ -903,6 +903,12 @@ namespace Fox {
 			bool mote = false;           // Orbs: a glittering mote around them, not an orb
 			float shade = 0.0f;          // Orbs: 0 the first colour .. 1 the second
 			float hover = 1.0f;          // Orbs: metres above the ground it floats at
+			// Custom emitters
+			float rotation = 0.0f;       // Turned in the image plane (radians)
+			float rotationSpeed = 0.0f;  // rad/s
+			glm::vec3 hue{ 1.0f };       // Its own shade: the colour over its life is multiplied by this
+			float frame = 0.0f;          // Flipbook: its frame (random flipbooks) or where it starts
+			float seed = 0.0f;           // 0..1, for its flicker
 			bool alive = false;
 		};
 
@@ -923,8 +929,25 @@ namespace Fox {
 		//           (off centre, upwind, unless the flow is head-on): that turns it, damped by the air. They land and
 		//           lie on the ground (or float on water) until their life is over.
 		// Fire, magic and orbs face the camera and cast no shadows; leaves cast them.
+		//   Fire also burns as a volumetric flame (volumetric): a turbulent, glowing teardrop of gas path traced in the
+		//           media (Shaders/volumes.slang), coloured by its temperature, with the sprites licking up around it.
+		//   Custom  a modular emitter, every module a setting below (the Particle Editor's presets: smoke, steam, embers,
+		//           snow, dust, fireworks, fountains, explosions, portals, ...): where they are born (a shape), how they
+		//           are thrown (a direction in a cone, or outwards), the forces on them (gravity or buoyancy, drag,
+		//           curl-noise turbulence, a vortex, attraction, the wind), their colour and opacity and size over
+		//           their life (keys), how they look (glowing, lit like smoke, burning by heat, or liquid), how they are
+		//           drawn (facing the camera, stretched along their motion, lying flat, tumbling), their image
+		//           (a flipbook), soft alpha, shadows, what they do on the ground, and when they are born (bursts,
+		//           a duration, looping with a delay).
 		struct ParticleComponent {
-			enum class Effect { Fire, Magic, Leaves, Orbs, Sparks, Rain };
+			enum class Effect { Fire, Magic, Leaves, Orbs, Sparks, Rain, Custom };
+			enum class Shape { Point, Sphere, Hemisphere, Box, Disc, Ring, Cone, Line };
+			enum class Render { Billboard, Stretched, Flat, Tumbling };
+			enum class Look { Glow, Lit, Heat, Liquid };
+			enum class Collision { None, Bounce, Die, Stick };
+			enum class Flipbook { OverLife, Random, Loop };
+			struct ColorKey { float t = 0.0f; glm::vec4 color{ 1.0f }; }; // Over its life (0..1); alpha: opacity
+			struct SizeKey { float t = 0.0f; float size = 1.0f; };           // Times its size
 			bool enabled = true;
 			Effect effect = Effect::Fire;
 			uint32_t maxParticles = 320;
@@ -949,6 +972,54 @@ namespace Fox {
 			bool followCamera = false;   // Born around the camera, not the entity (rain)
 			float lightIntensity = 4.0f; // Irradiance at 1 m
 			std::string texture;         // Leaves: the albedo image (empty: Textures/vahtera/vahtera_leaf.png)
+			float playSpeed = 1.0f;      // Its simulation's speed (0.25: slow motion)
+
+			// Fire: also a volumetric flame (Shaders/volumes.slang) of this height (0: from its radius and rise)
+			bool volumetric = true;
+			float flameHeight = 0.0f;
+			float turbulence = 0.6f;     // Fire's flame: how turbulent (0..1.5); custom: curl noise (m/s^2)
+
+			// --- Custom emitters (Effect::Custom); the shape and directions are in the entity's own axes ---
+			Shape shape = Shape::Sphere;
+			glm::vec3 shapeSize{ 0.2f };  // Sphere, hemisphere, disc, cone: x its radius; box: half extents; ring: x its
+			                              // radius, y its thickness; line: x its half length
+			bool fromSurface = false;     // Born on the shape's surface (a shell), not throughout it
+			glm::vec3 direction{ 0.0f, 1.0f, 0.0f }; // Thrown along this (at speed), within cone degrees of it
+			float cone = 20.0f;
+			float radial = 0.0f;          // 0..1: thrown outwards from the centre instead (explosions, fireworks)
+			float speedVariation = 0.3f;  // Each one's speed, life and size vary by up to these fractions
+			float lifeVariation = 0.3f;
+			float sizeVariation = 0.3f;
+			float gravity = -9.81f;       // m/s^2 up: negative falls, positive rises (hot gas)
+			float drag = 0.5f;            // Of its velocity lost per second (relative to the wind)
+			float turbulenceScale = 1.0f; // Metres across an eddy
+			float vortex = 0.0f;          // Swirling around the entity's up axis (rad/s)
+			float attraction = 0.0f;      // m/s^2 towards the entity (negative: away)
+			float spinSpeed = 1.0f;       // Turning in the image plane (rad/s, either way, at random up to this)
+			std::vector<ColorKey> colors; // Over its life; empty: color, opaque
+			std::vector<SizeKey> sizes;   // Over its life; empty: its size throughout
+			float colorVariation = 0.0f;  // Each one's hue shifted at random by up to this (0..1: all the way round)
+			bool burstHue = false;        // Every burst in a random hue of its own (fireworks)
+			Look look = Look::Glow;
+			Render render = Render::Billboard;
+			float stretch = 0.04f;        // Stretched: seconds of its motion it is smeared over
+			std::string sprite = "Textures/particles/soft.png"; // Its image (alpha: its shape); empty: a plain square
+			int columns = 1, rows = 1;    // The image is a flipbook of columns x rows frames (left to right, top down)
+			Flipbook flipbook = Flipbook::OverLife;
+			float flipbookSpeed = 1.0f;   // Over its life: times through; loop: frames per second
+			bool softAlpha = true;        // Its alpha blends (stochastically, in any order); else cut out at 0.3
+			float opacity = 1.0f;
+			bool castShadows = false;
+			float roughness = 0.8f;       // Lit and liquid
+			float flicker = 0.0f;         // Its brightness flickering (0..1)
+			float cooling = 1.0f;         // Heat: how fast it cools over its life (1: out at its end)
+			Collision collision = Collision::None;
+			float bounciness = 0.3f;      // Bounce: of its speed kept
+			float duration = 0.0f;        // Seconds it is born for each cycle (0: for ever)
+			bool loop = true;             // With a duration: again after loopDelay
+			float delay = 0.0f;           // Seconds before it starts (each cycle)
+			float loopDelay = 1.0f;
+			glm::vec3 burstArea{ 0.0f };  // Each burst somewhere in this box (half extents, entity axes) around it
 
 			// The defaults of an effect
 			static ParticleComponent Preset(Effect effect) {
@@ -991,6 +1062,15 @@ namespace Fox {
 			std::vector<Particle> particles;
 			float spawnCarry = 0.0f;
 			float strength = 0.0f;       // Its rate's share now (ramp)
+			std::string placedLook;      // Custom: the settings its material was made from (another: rebuilt)
+			bool paused = false;         // The Particle Editor's pause (and scripts')
+			bool restart = false;        // Asked to start over (cleared once it has)
+			int burstNow = 0;            // Asked to give off this many at once
+			float cycleTime = 0.0f;      // Custom: seconds into its cycle (duration, delay)
+			bool cycleBurst = false;     // Custom: this cycle's opening burst given
+			glm::vec3 burstCenter{ 0.0f };
+			glm::vec3 burstColor{ 1.0f };
+			glm::vec3 lastOrigin{ 0.0f };
 			bool idle = false;           // No particle alive, and its surface already shows none (nothing to upload)
 			uint32_t random = 1;
 			std::string problem;

@@ -256,6 +256,8 @@ namespace Fox
         public Morph Morph => new Morph(this);
         /// <summary>Its Material: node materials (Materials/*.foxmat) over its model's own, and their parameters</summary>
         public EntityMaterial Material => new EntityMaterial(this);
+        /// <summary>Its Particles: the effect it (and its children) give off: play, pause, restart, burst, and every setting</summary>
+        public EntityParticles Particles => new EntityParticles(this);
 
         /// <summary>A script of this class on it (null: none)</summary>
         public T GetScript<T>() where T : Script => Host.FindScript<T>(this);
@@ -1095,6 +1097,86 @@ namespace Fox
         public static void SetColor(string material, string name, Vector3 color) { float* v = stackalloc float[4] { color.X, color.Y, color.Z, 1.0f }; Control(6, material, name, v); }
         public static float GetScalar(string material, string name) { float* v = stackalloc float[4]; Control(7, material, name, v); return v[0]; }
         public static Vector3 GetColor(string material, string name) { float* v = stackalloc float[4]; Control(7, material, name, v); return new Vector3(v[0], v[1], v[2]); }
+    }
+
+    /// <summary>The particles an entity gives off (its ParticleComponent; a composite effect's emitters under it play as
+    /// one). Settings are named as in effect files (Effects/*.foxfx): "rate", "lifetime", "size", "speed", "gravity",
+    /// "drag", "turbulence", "color", "brightness", "colors", "sizes", "look", ...</summary>
+    public sealed unsafe class EntityParticles
+    {
+        private readonly Entity entity;
+        internal EntityParticles(Entity entity) { this.entity = entity; }
+
+        private float Control(int action, string name = null, string text = null, float value = -1.0f, byte* buffer = null, int capacity = 0)
+        {
+            fixed (byte* n = Native.Utf8(name ?? ""))
+            fixed (byte* t = Native.Utf8(text ?? ""))
+                return Native.Api->ParticleControl(entity.Id, action, n, t, value, buffer, capacity);
+        }
+
+        /// <summary>Whether it (or anything under it) gives off particles</summary>
+        public bool Exists => Control(0) != 0.0f;
+        public bool Enabled { get => Control(1) != 0.0f; set => Control(1, null, null, value ? 1.0f : 0.0f); }
+        /// <summary>Every particle gone and every emitter's cycle from the start (an explosion goes off again)</summary>
+        public void Restart() => Control(2);
+        public bool Paused { get => Control(3) != 0.0f; set => Control(3, null, null, value ? 1.0f : 0.0f); }
+        /// <summary>Gives off this many at once (from each emitter)</summary>
+        public void Burst(int count) => Control(4, null, null, count);
+        /// <summary>How many particles are alive now</summary>
+        public int Alive => (int)Control(5);
+        /// <summary>Its simulation's speed (1: normal, 0.25: slow motion)</summary>
+        public float Speed { get => Control(8); set => Control(8, null, null, Math.Max(value, 0.0f)); }
+
+        /// <summary>Sets a setting from its JSON ("2.5", "[1, 0.5, 0]", "\"lit\""). False if it has no such setting.</summary>
+        public bool SetJson(string setting, string json) => Control(6, setting, json) != 0.0f;
+        public bool Set(string setting, float value) => SetJson(setting, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        public bool Set(string setting, bool value) => SetJson(setting, value ? "true" : "false");
+        public bool Set(string setting, Vector3 value) => SetJson(setting, string.Format(System.Globalization.CultureInfo.InvariantCulture, "[{0},{1},{2}]", value.X, value.Y, value.Z));
+        /// <summary>A text setting ("look": "glow", "lit", "heat", "liquid"; "sprite": an image; "shape": "sphere", ...)</summary>
+        public bool Set(string setting, string value) => SetJson(setting, "\"" + (value ?? "").Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"");
+        /// <summary>A setting's JSON ("" if there is no such setting)</summary>
+        public string GetJson(string setting)
+        {
+            byte* buffer = stackalloc byte[4096];
+            int length = (int)Control(7, setting, null, -1.0f, buffer, 4096);
+            return length > 0 ? System.Text.Encoding.UTF8.GetString(buffer, Math.Min(length, 4095)) : "";
+        }
+        public float GetFloat(string setting)
+        {
+            float.TryParse(GetJson(setting), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float value);
+            return value;
+        }
+        public Vector3 GetVector(string setting)
+        {
+            string[] parts = GetJson(setting).Trim('[', ']').Split(',');
+            if (parts.Length < 3) return Vector3.Zero;
+            var c = System.Globalization.CultureInfo.InvariantCulture;
+            return new Vector3(float.Parse(parts[0], c), float.Parse(parts[1], c), float.Parse(parts[2], c));
+        }
+        /// <summary>Takes the settings of an effect ("Smoke", "Embers", or an effect file) for this emitter (adds one if it has none)</summary>
+        public bool Use(string effect) => Control(9, null, effect) != 0.0f;
+    }
+
+    /// <summary>Particle effects: the built-in ones ("Campfire", "Torch", "Candle", "Explosion", "Smoke", "Steam", "Snow",
+    /// "Fireworks", "Portal", ...) and effect files (Effects/*.foxfx, or a path)</summary>
+    public static unsafe class Effects
+    {
+        /// <summary>Places an effect at position (under parent if given: it follows it). Its root entity; an invalid one if
+        /// there is no such effect.</summary>
+        public static Entity Spawn(string effect, Vector3 position, Entity parent = default)
+        {
+            float* p = stackalloc float[3] { position.X, position.Y, position.Z };
+            fixed (byte* n = Native.Utf8(effect ?? "")) return new Entity(Native.Api->SpawnEffect(n, p, parent.Id));
+        }
+
+        /// <summary>The effects there are: the built-in ones by name, then the effect files</summary>
+        public static string[] List()
+        {
+            int length = Native.Api->ListEffects(null, 0);
+            byte* buffer = stackalloc byte[length + 1];
+            Native.Api->ListEffects(buffer, length + 1);
+            return System.Text.Encoding.UTF8.GetString(buffer, length).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
     }
 
     public static unsafe class Cursor

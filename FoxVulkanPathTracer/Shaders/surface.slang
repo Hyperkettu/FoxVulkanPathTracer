@@ -145,7 +145,14 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         if (material.layerMaterial == PARTICLE_MATERIAL)
         {
             float2 glow = v0.padding * barycentrics.x + v1.padding * barycentrics.y + v2.padding * barycentrics.z;
-            if (glow.y >= 0.0f)
+            if (glow.y <= PARTICLE_TINTED)
+            {
+                // A colour of its own (the emitter's colour over its life): lit and glowing in it
+                float3 tint = UnpackParticleColor(v0.normal.w);
+                baseColor *= tint;
+                emission *= tint;
+            }
+            else if (glow.y >= 0.0f)
             {
                 emission *= FireColor(glow.y);
             }

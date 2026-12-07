@@ -1201,7 +1201,8 @@ namespace Fox {
 			MainRayTracingScene::Entity MainRayTracingScene::AddParticles(const glm::vec3& position, Fox::Scene::ParticleComponent::Effect effect) {
 				using Effect = Fox::Scene::ParticleComponent::Effect;
 				const Entity entity = graph.CreateEntity(effect == Effect::Fire ? "Fire" : effect == Effect::Magic ? "Magic"
-					: effect == Effect::Orbs ? "Magic orbs" : effect == Effect::Sparks ? "Sparks" : effect == Effect::Rain ? "Rain" : "Falling leaves");
+					: effect == Effect::Orbs ? "Magic orbs" : effect == Effect::Sparks ? "Sparks" : effect == Effect::Rain ? "Rain"
+					: effect == Effect::Custom ? "Particles" : "Falling leaves");
 				Fox::Scene::Transform transform;
 				transform.position = position;
 				graph.SetWorldTransform(entity, transform);
@@ -1223,6 +1224,7 @@ namespace Fox {
 					emitter->placedEffect = emitter->effect;
 					emitter->placedMax = emitter->maxParticles;
 					emitter->placedTexture = emitter->texture;
+					emitter->placedLook = CustomParticleLook(*emitter);
 					emitter->surface = SIZE_MAX;
 					emitter->idle = false;
 					emitter->lights.clear();
@@ -1236,7 +1238,13 @@ namespace Fox {
 					// --- Its look ---
 					Fox::Graphics::Vulkan::Material material;
 					material.layerMaterial = -3; // Particles: brightness and heat per vertex (Shaders/common.slang)
-					if (emitter->effect == Effect::Leaves) {
+					if (emitter->effect == Effect::Custom) {
+						if (!MakeCustomParticleMaterial(*emitter, material, emitter->problem)) {
+							problems += std::string(problems.empty() ? "" : "; ") + graph.GetName(entity) + ": " + emitter->problem;
+							continue;
+						}
+					}
+					else if (emitter->effect == Effect::Leaves) {
 						// The albedo, and whatever other maps lie beside it (by their names)
 						const std::string albedo = emitter->texture.empty() ? "Textures/vahtera/vahtera_leaf.png" : emitter->texture;
 						Fox::Scene::SurfaceTextures maps;
@@ -1299,9 +1307,12 @@ namespace Fox {
 						const bool fire = emitter->effect == Effect::Fire;
 						const bool orbs = emitter->effect == Effect::Orbs;
 						const bool sparks = emitter->effect == Effect::Sparks;
-						const std::string sprite = fire ? "Textures/particles/flame.png" : orbs ? "Textures/particles/orb.png" : "Textures/particles/spark.png";
+						// Fire: tongues of flame from a flipbook (4 x 4, over each one's life)
+						const std::string sprite = fire ? "Textures/particles/flame_sheet.png" : orbs ? "Textures/particles/orb.png" : "Textures/particles/spark.png";
 						// Sparks: white hot first (the emissive colour), their own colour as they die (the second, baseColor)
-						const glm::vec3 glow = (fire || sparks ? glm::vec3(1.0f) : emitter->color) * std::max(emitter->brightness, 0.0f);
+						// Fire with its volumetric flame: the sprites only lick around it
+						const glm::vec3 glow = (fire || sparks ? glm::vec3(1.0f) : emitter->color) * std::max(emitter->brightness, 0.0f)
+							* (fire && emitter->volumetric ? 0.45f : 1.0f);
 						material.baseColor[0] = material.baseColor[1] = material.baseColor[2] = fire ? 0.04f : 0.1f; // Soot, as it cools
 						if (orbs || sparks) {
 							// The second colour (Shaders/common.slang, PARTICLE_MATERIAL)
@@ -1315,7 +1326,7 @@ namespace Fox {
 						material.emissive[2] = glow.b;
 						material.baseColorTexture = library.Texture(sprite, true);
 						material.emissiveTexture = material.baseColorTexture;
-						material.alphaCutoff = fire ? 0.3f : orbs ? 0.5f : 0.25f;
+						material.alphaCutoff = fire ? -0.3f : orbs ? 0.5f : 0.25f; // Fire: soft (its sprites blend)
 						material.roughness = 1.0f;
 						material.specularWeight = 0.0f;
 					}
@@ -1336,7 +1347,7 @@ namespace Fox {
 						quadIndices.insert(quadIndices.end(), { b, b + 1, b + 2, b, b + 2, b + 3 });
 					}
 					emitter->surface = AddSimulatedSurface(quadVertices, quadIndices, material, graph.GetName(entity));
-					if (emitter->effect != Effect::Leaves) {
+					if (emitter->effect != Effect::Leaves && !(emitter->effect == Effect::Custom && emitter->castShadows)) {
 						SetObjectMask(GetSurfaceObject(emitter->surface), INSTANCE_MASK_EFFECT); // Glows; casts no shadow
 					}
 					objectEntities.resize(GetObjectCount());
@@ -1384,7 +1395,7 @@ namespace Fox {
 				graph.GetRegistry().Each<Fox::Scene::ParticleComponent>([&](Entity entity, Fox::Scene::ParticleComponent& emitter) {
 					// What needs the rebuild: on or off, another effect, room for more, another texture
 					if (!emitter.placed || emitter.effect != emitter.placedEffect || emitter.maxParticles != emitter.placedMax
-						|| emitter.texture != emitter.placedTexture
+						|| emitter.texture != emitter.placedTexture || CustomParticleLook(emitter) != emitter.placedLook
 						|| (emitter.enabled && emitter.surface == SIZE_MAX && emitter.problem.empty())
 						|| (!emitter.enabled && emitter.surface != SIZE_MAX)) {
 						structureChanged = true;
@@ -1393,7 +1404,25 @@ namespace Fox {
 					if (emitter.surface == SIZE_MAX) {
 						return;
 					}
-					SimulateParticles(entity, emitter, dt);
+					// Asked to start over: none alive, its cycle from the start
+					if (emitter.restart) {
+						emitter.restart = false;
+						for (Fox::Scene::Particle& p : emitter.particles) p.alive = false;
+						emitter.cycleTime = 0.0f;
+						emitter.cycleBurst = false;
+						emitter.spawnCarry = 0.0f;
+						emitter.idle = false;
+					}
+					const float step = emitter.paused ? 0.0f : dt * std::clamp(emitter.playSpeed, 0.0f, 10.0f);
+					if (emitter.effect == Fox::Scene::ParticleComponent::Effect::Custom) {
+						SimulateCustomParticles(entity, emitter, step);
+						return;
+					}
+					if (emitter.burstNow > 0) {
+						emitter.spawnCarry += emitter.burst > 0 ? 1.0f : static_cast<float>(emitter.burstNow);
+						emitter.burstNow = 0;
+					}
+					SimulateParticles(entity, emitter, step);
 				});
 			}
 
@@ -1487,7 +1516,9 @@ namespace Fox {
 						const float r = std::sqrt(random()) * emitter.spread;
 						(void)center;
 						p.position = origin + glm::vec3(std::cos(angle) * r, 0.05f, std::sin(angle) * r);
-						p.velocity = glm::vec3((random() - 0.5f) * 0.3f, emitter.speed * (0.7f + 0.6f * random()), (random() - 0.5f) * 0.3f);
+						// Its sideways jitter in proportion to the fire's size (a candle's flame barely sways)
+						const float k = std::clamp(emitter.spread / 0.35f, 0.02f, 4.0f);
+						p.velocity = glm::vec3((random() - 0.5f) * 0.3f * k, emitter.speed * (0.7f + 0.6f * random()), (random() - 0.5f) * 0.3f * k);
 						p.spin.x = (random() - 0.5f) * 2.0f;
 					}
 					else if (emitter.effect == Effect::Magic) {
@@ -1554,7 +1585,8 @@ namespace Fox {
 					if (emitter.effect == Effect::Fire) {
 						// Buoyant and turbulent, carried off by the wind as it rises; swelling, then shrinking to soot
 						const glm::vec3 turbulence(std::sin(7.0f * particleTime + p.phase), 0.0f, std::cos(6.0f * particleTime + 1.7f * p.phase));
-						p.velocity += (glm::vec3(0.0f, 2.5f, 0.0f) + turbulence * 1.8f) * dt;
+						const float k = std::clamp(emitter.spread / 0.35f, 0.02f, 4.0f); // Smaller fires: gentler, in proportion
+						p.velocity += (glm::vec3(0.0f, 2.5f * std::sqrt(k), 0.0f) + turbulence * (1.8f * k)) * dt;
 						p.velocity += (windAt(p.position) * 0.35f - glm::vec3(p.velocity.x, 0.0f, p.velocity.z)) * std::min(1.5f * dt, 1.0f);
 						p.position += p.velocity * dt;
 						p.spin.x += 0.0f;
@@ -1749,7 +1781,7 @@ namespace Fox {
 					const float t = p.age / p.life;
 					glm::vec3 right, up, normal, prevRight, prevUp;
 					float size = p.size, previousSize = p.previousSize;
-					float brightness = 1.0f, heat = -1.0f;
+					float brightness = 1.0f, heat = -1.0f, opacity = 1.0f;
 					if (emitter.effect == Effect::Leaves) {
 						right = p.orientation * glm::vec3(1.0f, 0.0f, 0.0f);
 						up = p.orientation * glm::vec3(0.0f, 0.0f, -1.0f);
@@ -1802,11 +1834,12 @@ namespace Fox {
 						prevUp = up;
 						if (emitter.effect == Effect::Fire) {
 							// Swells as it rises, then shrinks; cools from white-yellow through orange to red, then soot
-							const float swell = 0.6f + 0.9f * std::sin(glm::pi<float>() * std::min(t * 1.1f, 1.0f));
+							const float swell = (0.6f + 0.9f * std::sin(glm::pi<float>() * std::min(t * 1.1f, 1.0f))) * (emitter.volumetric ? 0.6f : 1.0f);
 							size *= swell;
 							previousSize *= swell;
-							heat = glm::clamp(1.0f - 1.15f * t, 0.0f, 1.0f);
+							heat = glm::clamp((emitter.volumetric ? 0.85f : 1.0f) - 1.15f * t, 0.0f, 1.0f);
 							brightness = glm::clamp(1.0f - t, 0.0f, 1.0f) * (0.85f + 0.15f * std::sin(23.0f * particleTime + p.phase));
+							opacity = glm::clamp(heat * 3.0f, 0.0f, 1.0f) * glm::clamp(t * 6.0f, 0.0f, 1.0f); // Fading in, and out as it cools: no soot
 						}
 						else if (emitter.effect == Effect::Orbs) {
 							// Fading in and out, pulsing (motes twinkle); its shade between the two colours
@@ -1852,10 +1885,15 @@ namespace Fox {
 						const glm::vec3 was = p.previousPosition + (prevRight * corners[c].x + prevUp * corners[c].y) * previousSize;
 						Fox::Graphics::Vulkan::Vertex& vertex = v[c];
 						vertex = Fox::Graphics::Vulkan::Vertex{};
-						vertex.position[0] = at.x; vertex.position[1] = at.y; vertex.position[2] = at.z; vertex.position[3] = 1.0f;
+						vertex.position[0] = at.x; vertex.position[1] = at.y; vertex.position[2] = at.z; vertex.position[3] = opacity;
 						vertex.normal[0] = normal.x; vertex.normal[1] = normal.y; vertex.normal[2] = normal.z;
 						vertex.uv[0] = corners[c].x + 0.5f;
 						vertex.uv[1] = 0.5f - corners[c].y; // Top of the image up
+						if (emitter.effect == Effect::Fire) {
+							const int frame = std::min(static_cast<int>(t * 16.0f), 15);
+							vertex.uv[0] = (static_cast<float>(frame % 4) + vertex.uv[0]) * 0.25f;
+							vertex.uv[1] = (static_cast<float>(frame / 4) + vertex.uv[1]) * 0.25f;
+						}
 						vertex.tangent[0] = right.x; vertex.tangent[1] = right.y; vertex.tangent[2] = right.z; vertex.tangent[3] = 1.0f;
 						vertex.pad[0] = brightness;
 						vertex.pad[1] = heat;

@@ -108,9 +108,13 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   * **Surfaces:** **Path Traced PBR** (base colour, opacity, metallic, roughness, specular, normal, emission, transmission, IOR, absorption, ambient occlusion), **Glass**, **Tinted Glass**, **Frosted Glass**, **Water**, **Metal** (measured gold, silver, copper, ...), **Plastic**, **Emissive** and **Blend**.
   * **Using them:** a **Material** component gives a model (every slot, or one per slot) or a sphere node materials in place of its own. Edits show live.
   * **Scripts and MCP:** `Entity.Material.SetScalar("Wear", 0.5f)`, `Materials.SetColor("Water", "Tint", ...)`; MCP tools to create, edit, assign and tune materials.
-* **Particle effects** **Create > Effects > Fire / Magic / Falling Leaves**, or a **Particles** component on any entity.
+* **Particle effects** (Window > **Particle Editor**, see [Particle effects](#particle-effects)): **Create > Effects > <category> > <effect>**, or a **Particles** component on any entity.
+  * **Built-in effects:** fire, campfire, bonfire, torch, candle, embers, explosion, smoke, steam, dust puff, dust motes, ash, snow, rain, falling leaves, magic, magic orbs, portal, healing aura, fireworks, confetti, fountain, bubbles and sparks. Several are made of more than one emitter (a campfire is its flames, smoke and embers).
+  * **Volumetric fire:** flames are a path traced emissive volume (a turbulent, flickering teardrop with licking tongues, glowing along each ray by a blackbody ramp), with flame sprites from a flipbook over it, smoke and embers.
+  * **Custom emitters:** modules for emission (rate, bursts, cycles), shape, velocity, forces (gravity, drag, curl noise turbulence, vortex, attraction, wind), size and colour over life (curve and gradient editors), rendering (lit, glow, heat, liquid; billboard, stretched, flat, tumbling; flipbooks; soft alpha), collision and lights.
+  * **Scripts and MCP:** `Entity.Particles.Burst(100)`, `Entity.Particles.Set("rate", 300f)`, `Effects.Spawn("Explosion", position)`; MCP tools to list, place, read, change, play, make and save effects.
   * **Simulation:** particles are simulated on the CPU. Each is a quad of real geometry in a simulated surface, with its structure rebuilt every frame and previous positions uploaded, so motion vectors and DLSS see them move.
-  * **Fire:** flame sprites (`Textures/particles/flame.png`) rise with buoyancy and turbulence and are carried by the wind. Each glows by its own heat, cooling from white-yellow through orange and red to soot (`FireColor` in `Shaders/common.slang`). A flickering point light lights what is around.
+  * **Fire:** flame sprites (`Textures/particles/flame_sheet.png`, a 4x4 flipbook) rise with buoyancy and turbulence and are carried by the wind. Each glows by its own heat, cooling from white-yellow through orange and red to soot (`FireColor` in `Shaders/common.slang`). A flickering point light lights what is around.
   * **Magic:** sparks (`Textures/particles/spark.png`) swirl up around the entity in its colour and twinkle, with a point light in the colour.
   * **Magic orbs** (Create > Effects > Magic Orbs): glowing orbs (`Textures/particles/orb.png`) wander slowly over an area on currents of their own, with a breath of the scene's wind.
     * **Hover:** they float and bob over the ground, at half to one and a half times the hover height.
@@ -437,6 +441,30 @@ Materials made of nodes, like Unreal's material editor: **Window > Material Edit
   * **Reading:** `list_materials`, `list_material_nodes` (every node type with its pins and settings) and `get_material` (the graph and what it compiles into).
   * **Making and editing:** `create_material` (from a template), `edit_material` (add, remove, connect, disconnect, set values and move nodes, all or nothing) and `set_material_graph`.
   * **Using:** `assign_material`, `set_material_parameter` (for an entity or for a whole material) and `open_material_editor`.
+
+### Particle effects
+
+Particle effects are made in the **Particle Editor** (**Window > Particle Editor**). An effect is one emitter, or several under one entity at their own offsets. An effect saved from the editor is a file under `Effects/` (`.foxfx`, JSON) and shows in the library and in **Create > Effects** beside the built-in ones. Code: `Scene/Particles/ParticleEffects` (built-in effects, files), `Scene/Raytracing/MainRayTracingSceneParticles.cpp` (simulation, flame volumes), `Editor/ParticleEditor`.
+
+* **The editor:**
+  * **Library:** the built-in effects by category, the effect files and the emitters in the scene, with a search box. Clicking one places it in front of the camera, or edits the one in the scene.
+  * **Effect:** play, pause, restart, burst and simulation speed. Below them, the emitters with their particle counts: switch each on or off, add one (blank or from a built-in effect), duplicate or remove it, and save the effect or copy its JSON.
+  * **Modules:** the selected emitter's settings, each section folding away. Sections cover emission, shape, velocity, forces, lifetime and size (a curve), colour (a gradient), rendering, collision and lights.
+* **Emitters:**
+  * **Emission:** a rate, bursts, a cycle (delay, duration, loop and the wait between loops), and bursts over an area (fireworks shells).
+  * **Shape:** point, sphere, box, disc, ring or cone, from the surface or the inside, with a direction, a cone angle and an outward (radial) push. **Around the camera** keeps weather around the viewer.
+  * **Forces:** gravity, drag towards the scene's wind, curl noise turbulence (divergence free, so swirls without bunching), a vortex around the emitter's axis, attraction to its centre, and spin.
+  * **Over life:** size from a curve, colour and opacity from a gradient, a random hue per burst, colour variation, and flicker.
+  * **Looks:** **Lit** (shaded by the scene: smoke, snow, confetti), **Glow** (emits in its colour: sparks, magic), **Heat** (glows by a blackbody ramp and cools: flames, embers), **Liquid** (water drops, bubbles).
+  * **Rendering:** billboards, stretched along their motion (rain, sparks), flat (shockwaves, landed flakes) or tumbling (leaves, confetti, ash). Flipbooks play over the particle's life, or loop. Particles can cast shadows.
+  * **Soft alpha:** the opacity is stochastic: each ray passes with the probability the sprite and the particle let it, so smoke and snow fade softly and the denoiser resolves them.
+  * **Collision** with the ground: die, stick (snow settles) or bounce.
+  * **Lights:** an emitter light, and point lights on its brightest particles.
+* **Volumetric fire:** a **Fire** emitter's flames are also a volume the path tracer marches through. The volume is shaped as a turbulent teardrop with tongues licking up, flickers, and leans in the wind. Its emission is integrated along each ray (`FlameAt` in `Shaders/volumes.slang`), so flames are seen through and light the scene. Sprites from a flame flipbook lick over it.
+* **Scripts:** `Entity.Particles` plays an entity's effect. It has `Restart()`, `Burst(n)`, `Paused`, `Enabled`, `Speed`, `Alive`, `Set(setting, value)`, `GetFloat(setting)`, `GetVector(setting)` and `Use("Explosion")` (another effect's settings). `Effects.Spawn("Fireworks", position)` places an effect, and `Effects.List()` names them.
+* **MCP:**
+  * **Effects:** `list_particle_effects`, `spawn_particle_effect`, `create_particle_effect` (emitters from settings or a built-in base) and `save_particle_effect`.
+  * **Emitters:** `get_particles`, `set_particles` (unknown settings are refused), `particle_control` (pause, play, restart, burst, speed, enable, disable) and `open_particle_editor`.
 
 ### Glass
 
@@ -1499,7 +1527,8 @@ Below is the active development checklist for the renderer.
 - [x] Terrain: sculpted and painted in the editor (triplanar, height blended layers)
 - [ ] Procedural terrain generation
 - [x] Procedural tree generation
-- [ ] Particle systems and GPU-driven effects
+- [x] Particle systems: Particle Editor, built-in effects, volumetric fire
+- [ ] GPU-driven particle effects
 
 ### 🏗️ Scene Graph & Performance
 - [ ] Acceleration structure (BLAS/TLAS) refitting

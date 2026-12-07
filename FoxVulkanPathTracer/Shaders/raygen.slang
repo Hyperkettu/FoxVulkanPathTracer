@@ -209,7 +209,8 @@ float3 ShadowTransmittance(float3 origin, float3 direction, float distance, bool
     while (query.Proceed())
     {
         if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE
-            && !IsAlphaHole(query.CandidateInstanceID() + query.CandidateGeometryIndex(), query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics()))
+            && !IsAlphaHole(query.CandidateInstanceID() + query.CandidateGeometryIndex(), query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(),
+                AlphaNoise(origin, direction, query.CandidateTriangleRayT(), query.CandidatePrimitiveIndex())))
         {
             query.CommitNonOpaqueTriangleHit();
         }
@@ -622,6 +623,13 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
         if (media)
         {
             MediumHit medium = SampleMedia(origin, direction, hit.hitT < 0.0f ? VOLUME_FAR : hit.hitT, bounce + volumeBounce > 1, rng);
+
+            // Flames give off their light all along the way through them
+            if (any(medium.glowAlong > 0.0f))
+            {
+                float3 flame = throughput * medium.glowAlong;
+                radiance += isIndirect ? ClampIndirect(flame) : flame;
+            }
             if (medium.valid)
             {
                 throughput *= exp(-mediumAbsorption * medium.t);

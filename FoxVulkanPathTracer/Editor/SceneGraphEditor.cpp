@@ -1269,9 +1269,40 @@ namespace Fox {
 				using Effect = ParticleComponent::Effect;
 				ImGui::Checkbox("On", &particles.enabled);
 				int effect = static_cast<int>(particles.effect);
-				const char* effects[] = { "Fire", "Magic", "Leaves in the wind", "Orbs (enchanted)", "Sparks (bursts)", "Rain" };
+				const char* effects[] = { "Fire", "Magic", "Leaves in the wind", "Orbs (enchanted)", "Sparks (bursts)", "Rain", "Custom (modules)" };
 				if (ImGui::Combo("Effect", &effect, effects, IM_ARRAYSIZE(effects)) && effect != static_cast<int>(particles.effect)) {
-					particles = ParticleComponent::Preset(static_cast<Effect>(effect)); // Its defaults (the rebuild follows)
+					// Its defaults (the rebuild follows)
+					particles = static_cast<Effect>(effect) == Effect::Custom ? Fox::Scene::Particles::CustomDefaults()
+						: ParticleComponent::Preset(static_cast<Effect>(effect));
+				}
+				if (particles.effect == Effect::Custom) {
+					// A modular emitter: its modules are many, edited in the Particle Editor
+					ImGui::TextDisabled("Every module (shape, forces, colour and size over life,\nrendering, collision): Window > Particle Editor");
+					int room = static_cast<int>(particles.maxParticles);
+					if (ImGui::SliderInt("Max particles", &room, 1, 16384)) particles.maxParticles = static_cast<uint32_t>(room);
+					ImGui::DragFloat(particles.burst > 0 ? "Bursts per s" : "Rate (per s)", &particles.rate, 0.5f, 0.0f, 20000.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+					ImGui::DragInt("Burst", &particles.burst, 1.0f, 0, 5000);
+					ImGui::DragFloat("Lifetime (s)", &particles.lifetime, 0.01f, 0.02f, 600.0f, "%.2f");
+					ImGui::DragFloat("Size (m)", &particles.size, 0.002f, 0.0005f, 50.0f, "%.3f");
+					ImGui::DragFloat("Speed (m/s)", &particles.speed, 0.02f, 0.0f, 200.0f, "%.2f");
+					ImGui::DragFloat("Gravity (m/s2)", &particles.gravity, 0.02f, -50.0f, 50.0f, "%.2f");
+					if (particles.look == ParticleComponent::Look::Glow || particles.look == ParticleComponent::Look::Heat) {
+						ImGui::DragFloat("Brightness", &particles.brightness, 0.1f, 0.0f, 1000.0f, "%.1f", ImGuiSliderFlags_Logarithmic);
+					}
+					ImGui::SliderFloat("Speed of time", &particles.playSpeed, 0.0f, 3.0f, "%.2fx");
+					if (ImGui::Button("Restart")) particles.restart = true;
+					ImGui::SameLine();
+					if (ImGui::Button("Burst 50")) particles.burstNow += 50;
+					return;
+				}
+				if (particles.effect == Effect::Fire) {
+					ImGui::Checkbox("Volumetric flame", &particles.volumetric);
+					ImGui::SetItemTooltip("A path traced flame of glowing gas (coloured by its temperature) inside the sprites");
+					if (particles.volumetric) {
+						ImGui::SliderFloat("Flame height (m)", &particles.flameHeight, 0.0f, 10.0f, "%.2f");
+						ImGui::SetItemTooltip("0: from its radius and rise");
+						ImGui::SliderFloat("Turbulence", &particles.turbulence, 0.0f, 1.5f, "%.2f");
+					}
 				}
 				int most = static_cast<int>(particles.maxParticles);
 				if (ImGui::SliderInt("Max particles", &most, 1, 4096)) {
@@ -2601,7 +2632,7 @@ namespace Fox {
 					"Particles", true,
 					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<ParticleComponent>(entity); },
 					[](Scene& scene, Entity entity) {
-						if (ImGui::MenuItem("Particles (fire, magic, leaves)")) {
+						if (ImGui::MenuItem("Particles (fire, smoke, magic, custom)")) {
 							scene.GetSceneGraph().GetRegistry().Add<ParticleComponent>(entity);
 							scene.MarkStructureChanged();
 						}

@@ -7,6 +7,7 @@
 [shader("anyhit")]
 void main(inout HitPayload payload, BuiltInTriangleIntersectionAttributes attribs)
 {
-    if (IsAlphaHole(InstanceID() + GeometryIndex(), PrimitiveIndex(), attribs.barycentrics))
+    float noise = AlphaNoise(WorldRayOrigin(), WorldRayDirection(), RayTCurrent(), PrimitiveIndex());
+    if (IsAlphaHole(InstanceID() + GeometryIndex(), PrimitiveIndex(), attribs.barycentrics, noise))
         IgnoreHit();
 }

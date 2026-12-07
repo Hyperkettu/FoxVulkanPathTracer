@@ -599,6 +599,7 @@ namespace Fox {
 					gpu.motion = glm::vec4(volume.velocity, std::max(volume.noiseSize, 0.01f));
 					gpu.shape = glm::vec4(glm::clamp(volume.noiseStrength, 0.0f, 1.0f), glm::clamp(volume.softness, 0.0f, 1.0f), volume.round ? 1.0f : 0.0f, 0.0f);
 				});
+				count = FillFlameVolumes(constants, count, found); // Fire's volumetric flames
 				constants.volumeCount = count;
 				return found;
 			}

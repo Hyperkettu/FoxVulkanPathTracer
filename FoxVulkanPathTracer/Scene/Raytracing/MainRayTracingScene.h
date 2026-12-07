@@ -11,6 +11,10 @@ namespace Fox {
 
     namespace Scene {
 
+        namespace Particles {
+            struct Effect;
+        }
+
         namespace RayTracing {
 
             class MainRayTracingScene : public Fox::Scene::RayTracing::RayTracingScene
@@ -442,6 +446,13 @@ namespace Fox {
                 Entity AddClutter(const glm::vec3& position);
                 // An entity emitting an effect (ParticleComponent)
                 Entity AddParticles(const glm::vec3& position, Fox::Scene::ParticleComponent::Effect effect);
+                // A particle effect (Scene/Particles/ParticleEffects.h) at position: one entity, or a root with an emitter
+                // entity each (at their offsets); returns the root
+                Entity AddParticleEffect(const Fox::Scene::Particles::Effect& effect, const glm::vec3& position);
+                // The effect an entity and its descendants make (their emitters, at their offsets from it)
+                Fox::Scene::Particles::Effect GetParticleEffect(Entity entity) const;
+                // How many of an emitter's particles are alive
+                size_t CountParticles(Entity entity) const;
                 // An entity of cloth (ClothComponent): a curtain, a flag, a sheet or a net
                 Entity AddCloth(const glm::vec3& position, Fox::Scene::ClothComponent::Kind kind);
                 // The mouse and cloth (edit mode and play mode): take hold of the cloth under the ray and pull it (Drag
@@ -553,6 +564,13 @@ namespace Fox {
                 void PlaceParticles(const std::vector<Entity>& entities, std::string& problems);
                 void UpdateParticles(float dt);
                 void SimulateParticles(Entity entity, Fox::Scene::ParticleComponent& emitter, float dt);
+                // Custom emitters (MainRayTracingSceneParticles.cpp)
+                void SimulateCustomParticles(Entity entity, Fox::Scene::ParticleComponent& emitter, float dt);
+                bool MakeCustomParticleMaterial(const Fox::Scene::ParticleComponent& emitter, Fox::Graphics::Vulkan::Material& material, std::string& problem);
+                // What a custom emitter's material is made from (another: it is placed again)
+                static std::string CustomParticleLook(const Fox::Scene::ParticleComponent& emitter);
+                // Fire's volumetric flames, after the smoke volumes (count used so far); returns the count
+                uint32_t FillFlameVolumes(Fox::Graphics::Vulkan::CameraUBO& constants, uint32_t count, size_t& found) const;
                 // Cloth (ClothComponent): its surface made with the rebuild; simulated every frame
                 void PlaceCloths(const std::vector<Entity>& entities, std::string& problems);
                 void UpdateCloths(float dt);

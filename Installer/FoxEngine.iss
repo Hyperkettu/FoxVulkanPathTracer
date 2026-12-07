@@ -86,6 +86,8 @@ Source: "{#Project}\Textures\*"; DestDir: "{app}\Textures"; Flags: ignoreversion
 ; What the user edits: an update installs what is new, and keeps the user's own versions of the rest
 Source: "{#Project}\Scenes\*"; DestDir: "{app}\Scenes"; Flags: onlyifdoesntexist recursesubdirs
 Source: "{#Project}\Prefabs\*"; DestDir: "{app}\Prefabs"; Flags: onlyifdoesntexist recursesubdirs skipifsourcedoesntexist
+Source: "{#Project}\Materials\*"; DestDir: "{app}\Materials"; Flags: onlyifdoesntexist recursesubdirs skipifsourcedoesntexist
+Source: "{#Project}\Effects\*"; DestDir: "{app}\Effects"; Flags: onlyifdoesntexist recursesubdirs skipifsourcedoesntexist
 Source: "{#Project}\Scripts\*"; DestDir: "{app}\Scripts"; Excludes: "\bin\*,\obj\*,*.csproj.user"; Flags: onlyifdoesntexist recursesubdirs
 Source: "{#Project}\Settings\Input.json"; DestDir: "{app}\Settings"; Flags: onlyifdoesntexist
 Source: "{#Project}\Settings\Render.json"; DestDir: "{app}\Settings"; Flags: onlyifdoesntexist
