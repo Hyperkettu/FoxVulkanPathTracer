@@ -605,10 +605,11 @@ namespace Fox {
                 return vkGetBufferDeviceAddress(device, &info);
             }
 
-            size_t RayTracingScene::AddMeshGeometry(const Fox::Graphics::Geometry::Vulkan::Mesh* mesh) {
+            size_t RayTracingScene::AddMeshGeometry(const Fox::Graphics::Geometry::Vulkan::Mesh* mesh,
+                const std::vector<Fox::Graphics::Vulkan::Material>* overrides, uint64_t variant) {
                 const auto& meshVertices = mesh->GetVertices();
                 const auto& meshIndices = mesh->GetIndices();
-                const auto& meshMaterials = mesh->GetMaterials();
+                const auto& meshMaterials = overrides && overrides->size() == mesh->GetMaterials().size() ? *overrides : mesh->GetMaterials();
                 const auto& meshSubmeshes = mesh->GetSubmeshesForGPU();
                 const auto& meshInstances = mesh->GetInstanceData(); // One per submesh: its node transform in the file
 
@@ -622,6 +623,8 @@ namespace Fox {
 
                 MeshRecord record;
                 record.mesh = mesh;
+                record.variant = variant;
+                record.firstMaterial = materialOffset;
                 record.firstSubmesh = static_cast<uint32_t>(submeshes.size());
 
                 // Bake each submesh's node transform into its vertices, so the whole mesh is one acceleration
@@ -697,7 +700,7 @@ namespace Fox {
 
             size_t RayTracingScene::AddInstancedMesh(const Fox::Graphics::Geometry::Vulkan::Mesh& mesh, std::vector<glm::mat4> items, const std::string& name) {
                 auto existing = std::find_if(meshRecords.begin(), meshRecords.end(),
-                    [&mesh](const MeshRecord& record) { return record.mesh == &mesh; });
+                    [&mesh](const MeshRecord& record) { return record.mesh == &mesh && record.variant == 0; });
                 const size_t record = existing != meshRecords.end()
                     ? static_cast<size_t>(existing - meshRecords.begin())
                     : AddMeshGeometry(&mesh);
@@ -721,6 +724,7 @@ namespace Fox {
 
                 MeshRecord record;
                 record.firstSubmesh = static_cast<uint32_t>(submeshes.size());
+                record.firstMaterial = submesh.materialIndex;
                 record.count[KindOf(material)] = 1;
                 record.firstLight = static_cast<uint32_t>(lights.size());
                 meshRecords.push_back(record);
@@ -736,14 +740,16 @@ namespace Fox {
                 return AddInstancedPlacement(meshRecords.size() - 1, std::move(items), name);
             }
 
-            void RayTracingScene::AddMesh(const Fox::Graphics::Geometry::Vulkan::Mesh& mesh, const glm::mat4& transform, const std::string& name) {
-                // Geometry is stored once per mesh and shared by all its placements
+            void RayTracingScene::AddMesh(const Fox::Graphics::Geometry::Vulkan::Mesh& mesh, const glm::mat4& transform, const std::string& name,
+                const std::vector<Fox::Graphics::Vulkan::Material>* materials, uint64_t variant) {
+                // Geometry is stored once per mesh (and variant of its materials) and shared by all its placements
+                if (!materials) variant = 0;
                 auto existing = std::find_if(meshRecords.begin(), meshRecords.end(),
-                    [&mesh](const MeshRecord& record) { return record.mesh == &mesh; });
+                    [&mesh, variant](const MeshRecord& record) { return record.mesh == &mesh && record.variant == variant; });
 
                 const size_t record = existing != meshRecords.end()
                     ? static_cast<size_t>(existing - meshRecords.begin())
-                    : AddMeshGeometry(&mesh);
+                    : AddMeshGeometry(&mesh, materials, variant);
 
                 Placement placement;
                 placement.record = record;
@@ -775,7 +781,7 @@ namespace Fox {
 
             bool RayTracingScene::AddLivePlacement(const Fox::Graphics::Geometry::Vulkan::Mesh& mesh, const glm::mat4& transform, const std::string& name) {
                 auto existing = std::find_if(meshRecords.begin(), meshRecords.end(),
-                    [&mesh](const MeshRecord& record) { return record.mesh == &mesh; });
+                    [&mesh](const MeshRecord& record) { return record.mesh == &mesh && record.variant == 0; });
                 if (existing == meshRecords.end() || topLevelAccelerationStructure.handle == VK_NULL_HANDLE) {
                     return false;
                 }
@@ -1114,6 +1120,7 @@ namespace Fox {
                 for (uint32_t index : meshIndices) {
                     indices.push_back(vertexOffset + index);
                 }
+                record.firstMaterial = materialOffset;
                 for (Fox::Graphics::Vulkan::Material material : meshMaterials) {
                     material.lightIndex = -1;
                     materials.push_back(material);
@@ -1669,6 +1676,7 @@ namespace Fox {
 
                 MeshRecord record;
                 record.firstSubmesh = static_cast<uint32_t>(submeshes.size());
+                record.firstMaterial = submesh.materialIndex;
                 record.count[KindOf(material)] = 1;
                 meshRecords.push_back(record);
 

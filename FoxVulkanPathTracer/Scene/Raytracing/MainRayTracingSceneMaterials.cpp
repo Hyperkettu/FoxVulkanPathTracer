@@ -1,0 +1,194 @@
+#include "FoxRenderer.h"
+
+// Node materials on the scene's entities: Material components (Scene/ECS/Components.h) give a model's material slots
+// (or a sphere's one) materials from material files (Scene/Materials). They are applied as the scene is built, and
+// afterwards edits to the material graphs, their global parameters and the components' parameters are written into
+// the material buffer as they happen; only a change the acceleration structures depend on (opaque / glass, alpha
+// testing, emission, which files) rebuilds.
+
+#include <cstring>
+
+namespace Fox {
+
+	namespace Scene {
+
+		namespace RayTracing {
+
+			using Fox::Scene::MeshComponent;
+			using Fox::Graphics::Vulkan::Material;
+
+			namespace {
+				bool Emits(const Material& m) {
+					return m.emissive[0] > 0.0f || m.emissive[1] > 0.0f || m.emissive[2] > 0.0f;
+				}
+
+				// What the acceleration structures and lights were built from (emissive triangles are lights, sampled
+				// by their power: a change of emission makes them again)
+				bool SameStructure(const Material& a, const Material& b) {
+					const bool sameGlow = !Emits(a) && !Emits(b) ? true
+						: std::memcmp(a.emissive, b.emissive, sizeof(a.emissive)) == 0 && a.emissiveTexture == b.emissiveTexture;
+					return a.IsSolidGlass() == b.IsSolidGlass() && a.IsThinGlass() == b.IsThinGlass()
+						&& a.IsAlphaTested() == b.IsAlphaTested() && Emits(a) == Emits(b) && sameGlow;
+				}
+
+				void MakeOpaque(Material& m) {
+					if (m.IsSolidGlass() || m.IsThinGlass()) {
+						m.transmission = 0.0f; // Skinned meshes are opaque (see PlaceRigged)
+					}
+				}
+			}
+
+			std::string MainRayTracingScene::MaterialKey(const Fox::Scene::MaterialComponent& component) {
+				std::string key = component.enabled ? "1" : "0";
+				key += component.material;
+				for (const std::string& slot : component.slots) {
+					key += "\n" + slot;
+				}
+				// Parameters of its own give the entity materials of its own (another variant of the geometry)
+				key += component.parameters.empty() ? "\nshared" : "\nown";
+				return key;
+			}
+
+			bool MainRayTracingScene::NodeMaterials(Entity entity, Fox::Scene::MaterialComponent& component,
+				std::vector<Material>& materials, uint64_t* variant, bool rigged) {
+				component.problem.clear();
+				if (variant) *variant = 0;
+				if (!component.enabled) {
+					return false;
+				}
+				const std::string owner = component.parameters.empty() ? std::string()
+					: "entity " + std::to_string(entity.index) + "." + std::to_string(entity.generation);
+
+				uint64_t hash = 1469598103934665603ull; // FNV-1a over the files and the owner
+				auto mix = [&hash](const std::string& text) {
+					for (unsigned char c : text) { hash ^= c; hash *= 1099511628211ull; }
+					hash ^= 0xffu; hash *= 1099511628211ull;
+				};
+				bool any = false;
+				for (size_t i = 0; i < materials.size(); i++) {
+					const std::string& file = component.For(i);
+					mix(file);
+					if (file.empty()) {
+						continue;
+					}
+					const auto& resolved = materialLibrary->Resolve(file, component.parameters, owner);
+					if (!resolved.ok) {
+						if (component.problem.find(file) == std::string::npos) {
+							component.problem += std::string(component.problem.empty() ? "" : "; ") + file + ": " + resolved.problem;
+						}
+						continue;
+					}
+					Material m = resolved.material;
+					m.lightIndex = materials[i].lightIndex;
+					if (rigged) MakeOpaque(m);
+					materials[i] = m;
+					any = true;
+				}
+				mix(owner);
+				if (variant && any) {
+					*variant = hash | 1u;
+				}
+				return any;
+			}
+
+			void MainRayTracingScene::AddMaterialUser(Entity entity, const std::vector<Material>& base, const std::vector<Material>& applied, bool rigged) {
+				const Fox::Scene::MaterialComponent* component = graph.GetRegistry().TryGet<Fox::Scene::MaterialComponent>(entity);
+				if (!component || GetObjectCount() == 0) {
+					return;
+				}
+				MaterialUser user;
+				user.entity = entity;
+				user.object = GetObjectCount() - 1;
+				user.rigged = rigged;
+				user.key = MaterialKey(*component);
+				user.base = base;
+				user.applied = applied;
+				if (rigged) {
+					for (Material& m : user.applied) MakeOpaque(m);
+				}
+				user.libraryVersion = materialLibrary->GetVersion();
+				user.parameters = component->parameters;
+				materialUsers.push_back(std::move(user));
+			}
+
+			size_t MainRayTracingScene::GetMaterialSlotCount(Entity entity) {
+				const MeshComponent* mesh = graph.IsValid(entity) ? graph.GetRegistry().TryGet<MeshComponent>(entity) : nullptr;
+				if (!mesh) {
+					return 0;
+				}
+				if (mesh->type == MeshComponent::Type::Sphere) {
+					return 1;
+				}
+				if (mesh->type != MeshComponent::Type::Model || mesh->file.empty()) {
+					return 0;
+				}
+				try {
+					return LoadModel(mesh->file, mesh->displacement).GetMaterials().size();
+				}
+				catch (const std::exception&) {
+					return 0;
+				}
+			}
+
+			void MainRayTracingScene::UpdateNodeMaterials() {
+				if (structureChanged) {
+					return;
+				}
+				auto& registry = graph.GetRegistry();
+
+				// A component added to (or taken from) a placed model or sphere since the scene was built
+				size_t users = 0;
+				bool missing = false;
+				registry.Each<Fox::Scene::MaterialComponent>([&](Entity entity, Fox::Scene::MaterialComponent&) {
+					const MeshComponent* mesh = registry.TryGet<MeshComponent>(entity);
+					if (!mesh || !mesh->placed || (mesh->type != MeshComponent::Type::Model && mesh->type != MeshComponent::Type::Sphere)) {
+						return;
+					}
+					users++;
+					const bool known = std::any_of(materialUsers.begin(), materialUsers.end(),
+						[entity](const MaterialUser& user) { return user.entity == entity; });
+					missing = missing || !known;
+				});
+				if (missing || users != materialUsers.size()) {
+					MarkStructureChanged();
+					return;
+				}
+
+				const uint64_t version = materialLibrary->GetVersion();
+				for (MaterialUser& user : materialUsers) {
+					Fox::Scene::MaterialComponent* component = registry.TryGet<Fox::Scene::MaterialComponent>(user.entity);
+					if (!component || MaterialKey(*component) != user.key) {
+						MarkStructureChanged();
+						return;
+					}
+					if (user.libraryVersion == version && user.parameters == component->parameters) {
+						continue;
+					}
+					std::vector<Material> materials = user.base;
+					NodeMaterials(user.entity, *component, materials, nullptr, user.rigged);
+					user.libraryVersion = version;
+					user.parameters = component->parameters;
+
+					const uint32_t first = GetObjectFirstMaterial(user.object);
+					for (size_t i = 0; i < materials.size() && i < user.applied.size(); i++) {
+						if (!SameStructure(materials[i], user.applied[i])) {
+							MarkStructureChanged();
+							return;
+						}
+					}
+					for (size_t i = 0; i < materials.size() && i < user.applied.size(); i++) {
+						if (std::memcmp(&materials[i], &user.applied[i], sizeof(Material)) == 0) {
+							continue;
+						}
+						user.applied[i] = materials[i];
+						Material m = materials[i];
+						if (const Material* current = GetMaterial(first + static_cast<uint32_t>(i))) {
+							m.lightIndex = current->lightIndex; // Given by the scene as it was built
+						}
+						SetMaterial(first + static_cast<uint32_t>(i), m);
+					}
+				}
+			}
+		}
+	}
+}

@@ -1151,6 +1151,395 @@ namespace Fox {
 						mcpCommands.push_back(std::move(command));
 					});
 
+				// --- Node materials (Scene/Materials, Window > Material Editor) ---
+
+				// A value for a node's input or setting: a number (every channel), an array of up to four, or text
+				auto nodeValue = [](const json& value, Fox::Scene::Materials::NodeValue& out) {
+					if (value.is_string()) {
+						out.text = value.get<std::string>();
+						return true;
+					}
+					if (value.is_boolean()) {
+						out.number = glm::vec4(value.get<bool>() ? 1.0f : 0.0f);
+						return true;
+					}
+					if (value.is_number()) {
+						out.number = glm::vec4(value.get<float>());
+						return true;
+					}
+					if (value.is_array() && !value.empty() && value.size() <= 4) {
+						glm::vec4 v(0.0f, 0.0f, 0.0f, 1.0f);
+						for (size_t i = 0; i < value.size(); i++) {
+							if (!value[i].is_number()) return false;
+							v[static_cast<int>(i)] = value[i].get<float>();
+						}
+						out.number = v;
+						return true;
+					}
+					return false;
+				};
+
+				// What a material compiles into
+				auto compiledInfo = [this](const std::string& file) {
+					const auto& resolved = raytracingScene->GetMaterialLibrary().Resolve(file);
+					json j = { { "ok", resolved.ok } };
+					if (!resolved.ok) {
+						j["problem"] = resolved.problem;
+						return j;
+					}
+					const auto& m = resolved.material;
+					j["surface"] = m.IsSolidGlass() ? "solid glass" : m.IsThinGlass() ? "thin glass" : m.IsAlphaTested() ? "alpha tested" : "opaque";
+					j["base_color"] = json::array({ m.baseColor[0], m.baseColor[1], m.baseColor[2], m.baseColor[3] });
+					j["roughness"] = m.roughness;
+					j["metallic"] = m.metallic;
+					j["transmission"] = m.transmission;
+					j["ior"] = m.ior;
+					j["emissive"] = Vec(glm::vec3(m.emissive[0], m.emissive[1], m.emissive[2]));
+					j["textures"] = { { "base_color", m.baseColorTexture >= 0 }, { "occlusion_roughness_metallic", m.metallicRoughnessTexture >= 0 },
+						{ "normal", m.normalTexture >= 0 }, { "emissive", m.emissiveTexture >= 0 } };
+					j["baked"] = resolved.baked;
+					j["milliseconds"] = std::round(resolved.milliseconds * 10.0) / 10.0;
+					if (!resolved.messages.empty()) j["messages"] = resolved.messages;
+					return j;
+				};
+				auto materialReply = [this, compiledInfo](const std::string& file, bool withGraph) {
+					auto& library = raytracingScene->GetMaterialLibrary();
+					json j = { { "file", file } };
+					if (const auto* graph = library.Graph(file)) {
+						if (withGraph) j["graph"] = json::parse(graph->ToJson());
+						j["unsaved"] = library.IsUnsaved(file);
+						json parameters = json::object();
+						for (const auto& [name, value] : graph->Parameters()) parameters[name] = json::array({ value.x, value.y, value.z, value.w });
+						if (!parameters.empty()) j["parameters"] = parameters;
+					}
+					j["compiled"] = compiledInfo(file);
+					return j;
+				};
+				// A choice setting's text must be one of its options
+				auto choiceProblem = [](const Fox::Scene::Materials::NodeType& type, const std::string& name, const Fox::Scene::Materials::NodeValue& value) {
+					for (const auto& setting : type.settings) {
+						if (name == setting.name && setting.kind == Fox::Scene::Materials::SettingKind::Choice) {
+							const std::string options = setting.text;
+							if (!value.text.empty() && ("|" + options + "|").find("|" + value.text + "|") == std::string::npos) {
+								return std::string(name) + " is one of " + options;
+							}
+						}
+					}
+					return std::string();
+				};
+				const json MATERIAL_REF = Prop("string", "A material file (\"Materials/Glass.foxmat\") or just its name (\"Glass\")");
+
+				add("list_materials", "List materials",
+					"The node material files (Materials/*.foxmat) and the templates create_material makes them from. Materials are graphs "
+					"of nodes (list_material_nodes) ending in a Material Output fed by a surface node (Path Traced PBR, Glass, Tinted "
+					"Glass, Frosted Glass, Water, Metal, Plastic, Emissive, Blend); entities get them through a Material component (assign_material).",
+					Schema(), true, [this, replyJson](const json&, Mcp::Reply reply) {
+						auto& library = raytracingScene->GetMaterialLibrary();
+						json files = json::array();
+						for (const std::string& file : Fox::Scene::Materials::MaterialLibrary::List()) {
+							json entry = { { "file", file } };
+							std::string error;
+							if (!library.Graph(file, &error)) entry["error"] = error;
+							else if (library.IsUnsaved(file)) entry["unsaved"] = true;
+							files.push_back(entry);
+						}
+						json templates = json::array();
+						for (const auto& [name, title] : Fox::Scene::Materials::MaterialGraph::Templates()) templates.push_back({ { "name", name }, { "title", title } });
+						replyJson(reply, { { "materials", files }, { "templates", templates } });
+					});
+
+				add("list_material_nodes", "List material nodes",
+					"Every kind of node a material graph can have: its type id, category, inputs and outputs (pin names, types and "
+					"defaults) and settings. Pin types: float, color, vector (convert into each other), material (surface nodes into "
+					"the output). An input left unlinked uses the value typed into the node.",
+					Schema({ { "category", Prop("string", "Only this category (Inputs, Textures, Math, Utility, Surfaces, Output)") } }),
+					true, [replyJson](const json& args, Mcp::Reply reply) {
+						using namespace Fox::Scene::Materials;
+						const std::string category = args.value("category", "");
+						auto pinType = [](PinType type) {
+							switch (type) {
+							case PinType::Float: return "float";
+							case PinType::Color: return "color";
+							case PinType::Vector: return "vector";
+							default: return "material";
+							}
+						};
+						auto pins = [&](const std::vector<PinDef>& list, bool withDefaults) {
+							json out = json::array();
+							for (const PinDef& pin : list) {
+								json p = { { "name", pin.name }, { "type", pinType(pin.type) } };
+								if (withDefaults && pin.type != PinType::Material) {
+									p["default"] = pin.type == PinType::Float ? json(pin.value.x) : json::array({ pin.value.x, pin.value.y, pin.value.z, pin.value.w });
+									if (pin.min < pin.max) p["range"] = json::array({ pin.min, pin.max });
+								}
+								if (pin.tooltip[0]) p["about"] = pin.tooltip;
+								out.push_back(p);
+							}
+							return out;
+						};
+						static const char* kinds[] = { "float", "color", "vector2", "bool", "file", "name", "choice" };
+						json nodes = json::array();
+						for (const NodeType& type : NodeTypes()) {
+							if (!category.empty() && Lower(category) != Lower(type.category)) continue;
+							json n = { { "type", type.id }, { "title", type.title }, { "category", type.category }, { "description", type.description },
+								{ "inputs", pins(type.inputs, true) }, { "outputs", pins(type.outputs, false) } };
+							json settings = json::array();
+							for (const SettingDef& setting : type.settings) {
+								json s = { { "name", setting.name }, { "kind", kinds[static_cast<int>(setting.kind)] } };
+								if (setting.kind == SettingKind::Choice) s["options"] = setting.text;
+								else if (setting.kind == SettingKind::File || setting.kind == SettingKind::Name) s["default"] = setting.text;
+								else if (setting.kind == SettingKind::Float || setting.kind == SettingKind::Bool) s["default"] = setting.value.x;
+								else s["default"] = json::array({ setting.value.x, setting.value.y, setting.value.z });
+								if (setting.tooltip[0]) s["about"] = setting.tooltip;
+								settings.push_back(s);
+							}
+							if (!settings.empty()) n["settings"] = settings;
+							nodes.push_back(n);
+						}
+						replyJson(reply, { { "nodes", nodes },
+							{ "values", "set_value / add_node values: a number (fills every channel), an array of up to 4 numbers (colours: [r, g, b]), or text (file, name, choice settings)" } });
+					});
+
+				add("get_material", "Get material",
+					"A material's graph (nodes with ids, types, positions and typed-in values; links from node output to node input), "
+					"its parameters, and what it compiles into for the path tracer (surface kind, factors, which channels were baked into textures, notes).",
+					Schema({ { "material", MATERIAL_REF } }, { "material" }), true,
+					[this, materialReply, replyJson](const json& args, Mcp::Reply reply) {
+						const std::string file = Fox::Scene::Materials::MaterialLibrary::PathOf(args.value("material", ""));
+						std::string error;
+						if (!raytracingScene->GetMaterialLibrary().Graph(file, &error)) return reply(Mcp::Result::Error(error));
+						replyJson(reply, materialReply(file, true));
+					});
+
+				add("create_material", "Create material",
+					"Makes a material file from a template (list_materials shows them: pbr, textured_pbr, glass, tinted_glass, "
+					"frosted_glass, water, metal, gold, plastic, emissive, diamond, ice) and saves it. Edit it with edit_material.",
+					Schema({ { "name", Prop("string", "Its name (Materials/<name>.foxmat) or a path under Materials/") },
+						{ "template", Prop("string", "The template (default pbr)") },
+						{ "overwrite", Prop("boolean", "Replace a material of that name (default false)") } }, { "name" }),
+					false, [this, materialReply, replyJson](const json& args, Mcp::Reply reply) {
+						auto& library = raytracingScene->GetMaterialLibrary();
+						const std::string file = Fox::Scene::Materials::MaterialLibrary::PathOf(args.value("name", ""));
+						if (file.empty()) return reply(Mcp::Result::Error("Give the material a name"));
+						std::error_code ec;
+						if (!args.value("overwrite", false) && std::filesystem::exists(file, ec)) {
+							return reply(Mcp::Result::Error(file + " already exists (overwrite: true replaces it)"));
+						}
+						Fox::Scene::Materials::MaterialGraph graph;
+						const std::string name = args.value("template", "pbr");
+						if (!Fox::Scene::Materials::MaterialGraph::FromTemplate(name, graph)) return reply(Mcp::Result::Error("No template \"" + name + "\" (list_materials)"));
+						library.SetGraph(file, graph);
+						std::string error;
+						if (!library.Save(file, error)) return reply(Mcp::Result::Error(error));
+						replyJson(reply, materialReply(file, true));
+					});
+
+				add("edit_material", "Edit material",
+					"Edits a material's graph with a list of operations, applied in order (all or nothing). Everything using the "
+					"material changes at once. Operations: "
+					"{\"op\":\"add_node\",\"type\":\"texture\",\"x\":-300,\"y\":0,\"label\":\"tex\",\"values\":{\"File\":\"Textures/x.png\"}} (label: "
+					"to refer to the new node in later operations of the same call; replies with its id); "
+					"{\"op\":\"remove_node\",\"node\":3}; "
+					"{\"op\":\"connect\",\"from\":\"tex\",\"output\":\"RGB\",\"to\":2,\"input\":\"Base Color\"} (replaces what fed the input); "
+					"{\"op\":\"disconnect\",\"node\":2,\"input\":\"Base Color\"}; "
+					"{\"op\":\"set_value\",\"node\":2,\"name\":\"Roughness\",\"value\":0.3} (an unlinked input's value or a setting; colours [r,g,b]); "
+					"{\"op\":\"move\",\"node\":2,\"x\":0,\"y\":0}. Nodes are referred to by id (get_material) or label.",
+					Schema({ { "material", MATERIAL_REF },
+						{ "operations", { { "type", "array" }, { "items", { { "type", "object" } } }, { "description", "The operations" } } },
+						{ "save", Prop("boolean", "Write the file too (default true)") } }, { "material", "operations" }),
+					false, [this, nodeValue, choiceProblem, materialReply, replyJson](const json& args, Mcp::Reply reply) {
+						using namespace Fox::Scene::Materials;
+						auto& library = raytracingScene->GetMaterialLibrary();
+						const std::string file = MaterialLibrary::PathOf(args.value("material", ""));
+						std::string error;
+						const MaterialGraph* current = library.Graph(file, &error);
+						if (!current) return reply(Mcp::Result::Error(error));
+						MaterialGraph graph = *current;
+						std::map<std::string, int> labels;
+						json added = json::object();
+						auto nodeOf = [&](const json& ref, int& id) {
+							if (ref.is_number_integer()) id = ref.get<int>();
+							else if (ref.is_string() && labels.count(ref.get<std::string>())) id = labels[ref.get<std::string>()];
+							else if (ref.is_string() && !ref.get<std::string>().empty() && std::all_of(ref.get<std::string>().begin(), ref.get<std::string>().end(), ::isdigit)) id = std::stoi(ref.get<std::string>());
+							else return false;
+							return graph.Find(id) != nullptr;
+						};
+						const json operations = args.value("operations", json::array());
+						for (size_t i = 0; i < operations.size(); i++) {
+							const json& op = operations[i];
+							const std::string kind = op.value("op", "");
+							const std::string where = "operation " + std::to_string(i + 1) + " (" + kind + "): ";
+							auto fail = [&](const std::string& why) { reply(Mcp::Result::Error(where + why + ". Nothing was changed.")); };
+							if (kind == "add_node") {
+								const std::string type = op.value("type", "");
+								if (type == "output" && graph.Output()) return fail("the graph has a Material Output already");
+								const int id = graph.Add(type, glm::vec2(op.value("x", 0.0f), op.value("y", 0.0f)));
+								if (!id) return fail("no node type \"" + type + "\" (list_material_nodes)");
+								MaterialNode* node = graph.Find(id);
+								const NodeType* nodeType = FindNodeType(type);
+								const json values = op.value("values", json::object()); // Kept: items() refers to it
+								for (const auto& [name, value] : values.items()) {
+									bool known = false;
+									for (const PinDef& pin : nodeType->inputs) known = known || name == pin.name;
+									for (const SettingDef& setting : nodeType->settings) known = known || name == setting.name;
+									if (!known) return fail("a " + type + " node has no input or setting \"" + name + "\" (list_material_nodes)");
+									if (!nodeValue(value, node->values[name])) return fail("bad value for " + name);
+									if (const std::string why = choiceProblem(*nodeType, name, node->values[name]); !why.empty()) return fail(why);
+								}
+								const std::string label = op.value("label", "");
+								if (!label.empty()) {
+									labels[label] = id;
+									added[label] = id;
+								}
+								else {
+									added[std::to_string(i + 1)] = id;
+								}
+							}
+							else if (kind == "remove_node") {
+								int id = 0;
+								if (!nodeOf(op.value("node", json()), id)) return fail("no such node");
+								graph.Remove(id);
+							}
+							else if (kind == "connect") {
+								int from = 0, to = 0;
+								if (!nodeOf(op.value("from", json()), from)) return fail("no node \"from\"");
+								if (!nodeOf(op.value("to", json()), to)) return fail("no node \"to\"");
+								std::string why;
+								const MaterialNode* source = graph.Find(from);
+								const NodeType* sourceType = FindNodeType(source->type);
+								std::string output = op.value("output", "");
+								if (output.empty() && sourceType && !sourceType->outputs.empty()) output = sourceType->outputs[0].name;
+								if (!graph.Connect(from, output, to, op.value("input", ""), &why)) return fail(why.empty() ? "cannot link those pins" : why);
+							}
+							else if (kind == "disconnect") {
+								int id = 0;
+								if (!nodeOf(op.value("node", json()), id)) return fail("no such node");
+								graph.Disconnect(id, op.value("input", ""));
+							}
+							else if (kind == "set_value") {
+								int id = 0;
+								if (!nodeOf(op.value("node", json()), id)) return fail("no such node");
+								MaterialNode* node = graph.Find(id);
+								const NodeType* type = FindNodeType(node->type);
+								const std::string name = op.value("name", "");
+								bool known = false;
+								if (type) {
+									for (const PinDef& pin : type->inputs) known = known || name == pin.name;
+									for (const SettingDef& setting : type->settings) known = known || name == setting.name;
+								}
+								if (!known) return fail("the node has no input or setting \"" + name + "\" (list_material_nodes)");
+								if (!nodeValue(op.value("value", json()), node->values[name])) return fail("bad value");
+								if (const std::string why = choiceProblem(*type, name, node->values[name]); !why.empty()) return fail(why);
+							}
+							else if (kind == "move") {
+								int id = 0;
+								if (!nodeOf(op.value("node", json()), id)) return fail("no such node");
+								graph.Find(id)->position = glm::vec2(op.value("x", 0.0f), op.value("y", 0.0f));
+							}
+							else {
+								return fail("unknown operation (add_node, remove_node, connect, disconnect, set_value, move)");
+							}
+						}
+						library.SetGraph(file, graph);
+						if (args.value("save", true) && !library.Save(file, error)) return reply(Mcp::Result::Error(error));
+						json result = materialReply(file, true);
+						if (!added.empty()) result["added_nodes"] = added;
+						replyJson(reply, result);
+					});
+
+				add("set_material_graph", "Set material graph",
+					"Replaces a material's whole graph (JSON as get_material shows it under \"graph\": {\"version\":1,\"nodes\":[...],"
+					"\"links\":[...]}), making the material if there is none. Saves it unless save is false.",
+					Schema({ { "material", MATERIAL_REF }, { "graph", { { "type", "object" }, { "description", "The graph" } } },
+						{ "save", Prop("boolean", "Write the file too (default true)") } }, { "material", "graph" }),
+					false, [this, materialReply, replyJson](const json& args, Mcp::Reply reply) {
+						auto& library = raytracingScene->GetMaterialLibrary();
+						const std::string file = Fox::Scene::Materials::MaterialLibrary::PathOf(args.value("material", ""));
+						if (file.empty()) return reply(Mcp::Result::Error("Give the material"));
+						Fox::Scene::Materials::MaterialGraph graph;
+						std::string error;
+						if (!graph.FromJson(args.value("graph", json::object()).dump(), error)) return reply(Mcp::Result::Error(error));
+						library.SetGraph(file, graph);
+						if (args.value("save", true) && !library.Save(file, error)) return reply(Mcp::Result::Error(error));
+						replyJson(reply, materialReply(file, true));
+					});
+
+				add("assign_material", "Assign material",
+					"Gives an entity (a model or a sphere) a node material through its Material component: on every material slot, "
+					"or on one slot of its model. An empty material puts the model's own back on that slot.",
+					Schema({ { "entity", ENTITY_REF }, { "material", MATERIAL_REF },
+						{ "slot", Prop("integer", "The model's material slot (default -1: every slot)") } }, { "entity", "material" }),
+					false, [this, resolve, settle](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						auto& scene = *raytracingScene;
+						const size_t slots = scene.GetMaterialSlotCount(e);
+						if (slots == 0) return reply(Mcp::Result::Error("Only models and spheres take node materials"));
+						const std::string name = args.value("material", "");
+						const std::string file = name.empty() ? std::string() : Fox::Scene::Materials::MaterialLibrary::PathOf(name);
+						std::string error;
+						if (!file.empty() && !scene.GetMaterialLibrary().Graph(file, &error)) return reply(Mcp::Result::Error(error));
+						auto& registry = scene.GetSceneGraph().GetRegistry();
+						auto* component = registry.TryGet<Fox::Scene::MaterialComponent>(e);
+						if (!component) component = &registry.Add<Fox::Scene::MaterialComponent>(e, Fox::Scene::MaterialComponent{});
+						const int slot = args.value("slot", -1);
+						if (slot >= static_cast<int>(slots)) return reply(Mcp::Result::Error("The model has " + std::to_string(slots) + " material slots"));
+						if (slot < 0) {
+							component->material = file;
+							component->slots.clear();
+						}
+						else {
+							if (component->slots.size() <= static_cast<size_t>(slot)) component->slots.resize(static_cast<size_t>(slot) + 1);
+							component->slots[static_cast<size_t>(slot)] = file;
+							while (!component->slots.empty() && component->slots.back().empty()) component->slots.pop_back();
+						}
+						scene.MarkStructureChanged();
+						settle(reply, { { "id", IdOf(e) }, { "material", json::parse(scene.GetComponentsJson(e)).value("material", json()) }, { "slots", slots } });
+					});
+
+				add("set_material_parameter", "Set material parameter",
+					"Sets a Scalar or Color Parameter of a material: for one entity (its Material component; it then has copies of "
+					"its own) or, without an entity, for everything using the material file. Shows at once, without a rebuild.",
+					Schema({ { "entity", ENTITY_REF }, { "material", MATERIAL_REF },
+						{ "name", Prop("string", "The parameter's name") },
+						{ "value", { { "type", { "number", "array" } }, { "description", "A number, or a colour [r, g, b]" } } },
+						{ "reset", Prop("boolean", "Remove the entity's own value (back to the material's)") } }, { "name" }),
+					false, [this, resolve, nodeValue, replyJson](const json& args, Mcp::Reply reply) {
+						auto& scene = *raytracingScene;
+						const std::string name = args.value("name", "");
+						Fox::Scene::Materials::NodeValue value;
+						const bool reset = args.value("reset", false);
+						if (!reset && (!args.contains("value") || !nodeValue(args["value"], value) || !value.text.empty())) {
+							return reply(Mcp::Result::Error("\"value\": a number or [r, g, b]"));
+						}
+						if (args.contains("entity")) {
+							Entity e;
+							if (!resolve(args, "entity", e, reply)) return;
+							auto* component = scene.GetSceneGraph().GetRegistry().TryGet<Fox::Scene::MaterialComponent>(e);
+							if (!component) return reply(Mcp::Result::Error("The entity has no Material component (assign_material)"));
+							if (reset) component->parameters.erase(name);
+							else component->parameters[name] = value.number;
+							replyJson(reply, { { "id", IdOf(e) }, { "parameters", json::parse(scene.GetComponentsJson(e))["material"].value("parameters", json::object()) } });
+							return;
+						}
+						const std::string file = Fox::Scene::Materials::MaterialLibrary::PathOf(args.value("material", ""));
+						std::string error;
+						const auto* graph = scene.GetMaterialLibrary().Graph(file, &error);
+						if (!graph) return reply(Mcp::Result::Error(file.empty() ? "Give an entity or a material" : error));
+						if (!graph->Parameters().count(name)) return reply(Mcp::Result::Error("The material has no parameter \"" + name + "\""));
+						scene.GetMaterialLibrary().SetGlobalParameter(file, name, value.number);
+						replyJson(reply, { { "material", file }, { "name", name }, { "value", json::array({ value.number.x, value.number.y, value.number.z, value.number.w }) } });
+					});
+
+				add("open_material_editor", "Open material editor", "Shows a material in the editor's Material Editor window.",
+					Schema({ { "material", MATERIAL_REF } }), false, [this](const json& args, Mcp::Reply reply) {
+						if (!editMode) SetEditMode(true);
+						shell.SetOpen(Window::Materials, true);
+						const std::string name = args.value("material", "");
+						if (!name.empty()) materialEditor.Open(Fox::Scene::Materials::MaterialLibrary::PathOf(name));
+						reply(Mcp::Result::Text("Material Editor open"));
+					});
+
 				mcp.SetTools(std::move(tools));
 			}
 

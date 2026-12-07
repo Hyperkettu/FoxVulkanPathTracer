@@ -137,13 +137,14 @@ namespace Fox {
 			}
 
 			bool MainRayTracingScene::PlaceRigged(Entity entity, const std::string& file, const Fox::Graphics::Geometry::Vulkan::Mesh& model,
-				const glm::mat4& world, const std::string& name, std::string& problems) {
+				const glm::mat4& world, const std::string& name, std::string& problems,
+				const std::vector<Fox::Graphics::Vulkan::Material>* overrides) {
 				std::shared_ptr<Rig> rig = RigOf(file, model);
 				if (!rig) {
 					return false;
 				}
 				// Skinned meshes are opaque (or alpha tested): glass parts are drawn opaque
-				std::vector<Fox::Graphics::Vulkan::Material> materials = model.GetMaterials();
+				std::vector<Fox::Graphics::Vulkan::Material> materials = overrides ? *overrides : model.GetMaterials();
 				bool glass = false;
 				for (auto& material : materials) {
 					if (material.IsSolidGlass() || material.IsThinGlass()) {

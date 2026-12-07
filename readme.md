@@ -104,6 +104,10 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
     * **Settings:** the **Hotspot** (the pixel of the image that points, from its top left corner), the **Size** of its longer side in pixels, and **Scale with the UI** (the size is then at the UI canvas's resolution and follows the window like the UI).
     * **How it is drawn:** it is the system's own pointer (an SDL colour cursor made from the image, scaled once when it changes), so it moves at the mouse's rate, not the frame rate. Code: `Platform/MouseCursor`.
     * **Scripts:** `Cursor.Set("Textures/cursors/hand.png", hotspotX, hotspotY)` changes it, `Cursor.Reset()` goes back to the scene's, `Cursor.Visible = false` hides the pointer (it still points and clicks), and `Cursor.Image` tells the one in use. All of it is undone when play stops.
+* **Node materials** (Window > **Material Editor**, see [Node materials](#node-materials)): Unreal-like material graphs. Every input of a surface is a constant until a texture, noise, a parameter or maths is linked into it.
+  * **Surfaces:** **Path Traced PBR** (base colour, opacity, metallic, roughness, specular, normal, emission, transmission, IOR, absorption, ambient occlusion), **Glass**, **Tinted Glass**, **Frosted Glass**, **Water**, **Metal** (measured gold, silver, copper, ...), **Plastic**, **Emissive** and **Blend**.
+  * **Using them:** a **Material** component gives a model (every slot, or one per slot) or a sphere node materials in place of its own. Edits show live.
+  * **Scripts and MCP:** `Entity.Material.SetScalar("Wear", 0.5f)`, `Materials.SetColor("Water", "Tint", ...)`; MCP tools to create, edit, assign and tune materials.
 * **Particle effects** **Create > Effects > Fire / Magic / Falling Leaves**, or a **Particles** component on any entity.
   * **Simulation:** particles are simulated on the CPU. Each is a quad of real geometry in a simulated surface, with its structure rebuilt every frame and previous positions uploaded, so motion vectors and DLSS see them move.
   * **Fire:** flame sprites (`Textures/particles/flame.png`) rise with buoyancy and turbulence and are carried by the wind. Each glows by its own heat, cooling from white-yellow through orange and red to soot (`FireColor` in `Shaders/common.slang`). A flickering point light lights what is around.
@@ -397,6 +401,42 @@ What makes it fast:
 
 The window title shows the GPU time per pass (trace, denoise, tone map). With vsync on (the default) the frame rate is
 capped at the display's refresh rate; press `V` to turn vsync off and see the real throughput.
+
+### Node materials
+
+Materials made of nodes, like Unreal's material editor: **Window > Material Editor**. A material is a file under `Materials/` (`.foxmat`, JSON): a graph whose **Material Output** is fed by a surface node. Code: `Scene/Materials/` (graph, compiler, library), `Editor/MaterialEditor`, `Scene/Raytracing/MainRayTracingSceneMaterials.cpp`.
+
+* **The editor:** material files on the left (**Create** makes one from a template), the graph in the middle, and on the right the selected node's values or, with nothing selected, what the material compiles into.
+  * **Canvas:** right click adds a node (type to search), drag from pin to pin to link, drag from a linked input to move its link, and drop a link on empty space to add a node already linked. Alt + click breaks a pin's links. Middle or right drag pans, the wheel zooms, **F** frames, **Delete** removes, **Ctrl+D** duplicates.
+  * **Live:** everything using the material changes as you edit. **Save** writes the file, **Revert** reads it again. **Apply to selected** gives the selected model or sphere the material; **Preview sphere** adds a sphere with it.
+* **Nodes:**
+  * **Inputs:** Constant, Color, Scalar Parameter, Color Parameter, Texture Coordinate.
+  * **Textures:** Texture Sample (colour, linear or normal map, tiling), Noise, Checker.
+  * **Math:** add, subtract, multiply, divide, lerp, one minus, power, clamp, remap, min, max, abs.
+  * **Utility:** desaturate, make / break colour, normal from height, blend normals.
+  * **Surfaces:** Path Traced PBR, Glass, Tinted Glass, Frosted Glass, Water, Metal, Plastic, Emissive, Blend.
+  * **Pins:** an unlinked input uses the value typed into the node, so base colour, roughness, metallic and the rest are constants or textures alike. Float, colour and vector pins convert into each other.
+* **Templates:** PBR, textured PBR, glass, tinted glass, frosted glass, water (noise made into wave normals), brushed steel, gold, plastic, emissive, diamond and ice.
+* **How it renders:** the path tracer has one material model, so a graph is compiled into it, not into a shader.
+  * **Constants:** what does not vary over the surface (constants, parameters, maths on them) is folded into the material's factors.
+  * **Baking:** what does vary (textures, noise, maths on them) is evaluated per texel on the CPU, on every core, and baked into textures: base colour with opacity, packed occlusion / roughness / metallic, normal, and emission.
+  * **Files as they are:** a channel fed straight by a texture file uses the file itself.
+  * **Tiling:** textures tiled alike are baked over one tile and repeated, so tiling costs no resolution.
+  * **One value per material:** transmission, IOR and absorption take the value at the texture's middle; the editor says when that happens.
+* **Material component:** a model's material slots (or a sphere's one) take node materials.
+  * **Slots:** one material for every slot, or one per slot, each left empty to keep the model's own.
+  * **Parameters:** values for the materials' **Scalar / Color Parameter** nodes, for this entity alone; it then gets copies of the materials of its own.
+  * **Shared meshes:** other placements of the same model keep their own materials.
+  * **Live updates:** edits to the graph, its parameters and the component are written into the material buffer at once. Only a change between opaque and glass, alpha testing or emission rebuilds the scene.
+  * **Rigged models:** glass on a rigged model is drawn opaque, as their own glass is.
+* **Scripts:**
+  * **One entity:** `Entity.Material.Assign("Glass")` (or `Assign("Gold", slot)`), `SetScalar(name, value)`, `SetColor(name, color)`, `GetScalar`, `ResetParameter`, `Enabled`, `SlotCount` and `File(slot)`.
+  * **Everything using a material:** `Materials.SetScalar("Water", "Clarity", 4.0f)` and `Materials.SetColor(...)`.
+  * **Play:** changes made while playing are undone when play stops.
+* **MCP:**
+  * **Reading:** `list_materials`, `list_material_nodes` (every node type with its pins and settings) and `get_material` (the graph and what it compiles into).
+  * **Making and editing:** `create_material` (from a template), `edit_material` (add, remove, connect, disconnect, set values and move nodes, all or nothing) and `set_material_graph`.
+  * **Using:** `assign_material`, `set_material_parameter` (for an entity or for a whole material) and `open_material_editor`.
 
 ### Glass
 

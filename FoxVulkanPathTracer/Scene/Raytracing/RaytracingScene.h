@@ -41,7 +41,10 @@ namespace Fox {
 
                 // Places the mesh in the scene as a movable object. The same mesh can be added several times with
                 // different transforms: its geometry and acceleration structures are stored once and instanced.
-                void AddMesh(const Fox::Graphics::Geometry::Vulkan::Mesh& mesh, const glm::mat4& transform, const std::string& name = "Mesh");
+                // materials: in place of the mesh's own (one per its material, in order), e.g. node materials. Meshes
+                // placed with the same variant share their geometry and materials; another variant stores its own.
+                void AddMesh(const Fox::Graphics::Geometry::Vulkan::Mesh& mesh, const glm::mat4& transform, const std::string& name = "Mesh",
+                    const std::vector<Fox::Graphics::Vulkan::Material>* materials = nullptr, uint64_t variant = 0);
 
                 // Another placement of a mesh already in the built scene, added at once without a rebuild: its geometry
                 // and structures are shared, it only takes top level instances (a box a script spawns while the game
@@ -246,6 +249,11 @@ namespace Fox {
 
                 // Replaces a material in the scene's material buffer, uploaded with the next RecordFrameUpdate
                 void SetMaterial(uint32_t index, const Fox::Graphics::Vulkan::Material& material);
+                const Fox::Graphics::Vulkan::Material* GetMaterial(uint32_t index) const { return index < materials.size() ? &materials[index] : nullptr; }
+                // Where an object's materials start in the material buffer (a model's in its file's order)
+                uint32_t GetObjectFirstMaterial(size_t object) const {
+                    return object < placements.size() ? meshRecords[placements[object].record].firstMaterial : 0;
+                }
 
                 // Replaces texels of a texture (bindless index; 8 bit RGBA, tightly packed rows), uploaded with the
                 // next RecordFrameUpdate
@@ -543,7 +551,7 @@ namespace Fox {
                 void TransformVertices(uint32_t first, uint32_t count, const glm::mat4& transform);
 
                 // Appends a mesh's geometry and materials (once per mesh) and returns its record
-                size_t AddMeshGeometry(const Fox::Graphics::Geometry::Vulkan::Mesh* mesh);
+                size_t AddMeshGeometry(const Fox::Graphics::Geometry::Vulkan::Mesh* mesh, const std::vector<Fox::Graphics::Vulkan::Material>* materials = nullptr, uint64_t variant = 0);
                 VkDeviceAddress GetBufferAddress(VkBuffer buffer);
 
                 static PFN_vkCreateAccelerationStructureKHR vkCreateAccelerationStructureKHR;
@@ -686,6 +694,8 @@ namespace Fox {
                     bool hasBounds = false;
                     glm::vec3 boundsMin{ 0.0f }, boundsMax{ 0.0f };
                     int clusterMesh = -1; // Traced through clusters (clusterMeshes): no structures of its own; one submesh per cluster
+                    uint64_t variant = 0;        // Its materials in place of the mesh's own (AddMesh): 0 for the mesh's
+                    uint32_t firstMaterial = 0;  // Its first material in the material buffer
 
                     // Its emissive triangles, each a light (mesh space), after the mesh's own lights in each placement's.
                     // The submeshes' light indices are those of the first placement, which starts at firstLight.

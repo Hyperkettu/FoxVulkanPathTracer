@@ -254,6 +254,8 @@ namespace Fox
         public IK IK => new IK(this);
         /// <summary>Its Morph: the weights of its model's morph targets (blend shapes)</summary>
         public Morph Morph => new Morph(this);
+        /// <summary>Its Material: node materials (Materials/*.foxmat) over its model's own, and their parameters</summary>
+        public EntityMaterial Material => new EntityMaterial(this);
 
         /// <summary>A script of this class on it (null: none)</summary>
         public T GetScript<T>() where T : Script => Host.FindScript<T>(this);
@@ -1024,6 +1026,77 @@ namespace Fox
     /// own (Environment window > Mouse cursor) or the system's arrow, unless a script sets another. Back to the scene's
     /// when play stops.
     /// </summary>
+    /// <summary>
+    /// Its Material component: node materials (made in Window > Material Editor, files under Materials/) in place of
+    /// its model's (or sphere's) own, one for every slot or one per slot. Parameters (the materials' Scalar / Color
+    /// Parameter nodes) set here are for this entity alone; Materials.SetScalar sets them for everything using a material.
+    /// Changes show the next frame without rebuilding the scene, unless the material turns to or from glass, alpha
+    /// testing or emission.
+    /// </summary>
+    public sealed unsafe class EntityMaterial
+    {
+        private readonly Entity entity;
+        internal EntityMaterial(Entity entity) { this.entity = entity; }
+
+        private float Control(int action, string file = null, string name = null, float* value = null, int slot = -1)
+        {
+            fixed (byte* f = Native.Utf8(file ?? ""))
+            fixed (byte* n = Native.Utf8(name ?? ""))
+                return Native.Api->MaterialControl(entity.Id, action, f, n, value, slot);
+        }
+
+        public bool Exists => Control(0) != 0.0f;
+        /// <summary>Material slots of its model (1 for a sphere, 0 if it takes no materials)</summary>
+        public int SlotCount => (int)Control(9);
+        /// <summary>Gives it a material file ("Materials/Glass.foxmat", or just "Glass") on a slot, or on every slot (-1);
+        /// "" puts the model's own back. Adds the component when it has none.</summary>
+        public bool Assign(string material, int slot = -1) => Control(1, material ?? "", null, null, slot) != 0.0f;
+        /// <summary>Removes the component: the model's own materials again</summary>
+        public void Remove() => Control(2);
+        public bool Enabled
+        {
+            get => Control(8, null, null, null, -1) != 0.0f;
+            set => Control(8, null, null, null, value ? 1 : 0);
+        }
+        /// <summary>The material file of a slot (-1: the one for every slot)</summary>
+        public string File(int slot = -1)
+        {
+            byte* buffer = stackalloc byte[512];
+            int length = Native.Api->GetMaterialFile(entity.Id, slot, buffer, 512);
+            return length > 0 ? System.Text.Encoding.UTF8.GetString(buffer, Math.Min(length, 511)) : "";
+        }
+
+        /// <summary>A Scalar Parameter of its materials, for this entity alone</summary>
+        public void SetScalar(string name, float value) { float* v = stackalloc float[4] { value, value, value, value }; Control(3, null, name, v); }
+        /// <summary>A Color Parameter of its materials, for this entity alone</summary>
+        public void SetColor(string name, Vector3 color) { float* v = stackalloc float[4] { color.X, color.Y, color.Z, 1.0f }; Control(3, null, name, v); }
+        public float GetScalar(string name) { float* v = stackalloc float[4]; Control(4, null, name, v); return v[0]; }
+        public Vector3 GetColor(string name) { float* v = stackalloc float[4]; Control(4, null, name, v); return new Vector3(v[0], v[1], v[2]); }
+        /// <summary>Whether its materials have the parameter</summary>
+        public bool HasParameter(string name) { float* v = stackalloc float[4]; return Control(4, null, name, v) != 0.0f; }
+        /// <summary>Back to the material's value</summary>
+        public void ResetParameter(string name) => Control(5, null, name);
+    }
+
+    /// <summary>Node material files (Materials/*.foxmat): parameters for everything using a material</summary>
+    public static unsafe class Materials
+    {
+        private static float Control(int action, string file, string name = null, float* value = null)
+        {
+            fixed (byte* f = Native.Utf8(file ?? ""))
+            fixed (byte* n = Native.Utf8(name ?? ""))
+                return Native.Api->MaterialControl(0, action, f, n, value, -1);
+        }
+
+        /// <summary>Whether the file ("Materials/Water.foxmat", or just "Water") is a material that can be read</summary>
+        public static bool Exists(string material) => Control(10, material) != 0.0f;
+        /// <summary>A Scalar Parameter for every entity using the material (values an entity sets itself win)</summary>
+        public static void SetScalar(string material, string name, float value) { float* v = stackalloc float[4] { value, value, value, value }; Control(6, material, name, v); }
+        public static void SetColor(string material, string name, Vector3 color) { float* v = stackalloc float[4] { color.X, color.Y, color.Z, 1.0f }; Control(6, material, name, v); }
+        public static float GetScalar(string material, string name) { float* v = stackalloc float[4]; Control(7, material, name, v); return v[0]; }
+        public static Vector3 GetColor(string material, string name) { float* v = stackalloc float[4]; Control(7, material, name, v); return new Vector3(v[0], v[1], v[2]); }
+    }
+
     public static unsafe class Cursor
     {
         /// <summary>An image (png, ...; from the working directory, e.g. "Textures/cursors/hand.png") as the cursor, at the

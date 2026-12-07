@@ -48,6 +48,7 @@ namespace Fox {
 			case Window::Profiler: return "GPU Profiler";
 			case Window::Log: return "Log";
 			case Window::Mcp: return "AI Agent (MCP)";
+			case Window::Materials: return "Material Editor";
 			default: return "";
 			}
 		}
@@ -100,6 +101,10 @@ namespace Fox {
 			case Window::Log: // Along the bottom, as the Content Browser (its right part)
 				size = ImVec2(std::max((display.x - 3.0f * gap) * 0.55f, 200.0f), browserHeight);
 				position = ImVec2(display.x - size.x - gap, bottom - browserHeight);
+				break;
+			case Window::Materials: // A node canvas: wide, beside the Hierarchy (over the Inspector)
+				size = ImVec2(std::max(display.x - side - 3.0f * gap, std::min(900.0f * uiScale, display.x - 2.0f * gap)), columnHeight);
+				position = ImVec2(std::max(display.x - size.x - gap, gap), top);
 				break;
 			case Window::Profiler: // Wider than the tools: a table and graphs
 				size = ImVec2(std::min(520.0f * uiScale, display.x - 2.0f * gap), columnHeight);

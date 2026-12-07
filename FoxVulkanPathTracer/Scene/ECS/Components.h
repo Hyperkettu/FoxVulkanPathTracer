@@ -531,6 +531,22 @@ namespace Fox {
 			std::string problem;
 		};
 
+		// The entity's model (or sphere) is drawn with node materials (Materials/*.foxmat, made in Window > Material
+		// Editor, Scene/Materials) in place of its own: one for every material slot of the model, or one per slot.
+		// Parameters set the materials' Scalar / Color Parameter nodes for this entity alone (it then gets copies of
+		// the materials of its own). Scripts: Material.Assign, Material.SetScalar / SetColor.
+		struct MaterialComponent {
+			bool enabled = true;
+			std::string material;                         // For every slot without one of its own ("": the model's own)
+			std::vector<std::string> slots;               // Per material slot of the model ("": material)
+			std::map<std::string, glm::vec4> parameters;  // Over the materials' parameter defaults
+
+			const std::string& For(size_t slot) const { return slot < slots.size() && !slots[slot].empty() ? slots[slot] : material; }
+
+			// Set by the scene
+			std::string problem;
+		};
+
 		// The entity is a box that breaks, after Unreal's Chaos destruction (Scene/Fracture.h): fractured in advance into
 		// convex pieces (Voronoi), drawn together as the whole box. While the game plays the pieces are held together in
 		// clusters, each one rigid body; pieces connect where they touch. Damage (hits, explosions, scripts) adds strain

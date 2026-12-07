@@ -100,6 +100,21 @@ namespace Fox {
 			HasClip,    // name
 			JointCount, // 0: the model is not rigged
 		};
+		// Node materials from scripts (NativeApi::MaterialControl): the entity's MaterialComponent, and parameters of
+		// material files for everything using them. value4: in (Set) or out (Get), four floats.
+		enum class MaterialAction : int32_t {
+			Has = 0,          // 1: the entity has a Material component
+			Assign,           // file on slot (-1: every slot); adds the component
+			Remove,           // the component
+			SetParameter,     // name, value4: for this entity alone
+			GetParameter,     // name -> value4 (its own, else the material's); returns 1 if the material has it
+			ResetParameter,   // name: back to the material's
+			SetGlobal,        // file, name, value4: for everything using the material
+			GetGlobal,        // file, name -> value4
+			Enabled,          // slot 0 / 1; < 0: just ask
+			SlotCount,        // material slots of its model (1: a sphere)
+			Exists,           // file: 1 if it is a material that can be read
+		};
 		// Morph targets from scripts (NativeApi::MorphControl): the entity's MorphComponent. name: a target
 		enum class MorphAction : int32_t {
 			Get = 0,    // its weight now
@@ -248,6 +263,10 @@ namespace Fox {
 			// The mouse cursor (CursorAction): Set (text: an image, a, b: its hotspot), Reset (the scene's again), Visible
 			// (a 0 / 1; < 0: just ask; returns 1 if shown), Image (the one in use into text, a: its capacity; its length)
 			int32_t (*CursorControl)(int32_t action, char* text, int32_t a, int32_t b);
+			// Node materials (MaterialAction), and the material file of a slot of the entity (-1: the one for every slot;
+			// its length into buffer)
+			float (*MaterialControl)(uint64_t entity, int32_t action, const char* file, const char* name, float* value4, int32_t slot);
+			int32_t (*GetMaterialFile)(uint64_t entity, int32_t slot, char* buffer, int32_t capacity);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

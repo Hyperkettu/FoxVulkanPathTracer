@@ -533,6 +533,10 @@ namespace Fox {
 
                 float GetGroundHeight() const;
                 Fox::Scene::TextureLibrary& GetTextureLibrary() { return *textureLibrary; }
+                // Node materials (Scene/Materials): edits to them, and to Material components, show the next frame
+                Fox::Scene::Materials::MaterialLibrary& GetMaterialLibrary() { return *materialLibrary; }
+                // The material slots of an entity's model (1 for a sphere; 0 for anything else)
+                size_t GetMaterialSlotCount(Entity entity);
 
             private:
                 Fox::Scene::SceneGraph graph;
@@ -646,7 +650,8 @@ namespace Fox {
                 std::shared_ptr<Rig> RigOf(const std::string& file, const Fox::Graphics::Geometry::Vulkan::Mesh& model);
                 // With the rebuild: false when it is not rigged (or could not be placed so: then placed as it is)
                 bool PlaceRigged(Entity entity, const std::string& file, const Fox::Graphics::Geometry::Vulkan::Mesh& model,
-                    const glm::mat4& world, const std::string& name, std::string& problems);
+                    const glm::mat4& world, const std::string& name, std::string& problems,
+                    const std::vector<Fox::Graphics::Vulkan::Material>* overrides = nullptr);
                 void UpdateAnimators(float dt);
                 // Inverse kinematics (MainRayTracingSceneIK.cpp): on the pose an Animator gave, each frame
                 bool IKActive(Entity entity, const Fox::Scene::IKComponent& ik) const;
@@ -872,6 +877,32 @@ namespace Fox {
 
                 bool treesChanged = false;
                 std::unique_ptr<Fox::Scene::TextureLibrary> textureLibrary;
+
+                // Node materials (MainRayTracingSceneMaterials.cpp): the entities placed with a Material component,
+                // and the materials they were given, so that edits to the materials and their parameters are written
+                // into the material buffer live (a change of surface kind, alpha testing or emission rebuilds)
+                std::unique_ptr<Fox::Scene::Materials::MaterialLibrary> materialLibrary;
+                struct MaterialUser {
+                    Entity entity;
+                    size_t object = 0;
+                    bool rigged = false;
+                    std::string key;                                         // The component's materials, as placed
+                    std::vector<Fox::Graphics::Vulkan::Material> base;       // The model's own
+                    std::vector<Fox::Graphics::Vulkan::Material> applied;    // As in the material buffer
+                    uint64_t libraryVersion = 0;
+                    std::map<std::string, glm::vec4> parameters;
+                };
+                std::vector<MaterialUser> materialUsers;
+                // The materials of a Material component over a model's own (base); false when none applies. variant:
+                // keeps the model's geometry apart from its other placements (see RayTracingScene::AddMesh).
+                bool NodeMaterials(Entity entity, Fox::Scene::MaterialComponent& component,
+                    std::vector<Fox::Graphics::Vulkan::Material>& materials, uint64_t* variant, bool rigged);
+                static std::string MaterialKey(const Fox::Scene::MaterialComponent& component);
+                // With the rebuild: after an entity was placed (object), with the materials it was given
+                void AddMaterialUser(Entity entity, const std::vector<Fox::Graphics::Vulkan::Material>& base,
+                    const std::vector<Fox::Graphics::Vulkan::Material>& applied, bool rigged);
+                // Each frame
+                void UpdateNodeMaterials();
                 float time = 0.0f;
 
                 std::vector<Fox::Graphics::Vulkan::Material> MaterialsFor(const TreeLook& look);

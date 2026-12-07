@@ -1027,6 +1027,115 @@ namespace Fox {
 					}
 				}
 
+				// MaterialAction (ScriptApi.h)
+				static float MaterialControl(uint64_t id, int32_t action, const char* fileText, const char* nameText, float* value, int32_t slot) {
+					using Action = Fox::Scripting::MaterialAction;
+					auto& library = scene->GetMaterialLibrary();
+					const std::string file = fileText && fileText[0] ? Fox::Scene::Materials::MaterialLibrary::PathOf(fileText) : std::string();
+					const std::string name = nameText ? nameText : "";
+					auto defaultOf = [&](const std::string& material, glm::vec4& out) {
+						const auto* graph = material.empty() ? nullptr : library.Graph(material);
+						if (!graph) return false;
+						const auto parameters = graph->Parameters();
+						const auto it = parameters.find(name);
+						if (it == parameters.end()) return false;
+						out = it->second;
+						const auto globals = library.GlobalParameters(material);
+						if (const auto global = globals.find(name); global != globals.end()) out = global->second;
+						return true;
+					};
+					switch (static_cast<Action>(action)) {
+					case Action::SetGlobal:
+						if (file.empty() || !value || !library.Graph(file)) return 0.0f;
+						library.SetGlobalParameter(file, name, glm::vec4(value[0], value[1], value[2], value[3]));
+						return 1.0f;
+					case Action::GetGlobal: {
+						glm::vec4 out(0.0f);
+						const bool found = defaultOf(file, out);
+						if (value) std::memcpy(value, &out.x, sizeof(float) * 4);
+						return found ? 1.0f : 0.0f;
+					}
+					case Action::Exists:
+						return !file.empty() && library.Graph(file) ? 1.0f : 0.0f;
+					default:
+						break;
+					}
+
+					Entity e;
+					if (!Valid(id, e)) return 0.0f;
+					auto& registry = Graph().GetRegistry();
+					auto* component = registry.TryGet<Fox::Scene::MaterialComponent>(e);
+					switch (static_cast<Action>(action)) {
+					case Action::Has:
+						return component ? 1.0f : 0.0f;
+					case Action::SlotCount:
+						return static_cast<float>(scene->GetMaterialSlotCount(e));
+					case Action::Assign: {
+						const size_t slots = scene->GetMaterialSlotCount(e);
+						if (slots == 0) return 0.0f;
+						if (!component) component = &registry.Add<Fox::Scene::MaterialComponent>(e, Fox::Scene::MaterialComponent{});
+						if (slot < 0) {
+							component->material = file;
+							component->slots.clear();
+						}
+						else {
+							if (component->slots.size() <= static_cast<size_t>(slot)) component->slots.resize(static_cast<size_t>(slot) + 1);
+							component->slots[static_cast<size_t>(slot)] = file;
+							while (!component->slots.empty() && component->slots.back().empty()) component->slots.pop_back();
+						}
+						if (!file.empty() && !library.Graph(file)) {
+							std::cout << "Scripts: Material.Assign: cannot read " << file << "\n";
+							return 0.0f;
+						}
+						return 1.0f;
+					}
+					case Action::Remove:
+						if (component) registry.Remove<Fox::Scene::MaterialComponent>(e);
+						return 1.0f;
+					case Action::Enabled:
+						if (!component) return 0.0f;
+						if (slot >= 0) component->enabled = slot != 0;
+						return component->enabled ? 1.0f : 0.0f;
+					case Action::SetParameter:
+						if (!component || !value) return 0.0f;
+						component->parameters[name] = glm::vec4(value[0], value[1], value[2], value[3]);
+						return 1.0f;
+					case Action::ResetParameter:
+						if (component) component->parameters.erase(name);
+						return 1.0f;
+					case Action::GetParameter: {
+						glm::vec4 out(0.0f);
+						bool found = false;
+						if (component) {
+							if (const auto own = component->parameters.find(name); own != component->parameters.end()) {
+								out = own->second;
+								found = true;
+							}
+							for (size_t i = 0; !found && i < std::max<size_t>(scene->GetMaterialSlotCount(e), 1); i++) {
+								found = defaultOf(component->For(i), out);
+							}
+						}
+						if (value) std::memcpy(value, &out.x, sizeof(float) * 4);
+						return found ? 1.0f : 0.0f;
+					}
+					default:
+						return 0.0f;
+					}
+				}
+
+				static int32_t GetMaterialFile(uint64_t id, int32_t slot, char* buffer, int32_t capacity) {
+					Entity e;
+					if (!Valid(id, e)) return 0;
+					const auto* component = Graph().GetRegistry().TryGet<Fox::Scene::MaterialComponent>(e);
+					if (!component) return 0;
+					const std::string& file = slot < 0 ? component->material : component->For(static_cast<size_t>(slot));
+					if (!buffer || capacity <= 0) return static_cast<int32_t>(file.size());
+					const int32_t length = std::min(static_cast<int32_t>(file.size()), capacity - 1);
+					std::memcpy(buffer, file.data(), length);
+					buffer[length] = 0;
+					return length;
+				}
+
 				static int32_t UIClicked(uint64_t id) {
 					Entity e;
 					if (!Valid(id, e)) return 0;
@@ -1126,6 +1235,8 @@ namespace Fox {
 				api.CutsceneControl = ScriptBindings::CutsceneControl;
 				api.GetPlayingCutscene = ScriptBindings::GetPlayingCutscene;
 				api.CursorControl = ScriptBindings::CursorControl;
+				api.MaterialControl = ScriptBindings::MaterialControl;
+				api.GetMaterialFile = ScriptBindings::GetMaterialFile;
 
 				// The game's named input
 				std::string inputError;

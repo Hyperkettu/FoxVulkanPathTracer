@@ -111,6 +111,10 @@ namespace Fox {
 						ResetHistory(); // The camera jumped
 					}
 				}
+				if (shell.IsOpen(Window::Materials)) {
+					shell.Place(Window::Materials, uiScale);
+					materialEditor.Draw(scene, gizmo, spawn, shell.OpenFlag(Window::Materials), uiScale);
+				}
 				if (shell.IsOpen(Window::Cutscenes)) {
 					shell.Place(Window::Cutscenes, uiScale);
 					if (cutsceneEditor.Draw(scene, *camera, shell.OpenFlag(Window::Cutscenes), uiScale)) {
@@ -809,6 +813,7 @@ namespace Fox {
 				windowItem(Window::MeshPaint, "Mesh Paint", "", "scatter paint trees models density foliage");
 				windowItem(Window::Camera, "Camera Paths", "", "flight keys");
 				windowItem(Window::Cutscenes, "Cutscenes", "", "cinematic timeline sequence camera shots subtitles events");
+				windowItem(Window::Materials, "Material Editor", "", "node material graph shader pbr glass water metal textures unreal");
 				windowItem(Window::Profiler, "GPU Profiler", "", "performance timing frame triangles memory statistics stats");
 				windowItem(Window::Input, "Input Actions", "", "keys bindings controls jump axis rebind");
 				windowItem(Window::Log, "Log", "", "console output messages errors warnings print editor.log");

@@ -36,6 +36,10 @@ namespace Fox {
 
 			void MainRayTracingScene::Initialize() {
 				textureLibrary = std::make_unique<Fox::Scene::TextureLibrary>(device, physicalDevice, commandPool->Get(), queue);
+				materialLibrary = std::make_unique<Fox::Scene::Materials::MaterialLibrary>(*textureLibrary,
+					[this](int texture, int width, int height, std::vector<uint8_t> rgba) {
+						UpdateTextureRegion(texture, 0, 0, static_cast<uint32_t>(width), static_cast<uint32_t>(height), std::move(rgba));
+					});
 
 				// The scene comes from its file; without one it starts empty (ground and sun only)
 				// (A published game: its start scene)
@@ -84,6 +88,7 @@ namespace Fox {
 				Clear();
 				objectEntities.clear();
 				rigged.clear();
+				materialUsers.clear();
 				std::string problems;
 
 				auto& registry = graph.GetRegistry();
@@ -122,10 +127,23 @@ namespace Fox {
 						try {
 							// Rigged (the file has a skin): a skinned mesh, posed by its Animator
 							const auto& model = LoadModel(mesh->file, mesh->displacement);
-							if (!model.GetSkin() || !PlaceRigged(entity, mesh->file, model, world, name, problems)) {
-								AddMesh(model, world, name);
+							// Node materials (a Material component) in place of the model's own
+							Fox::Scene::MaterialComponent* nodeMaterial = registry.TryGet<Fox::Scene::MaterialComponent>(entity);
+							std::vector<Fox::Graphics::Vulkan::Material> materials = model.GetMaterials();
+							uint64_t variant = 0;
+							const bool riggedModel = model.GetSkin() != nullptr;
+							const bool custom = nodeMaterial && NodeMaterials(entity, *nodeMaterial, materials, &variant, false);
+							bool placedRigged = false;
+							if (riggedModel) {
+								placedRigged = PlaceRigged(entity, mesh->file, model, world, name, problems, custom ? &materials : nullptr);
+							}
+							if (!placedRigged) {
+								AddMesh(model, world, name, custom ? &materials : nullptr, variant);
 							}
 							placed(entity, *mesh, world);
+							if (nodeMaterial) {
+								AddMaterialUser(entity, model.GetMaterials(), materials, placedRigged);
+							}
 						}
 						catch (const std::exception& e) {
 							problems += std::string(problems.empty() ? "" : "; ") + mesh->file + ": " + e.what();
@@ -136,8 +154,16 @@ namespace Fox {
 						if (!mesh->material.emissionMap.empty() && mesh->material.emissionStrength > 0.0f) {
 							material.emissiveTexture = textureLibrary->Texture(mesh->material.emissionMap, true);
 						}
-						AddSphere(glm::vec3(0.0f), mesh->radius, material, name);
+						Fox::Scene::MaterialComponent* nodeMaterial = registry.TryGet<Fox::Scene::MaterialComponent>(entity);
+						std::vector<Fox::Graphics::Vulkan::Material> materials{ material };
+						if (nodeMaterial) {
+							NodeMaterials(entity, *nodeMaterial, materials, nullptr, false);
+						}
+						AddSphere(glm::vec3(0.0f), mesh->radius, materials[0], name);
 						placed(entity, *mesh, world);
+						if (nodeMaterial) {
+							AddMaterialUser(entity, { material }, materials, false);
+						}
 					}
 				}
 
@@ -516,7 +542,8 @@ namespace Fox {
 
 			bool MainRayTracingScene::PlaceLive(Entity entity, MeshComponent& mesh) {
 				// Only into a built scene that is not about to be rebuilt anyway, and a model it already has
-				if (rebuildCount == 0 || structureChanged || mesh.type != MeshComponent::Type::Model || mesh.file.empty()) {
+				if (rebuildCount == 0 || structureChanged || mesh.type != MeshComponent::Type::Model || mesh.file.empty()
+					|| graph.GetRegistry().Has<Fox::Scene::MaterialComponent>(entity)) {
 					return false;
 				}
 				const auto model = loadedModels.find(mesh.file + (mesh.displacement ? "|displaced" : ""));
@@ -751,6 +778,7 @@ namespace Fox {
 				UpdateTexts();
 				SyncLights();
 				SyncDecals();
+				UpdateNodeMaterials();
 				UpdateAudio();
 				UpdateWater(step);
 

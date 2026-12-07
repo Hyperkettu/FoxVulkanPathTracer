@@ -137,6 +137,7 @@ namespace Fox {
 			height, maxChain)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DecalComponent, enabled, image, normalMap, color, opacity, size, roughness,
 			paintRoughness, metallic, paintMetallic, normalStrength, maxAngle, depthFade, layer)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MaterialComponent, enabled, material, slots, parameters)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UILayout, anchorMin, anchorMax, offset, size, pivot, rotation, scale, layer)
 		NLOHMANN_JSON_SERIALIZE_ENUM(UIAnimationComponent::Property, {
 			{ UIAnimationComponent::Property::Position, "position" }, { UIAnimationComponent::Property::Scale, "scale" },
@@ -763,6 +764,18 @@ namespace Fox {
 						},
 					},
 					{
+						"material",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::MaterialComponent* material = graph.GetRegistry().TryGet<Fox::Scene::MaterialComponent>(entity);
+							if (!material) return false;
+							j = *material;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::MaterialComponent>(entity, j.get<Fox::Scene::MaterialComponent>());
+						},
+					},
+					{
 						"animator",
 						[](const SceneGraph& graph, Entity entity, json& j) {
 							const Fox::Scene::AnimatorComponent* animator = graph.GetRegistry().TryGet<Fox::Scene::AnimatorComponent>(entity);
@@ -1287,6 +1300,7 @@ namespace Fox {
 				snapshot->restores.push_back(SnapshotOf<VolumeComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<CameraComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::DecalComponent>(graph));
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::MaterialComponent>(graph));
 				// Destructibles: whole again (their pieces put back by the scene), placed as they are now
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::DestructibleComponent>(graph,
 					[](const Fox::Scene::DestructibleComponent&, const Fox::Scene::DestructibleComponent&) { return true; },
@@ -1989,6 +2003,7 @@ namespace Fox {
 					else if (key == "clutter") r.Remove<ClutterComponent>(entity);
 					else if (key == "sound") r.Remove<SoundComponent>(entity);
 					else if (key == "decal") r.Remove<DecalComponent>(entity);
+					else if (key == "material") r.Remove<MaterialComponent>(entity);
 					else if (key == "animator") r.Remove<AnimatorComponent>(entity);
 					else if (key == "ik") r.Remove<IKComponent>(entity);
 					else if (key == "morph") r.Remove<MorphComponent>(entity);

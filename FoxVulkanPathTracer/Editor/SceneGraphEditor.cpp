@@ -2226,6 +2226,93 @@ namespace Fox {
 				}
 			}
 
+			// Node materials (Window > Material Editor) over a model's or sphere's own
+			bool NodeMaterialCombo(const char* label, std::string& file, const char* none) {
+				static std::vector<std::string> files;
+				static double listedAt = -100.0;
+				bool changed = false;
+				if (ImGui::BeginCombo(label, file.empty() ? none : file.c_str(), ImGuiComboFlags_HeightLarge)) {
+					if (ImGui::GetTime() - listedAt > 2.0) {
+						files = Fox::Scene::Materials::MaterialLibrary::List();
+						listedAt = ImGui::GetTime();
+					}
+					if (ImGui::Selectable(none, file.empty())) { file.clear(); changed = true; }
+					for (const std::string& option : files) {
+						if (ImGui::Selectable(option.c_str(), option == file)) { file = option; changed = true; }
+					}
+					ImGui::EndCombo();
+				}
+				return changed;
+			}
+
+			void DrawNodeMaterial(Scene& scene, Entity entity, State&) {
+				Fox::Scene::MaterialComponent& c = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::MaterialComponent>(entity);
+				auto& library = scene.GetMaterialLibrary();
+				ImGui::Checkbox("On", &c.enabled);
+				NodeMaterialCombo("Material", c.material, "(the model's own)");
+				ImGui::SetItemTooltip("For every material slot without one of its own. Make materials in Window > Material Editor.");
+				const size_t slots = scene.GetMaterialSlotCount(entity);
+				if (slots > 1 && ImGui::TreeNode("Per slot", "Per slot (%zu)", slots)) {
+					for (size_t i = 0; i < slots; i++) {
+						std::string file = i < c.slots.size() ? c.slots[i] : std::string();
+						const std::string label = "Slot " + std::to_string(i);
+						if (NodeMaterialCombo(label.c_str(), file, "(as above)")) {
+							if (c.slots.size() <= i) c.slots.resize(i + 1);
+							c.slots[i] = file;
+							while (!c.slots.empty() && c.slots.back().empty()) c.slots.pop_back();
+						}
+					}
+					ImGui::TreePop();
+				}
+
+				// The parameters of the materials it uses (Scalar / Color Parameter nodes), for this entity alone
+				std::vector<std::string> used;
+				for (size_t i = 0; i < std::max<size_t>(slots, 1); i++) {
+					const std::string& file = c.For(i);
+					if (!file.empty() && std::find(used.begin(), used.end(), file) == used.end()) used.push_back(file);
+				}
+				std::map<std::string, std::pair<bool, glm::vec4>> parameters; // name -> colour?, default
+				for (const std::string& file : used) {
+					if (const auto* graph = library.Graph(file)) {
+						for (const auto& node : graph->nodes) {
+							if (node.type == "scalar_parameter" || node.type == "color_parameter") {
+								parameters.emplace(node.Text("Name"), std::make_pair(node.type == "color_parameter", node.Number("Default")));
+							}
+						}
+					}
+				}
+				if (!parameters.empty()) {
+					ImGui::SeparatorText("Parameters");
+					for (const auto& [name, info] : parameters) {
+						ImGui::PushID(name.c_str());
+						const auto own = c.parameters.find(name);
+						glm::vec4 value = own != c.parameters.end() ? own->second : info.second;
+						if (own != c.parameters.end()) {
+							if (ImGui::SmallButton("x")) {
+								c.parameters.erase(own);
+								ImGui::PopID();
+								continue;
+							}
+							ImGui::SetItemTooltip("Back to the material's value");
+						}
+						else {
+							ImGui::BeginDisabled();
+							ImGui::SmallButton("-");
+							ImGui::EndDisabled();
+						}
+						ImGui::SameLine();
+						const bool changed = info.first
+							? ImGui::ColorEdit3(name.c_str(), &value.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR)
+							: ImGui::DragFloat(name.c_str(), &value.x, 0.01f);
+						if (changed) c.parameters[name] = value;
+						ImGui::PopID();
+					}
+					ImGui::TextDisabled("Values of its own give the entity its own copies of the materials");
+				}
+				if (!c.problem.empty()) ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "%s", c.problem.c_str());
+				if (slots == 0) ImGui::TextColored(ImVec4(1.0f, 0.8f, 0.35f, 1.0f), "Only models and spheres take node materials");
+			}
+
 			void DrawDecal(Scene& scene, Entity entity, State&) {
 				Fox::Scene::DecalComponent& decal = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::DecalComponent>(entity);
 				ImGui::Checkbox("On", &decal.enabled);
@@ -2655,6 +2742,17 @@ namespace Fox {
 					},
 					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::DecalComponent>(entity); },
 					DrawDecal,
+				},
+				{
+					"Material", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::MaterialComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Material (node materials over the model's own)")) {
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::MaterialComponent>(entity);
+						}
+					},
+					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::MaterialComponent>(entity); },
+					DrawNodeMaterial,
 				},
 				{
 					"Volume", true,
