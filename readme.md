@@ -106,7 +106,7 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
     * **Scripts:** `Cursor.Set("Textures/cursors/hand.png", hotspotX, hotspotY)` changes it, `Cursor.Reset()` goes back to the scene's, `Cursor.Visible = false` hides the pointer (it still points and clicks), and `Cursor.Image` tells the one in use. All of it is undone when play stops.
 * **Node materials** (Window > **Material Editor**, see [Node materials](#node-materials)): Unreal-like material graphs. Every input of a surface is a constant until a texture, noise, a parameter or maths is linked into it.
   * **Surfaces:** **Path Traced PBR** (base colour, opacity, metallic, roughness, specular, normal, emission, transmission, IOR, absorption, ambient occlusion), **Glass**, **Tinted Glass**, **Frosted Glass**, **Water**, **Metal** (measured gold, silver, copper, ...), **Plastic**, **Emissive** and **Blend**.
-  * **Using them:** a **Material** component gives a model (every slot, or one per slot) or a sphere node materials in place of its own. Edits show live.
+  * **Using them:** a **Material** component gives a model (every slot, or one per slot) or a sphere node materials in place of its own. Drag a material from the Content Browser onto an object in the view or the Hierarchy to add one. Edits show live.
   * **Scripts and MCP:** `Entity.Material.SetScalar("Wear", 0.5f)`, `Materials.SetColor("Water", "Tint", ...)`; MCP tools to create, edit, assign and tune materials.
 * **Particle effects** (Window > **Particle Editor**, see [Particle effects](#particle-effects)): **Create > Effects > <category> > <effect>**, or a **Particles** component on any entity.
   * **Built-in effects:** fire, campfire, bonfire, torch, candle, embers, explosion, smoke, steam, dust puff, dust motes, ash, snow, rain, falling leaves, magic, magic orbs, portal, healing aura, fireworks, confetti, fountain, bubbles and sparks. Several are made of more than one emitter (a campfire is its flames, smoke and embers).
@@ -935,12 +935,31 @@ Saving while it plays saves the scene as it was when play started; loading a sce
 * **Folder** is where it goes, outside the project (default `../Published/<name>`, ignored by git). A game published
   there before is replaced; a folder with other files in it is refused.
 * **Fullscreen** and **Render preset** are how it starts; it keeps the editor's render pipeline.
-* **Open Folder** and **Run Game** appear when it is done.
+* **Only the assets the game uses** (on by default) copies just the files the level refers to, rather than every
+  file of the asset folders. The start scene is read for the paths it holds (models, textures, terrain layers and
+  heights, animations, sounds, prefabs, materials, particle effects, decals, cloth and tree textures), and so is every
+  file those lead to in turn: prefabs, `.foxmat` materials, `.foxfx` effects, `.gltf` buffers and images. Scripts are
+  read too, as a script may load a scene, prefab, material or effect by name, and the engine's own files (the sky,
+  the splash logo, the default font, the particle sprites when there are particles) always go. The result lists the
+  files left out, and any file the level names that does not exist. Turn it off to copy everything, for a game that
+  loads assets by paths built at run time.
+* **Make an installer** also makes `<name> Setup <version>.exe` beside the game's folder, with
+  [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`; the option is greyed out,
+  with **Look again**, until it is installed). **Version** and **Publisher** go into it. It installs for the current
+  user without asking for administrator rights (`%LOCALAPPDATA%\Programs\<name>`), adds Start menu and optional
+  desktop shortcuts and an uninstaller, offers to start the game when done, and, for a game with scripts, warns when
+  the .NET runtime is missing. Each game gets an install id from its name, so a new version installs over the old one.
+* **Open Folder**, **Run Game** and **Show Installer** appear when it is done.
 
-**What the folder holds:** the engine's executable and libraries (DLSS), the C# host (`Scripting/`), the assets
-(models without their `.blend` sources, textures, scenes, prefabs, fonts, sounds, scripts as `.cs`, compiled shaders,
-settings), the start scene (`Scenes/Start/<name>.json`) and `Game.json`. The copying runs on a thread of its own with
-a progress bar; the cloth scene makes a 323 MB, 148-file game.
+**What the folder holds:** the engine's executable and libraries (DLSS, SDL2 and the Visual C++ runtime, so it needs
+nothing installed but the GPU driver and, for scripts, .NET), the C# host (`Scripting/`), the assets (models without
+their `.blend` sources), scripts as `.cs`, compiled shaders, settings, the start scene (`Scenes/Start/<name>.json`,
+with its terrain files) and `Game.json`. The copying runs on a thread of its own with a progress bar. `my_yard` makes
+a 70-asset-file game (286 MB) with 36 files left out, and a 289 MB installer.
+
+**From MCP:** `publish_game {name, folder, fullscreen, only_used_assets, installer, version, publisher}` publishes the
+open scene the same way and answers when done, with the asset counts, the files left out, missing files and the
+installer's path.
 
 **Running as a game** (`Platform/GameConfig.cpp`): `Game.json` beside the executable makes the engine start as that
 game, from its own folder whatever folder it was started from. The splash screen shows while it loads, then it plays
@@ -1280,7 +1299,7 @@ windows (Environment, Trees, Terrain, Camera Paths) beside it, the Content Brows
 | Input | Action |
 | --- | --- |
 | `F1` | **Find a command**: type part of any menu command's name (`light`, `save`, `trees`, `denoiser`...), Up / Down to choose, Enter to run. The field at the right of the menu bar does the same with the mouse |
-| `Ctrl+Space` | **Content Browser** on / off: `Models/`, `Scenes/` and `Textures/`. Double-click a model to add it in front of the camera, or drag it onto an entity in the Hierarchy to add it as that entity's child; double-click a scene to open it |
+| `Ctrl+Space` | **Content Browser** on / off: `Models/`, `Materials/`, `Scenes/`, `Textures/` and `Fonts/`. Double-click a model to add it in front of the camera, or drag it onto an entity in the Hierarchy to add it as that entity's child. Drag a material (`.foxmat`) onto an object in the view, or onto an entity in the Hierarchy, to give it that material: a label at the mouse names what it will go on (a part of a model gives the whole model the material). Double-click a material to open it in the Material Editor, a scene to open it |
 | `Ctrl+S` | Save the scene |
 | `Ctrl+D` | Duplicate the selected entity |
 | `M` | Mesh paint brush on / off (see *Instanced trees and mesh painting*) |
@@ -1342,7 +1361,7 @@ turns and scales with its parent. In edit mode:
 
 | Window | What it does |
 | --- | --- |
-| **Hierarchy** | Every entity as a tree. Click to select (the same selection as clicking in the view). Drag onto an entity to make it a child, onto the top or bottom edge of one to place it before or after, onto the empty space below to make it a root. Right-click: create an empty child, duplicate (`Ctrl+D`), unparent, active, delete. **+ Create**: an empty entity, a sphere, a tree or a light |
+| **Hierarchy** | Every entity as a tree. Click to select (the same selection as clicking in the view). Double-click to fly the camera to it, framing it and everything under it (also **Camera > Focus on Selected**; steering the camera stops the flight). Drag onto an entity to make it a child, onto the top or bottom edge of one to place it before or after, onto the empty space below to make it a root. Right-click: create an empty child, duplicate (`Ctrl+D`), unparent, active, delete. **+ Create**: an empty entity, a sphere, a tree or a light |
 | **Inspector** | The selected entity: active, name, and each component in a section (transform with Euler angles in degrees, the mesh's type, file, sphere material). **Add Component** adds one; a section's close button (or right-click on Transform) removes it |
 
 Adding a component type (physics, audio, ...) takes its struct in `Scene/ECS/Components.h`, an inspector entry in

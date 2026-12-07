@@ -59,6 +59,11 @@ namespace Fox {
 				glm::vec2 MouseInDisplayPixels() const;
 				Fox::Editor::TransformGizmo::View GizmoView() const;
 				void ReadPickResult(uint32_t frameSlot);
+				// Flies the editor camera to frame an entity (and everything under it), keeping its view direction
+				void FocusOn(Fox::ECS::Entity entity);
+				// A material dragged out of the Content Browser over the view: names what is under the mouse, and on
+				// release puts the material on it
+				void HandleViewportMaterialDrop();
 
 				// --- User interface (Dear ImGui) ---
 				void InitializeUserInterface();
@@ -262,6 +267,7 @@ namespace Fox {
 					int frames = 0;
 					double seconds = 0.0;
 					bool untilBuilt = false;
+					std::function<bool()> until; // Also until this says so (e.g. a game published)
 					std::function<void(const std::string&)> done;
 				};
 				std::vector<McpWait> mcpWaits;
@@ -301,6 +307,8 @@ namespace Fox {
 				bool gameStarted = false;   // A published game: play started (on its first frame)
 				bool publishOpen = false;   // File > Publish Game
 				Fox::Editor::GamePublisher publisher;
+				// What the publisher needs of the editor: the scene, the view, the render presets and pipeline
+				Fox::Editor::GamePublisher::Context PublishContext();
 				bool uiPointer = false; // Outside edit mode with UI buttons on the screen: a free pointer (right mouse looks)
 				// The game's own mouse cursor (environment.cursor, or a script's): outside edit mode, or previewed over the
 				// scene in edit mode (MouseCursor::preview)
@@ -317,6 +325,19 @@ namespace Fox {
 				bool clothCutting = false;               // Alt + Shift + drag: cutting cloth under the mouse
 				glm::vec2 pickMouse{ 0.0f };            // Display pixels
 				std::vector<bool> pickPending;          // Per frame in flight
+				// What a pick is for: selecting, naming what a dragged material is over, or dropping it there
+				enum class PickPurpose { Select, MaterialHover, MaterialDrop };
+				PickPurpose pickPurpose = PickPurpose::Select;   // Of the pick requested
+				std::vector<PickPurpose> pickPurposes;           // Per frame in flight
+				std::string dropMaterial;                        // The file of the dragged (or dropped) material
+				Fox::ECS::Entity materialHover;                  // What it would go on
+				// The camera flying to an entity (FocusOn)
+				struct Focus {
+					bool active = false;
+					float time = 0.0f;
+					glm::vec3 fromPosition{ 0.0f }, toPosition{ 0.0f };
+					glm::vec3 fromTarget{ 0.0f }, toTarget{ 0.0f };
+				} focus;
 				bool sceneChanged = false;              // An object moved this frame (restarts accumulation)
 			};
 

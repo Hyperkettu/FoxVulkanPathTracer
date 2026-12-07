@@ -73,6 +73,39 @@ namespace Fox {
 				}
 			}
 
+			bool RayTracingScene::GetObjectWorldBounds(size_t object, glm::vec3& boundsMin, glm::vec3& boundsMax) const {
+				if (object >= placements.size()) {
+					return false;
+				}
+				const Placement& placement = placements[object];
+				if (placement.record >= meshRecords.size() || !meshRecords[placement.record].hasBounds) {
+					return false;
+				}
+				const MeshRecord& record = meshRecords[placement.record];
+				const glm::mat4 matrix = placement.TracedMatrix();
+				boundsMin = glm::vec3(std::numeric_limits<float>::max());
+				boundsMax = glm::vec3(-std::numeric_limits<float>::max());
+				auto add = [&](const glm::mat4& m) {
+					for (int corner = 0; corner < 8; corner++) {
+						const glm::vec3 local((corner & 1) ? record.boundsMax.x : record.boundsMin.x,
+							(corner & 2) ? record.boundsMax.y : record.boundsMin.y,
+							(corner & 4) ? record.boundsMax.z : record.boundsMin.z);
+						const glm::vec3 world(m * glm::vec4(local, 1.0f));
+						boundsMin = glm::min(boundsMin, world);
+						boundsMax = glm::max(boundsMax, world);
+					}
+				};
+				if (placement.items.empty()) {
+					add(matrix);
+				}
+				else {
+					for (const glm::mat4& item : placement.items) {
+						add(matrix * item);
+					}
+				}
+				return true;
+			}
+
 			void RayTracingScene::ComputeRecordBounds() {
 				for (MeshRecord& record : meshRecords) {
 					if (record.hasBounds) {

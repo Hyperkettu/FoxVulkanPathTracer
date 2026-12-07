@@ -548,6 +548,15 @@ namespace Fox {
                 Fox::Scene::Materials::MaterialLibrary& GetMaterialLibrary() { return *materialLibrary; }
                 // The material slots of an entity's model (1 for a sphere; 0 for anything else)
                 size_t GetMaterialSlotCount(Entity entity);
+                // Puts a material file on an entity's model or sphere through its Material component: on every slot
+                // (slot < 0) or on one. An empty file gives the slot its own material back. False, with the reason,
+                // when the entity takes no materials or the file cannot be read.
+                bool AssignMaterialFile(Entity entity, const std::string& file, int slot, std::string& error);
+                // The entity, or its nearest ancestor, that takes node materials (a model or a sphere); null if none
+                Entity FindMaterialTarget(Entity entity);
+                // World space box around what an entity and everything under it draws. Without geometry: a small box
+                // around its position (false only for an invalid entity).
+                bool GetEntityBounds(Entity entity, glm::vec3& boundsMin, glm::vec3& boundsMax) const;
 
             private:
                 Fox::Scene::SceneGraph graph;

@@ -2926,7 +2926,8 @@ namespace Fox {
 			const std::vector<Entity>& children = graph.GetChildren(entity);
 			const bool leaf = children.empty();
 
-			ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth;
+			// Double-click focuses the camera on it (the arrow opens and closes it)
+			ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
 			if (children.size() <= 32) {
 				flags |= ImGuiTreeNodeFlags_DefaultOpen; // Big groups (painted meshes) start folded
 			}
@@ -2955,6 +2956,10 @@ namespace Fox {
 
 			if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen()) {
 				gizmo.Select(entity);
+			}
+			if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen()) {
+				gizmo.Select(entity);
+				focusRequest = entity;
 			}
 
 			// Drag it somewhere else in the tree
@@ -3005,6 +3010,11 @@ namespace Fox {
 				if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(ContentBrowser::MODEL_PAYLOAD)) {
 					const auto* model = static_cast<const ContentBrowser::ModelPayload*>(payload->Data);
 					modelDrops.push_back({ model->file, model->displacement, entity });
+				}
+				// A material from the Content Browser goes on it (or on the model it is part of)
+				if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(ContentBrowser::MATERIAL_PAYLOAD)) {
+					const auto* material = static_cast<const ContentBrowser::MaterialPayload*>(payload->Data);
+					materialDrops.push_back({ material->file, entity });
 				}
 				ImGui::EndDragDropTarget();
 			}
@@ -3138,6 +3148,22 @@ namespace Fox {
 				gizmo.Select(scene.AddModel(drop.file, drop.displacement, position, child ? drop.parent : Entity{}));
 			}
 			modelDrops.clear();
+
+			for (const MaterialDrop& drop : materialDrops) {
+				const Entity target = scene.FindMaterialTarget(drop.entity);
+				std::string error;
+				if (!graph.IsValid(target)) {
+					std::cout << "Material: " << graph.GetName(drop.entity) << " takes no materials (only models and spheres do)\n";
+				}
+				else if (scene.AssignMaterialFile(target, drop.file, -1, error)) {
+					gizmo.Select(target);
+					std::cout << "Material: " << drop.file << " on " << graph.GetName(target) << "\n";
+				}
+				else {
+					std::cout << "Material: " << error << "\n";
+				}
+			}
+			materialDrops.clear();
 
 			if (create) {
 				create = false;

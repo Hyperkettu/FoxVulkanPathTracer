@@ -94,6 +94,10 @@ namespace Fox {
 					actions.openScene = [&](const std::string& file) {
 						sceneEditor.Open(scene, gizmo, file);
 					};
+					actions.openMaterial = [&](const std::string& file) {
+						materialEditor.Open(file);
+						shell.SetOpen(Window::Materials, true);
+					};
 					shell.Place(Window::ContentBrowser, uiScale);
 					contentBrowser.Draw(shell.OpenFlag(Window::ContentBrowser), actions, uiScale);
 				}
@@ -163,18 +167,7 @@ namespace Fox {
 					DrawControls();
 				}
 				if (publishOpen) {
-					Fox::Editor::GamePublisher::Context context;
-					context.scene = &scene;
-					context.cameraPosition = pose.position;
-					context.cameraTarget = pose.target;
-					context.scenePath = sceneEditor.GetPath();
-					for (RenderPreset p : { RenderPreset::Auto, RenderPreset::Quality, RenderPreset::Balanced, RenderPreset::Performance,
-						RenderPreset::Laptop30, RenderPreset::Laptop25 }) {
-						if (p == preset) context.preset = static_cast<int>(context.presets.size());
-						context.presets.push_back(PresetName(p));
-					}
-					context.pipeline = PipelineName(renderPipeline);
-					publisher.Draw(&publishOpen, context, uiScale);
+					publisher.Draw(&publishOpen, PublishContext(), uiScale);
 				}
 				if (shell.IsOpen(Window::Log)) {
 					shell.Place(Window::Log, uiScale);
@@ -197,6 +190,14 @@ namespace Fox {
 				}
 				sceneEditor.DrawSaveAs(scene, pose, uiScale);
 
+				// A material dragged from the Content Browser onto an object in the view
+				HandleViewportMaterialDrop();
+				// An entity double-clicked in the Hierarchy: the camera flies to it
+				const auto focusEntity = sceneGraphEditor.TakeFocusRequest();
+				if (graph.IsValid(focusEntity)) {
+					FocusOn(focusEntity);
+				}
+
 				// --- Status bar ---
 				bool isError = false;
 				std::string status = sceneEditor.GetStatus(isError);
@@ -211,6 +212,64 @@ namespace Fox {
 				}
 				hint += "   |   F1 find   Ctrl+Space content   E leave edit mode";
 				shell.DrawStatusBar(status, isError, hint, uiScale);
+			}
+
+			Fox::Editor::GamePublisher::Context VulkanRHI::PublishContext() {
+				auto& camera = Managers::SceneManager::Get().GetCurrentScene()->GetMainCamera();
+				Fox::Editor::GamePublisher::Context context;
+				context.scene = raytracingScene.get();
+				context.cameraPosition = camera->GetPosition();
+				context.cameraTarget = camera->GetPosition() + camera->GetForward();
+				context.scenePath = sceneEditor.GetPath();
+				for (RenderPreset p : { RenderPreset::Auto, RenderPreset::Quality, RenderPreset::Balanced, RenderPreset::Performance,
+					RenderPreset::Laptop30, RenderPreset::Laptop25 }) {
+					if (p == preset) context.preset = static_cast<int>(context.presets.size());
+					context.presets.push_back(PresetName(p));
+				}
+				context.pipeline = PipelineName(renderPipeline);
+				return context;
+			}
+
+			void VulkanRHI::HandleViewportMaterialDrop() {
+				const ImGuiPayload* payload = ImGui::GetDragDropPayload();
+				const bool dragging = payload && payload->IsDataType(Fox::Editor::ContentBrowser::MATERIAL_PAYLOAD);
+				// Over the view: over none of the editor's windows
+				const bool overView = !ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow);
+				if (!dragging) {
+					if (!pickRequested && std::none_of(pickPurposes.begin(), pickPurposes.end(),
+						[this](PickPurpose purpose) { return purpose == PickPurpose::MaterialDrop; })) {
+						materialHover = {};
+					}
+					return;
+				}
+				const auto* material = static_cast<const Fox::Editor::ContentBrowser::MaterialPayload*>(payload->Data);
+				if (!overView) {
+					materialHover = {};
+					return;
+				}
+				const glm::vec2 mouse = MouseInDisplayPixels();
+				if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+					// Dropped: the material goes on what the path tracer sees at that pixel (ReadPickResult)
+					dropMaterial = material->file;
+					pickRequested = true;
+					pickPurpose = PickPurpose::MaterialDrop;
+					pickMouse = mouse;
+					return;
+				}
+				// Still dragging: what is under the mouse, a frame or two late
+				if (!pickRequested) {
+					pickRequested = true;
+					pickPurpose = PickPurpose::MaterialHover;
+					pickMouse = mouse;
+				}
+				auto& graph = raytracingScene->GetSceneGraph();
+				const std::string label = graph.IsValid(materialHover) ? "Onto " + graph.GetName(materialHover) : "Nothing here takes materials";
+				// Above the cursor: the drag's own tooltip is below it
+				const ImVec2 at(ImGui::GetMousePos().x + 18.0f, ImGui::GetMousePos().y - 36.0f);
+				ImDrawList* draw = ImGui::GetForegroundDrawList();
+				const ImVec2 size = ImGui::CalcTextSize(label.c_str());
+				draw->AddRectFilled(ImVec2(at.x - 6.0f, at.y - 3.0f), ImVec2(at.x + size.x + 6.0f, at.y + size.y + 3.0f), IM_COL32(20, 24, 32, 220), 4.0f);
+				draw->AddText(at, graph.IsValid(materialHover) ? IM_COL32(140, 220, 140, 255) : IM_COL32(230, 150, 120, 255), label.c_str());
 			}
 
 			void VulkanRHI::DrawPlayToolbar() {
@@ -896,6 +955,9 @@ namespace Fox {
 				shell.Add("Camera/Fly the Path", [this] { RunKeyCommand(SDL_SCANCODE_P); }, "P", true, cameraManager.IsPlaying() ? 1 : 0, "play stop animation");
 				shell.Add("Camera/Add Key from the View", [this] { RunKeyCommand(SDL_SCANCODE_K); }, "K", true, -1, "path keyframe");
 				shell.Add("Camera/Camera Paths Window", [&shell] { shell.SetOpen(Window::Camera, true); }, "", true, -1, "edit paths");
+				shell.Separator("Camera");
+				shell.Add("Camera/Focus on Selected", [this] { FocusOn(gizmo.GetSelected()); }, "Double-click in Hierarchy",
+					raytracingScene->GetSceneGraph().IsValid(gizmo.GetSelected()), -1, "frame zoom look at fly to selection");
 
 				// --- Help ---
 				shell.Add("Help/Find a Command", [&shell] { shell.FocusFind(); }, "F1", true, -1, "search menu");

@@ -201,6 +201,7 @@ namespace Fox {
 				pickBuffer = std::make_unique<Buffer>(device, physicalDevice, sizeof(uint32_t) * 2 * config.MAX_FRAMES_IN_FLIGHT,
 					VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
 				pickPending.assign(config.MAX_FRAMES_IN_FLIGHT, false);
+				pickPurposes.assign(config.MAX_FRAMES_IN_FLIGHT, PickPurpose::Select);
 
 				Managers::DescriptorManager::Get().Initialize(device, config);
 				CreateFrameDescriptors();
@@ -1298,6 +1299,22 @@ if (!gbuffer) {
 					return; // The game's camera places it (FollowGameCamera)
 				}
 
+				// Flying to an entity (FocusOn): eased, and given up as soon as the camera is steered
+				if (focus.active) {
+					if (glm::dot(move, move) > 0.0f) {
+						focus.active = false;
+					}
+					else {
+						focus.time += deltaTime;
+						const float t = glm::clamp(focus.time / 0.45f, 0.0f, 1.0f);
+						const float eased = t * t * (3.0f - 2.0f * t);
+						camera->SetPosition(glm::mix(focus.fromPosition, focus.toPosition, eased));
+						camera->SetCameraTarget(glm::mix(focus.fromTarget, focus.toTarget, eased));
+						focus.active = t < 1.0f;
+						return;
+					}
+				}
+
 				// Free flight, or along the camera path while it plays
 				auto& cameraManager = raytracingScene->GetCameraManager();
 				const bool wasPlaying = cameraManager.IsPlaying();
@@ -1359,7 +1376,9 @@ if (!gbuffer) {
 					const glm::vec2 display(capabilities.currentExtent.width, capabilities.currentExtent.height);
 					cam.pickPixel = glm::ivec2(pickMouse / display * glm::vec2(extent.width, extent.height));
 					pickPending[currentFrame] = true;
+					pickPurposes[currentFrame] = pickPurpose;
 					pickRequested = false;
+					pickPurpose = PickPurpose::Select;
 				}
 
 				frameResource.camUBO->Update(cam);
@@ -1861,12 +1880,63 @@ if (!gbuffer) {
 				// Instance index + 1, 0 for the sky. What is not an entity (the ground, the terrain) deselects.
 				const int object = result[0] > 0 ? raytracingScene->GetObjectOfInstance(result[0] - 1) : -1;
 				const auto entity = raytracingScene->GetEntityOfObject(object);
+
+				// A material dragged from the Content Browser: over what, or dropped onto it
+				if (pickPurposes[frameSlot] == PickPurpose::MaterialHover) {
+					materialHover = raytracingScene->FindMaterialTarget(entity);
+					return;
+				}
+				if (pickPurposes[frameSlot] == PickPurpose::MaterialDrop) {
+					auto& graph = raytracingScene->GetSceneGraph();
+					const auto target = raytracingScene->FindMaterialTarget(entity);
+					std::string error;
+					if (!graph.IsValid(target)) {
+						std::cout << "Material: nothing under the mouse takes materials (only models and spheres do)\n";
+					}
+					else if (raytracingScene->AssignMaterialFile(target, dropMaterial, -1, error)) {
+						gizmo.Select(target);
+						std::cout << "Material: " << dropMaterial << " on " << graph.GetName(target) << "\n";
+					}
+					else {
+						std::cout << "Material: " << error << "\n";
+					}
+					dropMaterial.clear();
+					materialHover = {};
+					return;
+				}
+
 				gizmo.Select(entity);
 
 				if (entity) {
 					std::cout << "Selected: " << raytracingScene->GetSceneGraph().GetName(entity) << "\n";
 				}
 				UpdateWindowTitle(0.0f);
+			}
+
+			void VulkanRHI::FocusOn(Fox::ECS::Entity entity) {
+				glm::vec3 lo, hi;
+				if (!raytracingScene || !raytracingScene->GetEntityBounds(entity, lo, hi)) {
+					return;
+				}
+				auto& camera = Managers::SceneManager::Get().GetCurrentScene()->GetMainCamera();
+				const glm::vec3 centre = (lo + hi) * 0.5f;
+				const float radius = std::max(glm::length(hi - lo) * 0.5f, 0.25f);
+				// Far enough that the sphere around it fits the view, from where the camera looks now
+				const float halfFov = std::clamp(camera->GetFov() * 0.5f, glm::radians(10.0f), glm::radians(80.0f));
+				const float distance = radius / std::sin(halfFov) * 1.4f; // Room around it: the editor windows cover the edges
+				glm::vec3 forward = camera->GetForward();
+				if (glm::dot(forward, forward) < 1e-6f) {
+					forward = glm::vec3(0.0f, -0.4f, -1.0f);
+				}
+				forward = glm::normalize(forward);
+
+				focus.active = true;
+				focus.time = 0.0f;
+				focus.fromPosition = camera->GetPosition();
+				focus.fromTarget = focus.fromPosition + forward * distance;
+				focus.toTarget = centre;
+				focus.toPosition = centre - forward * distance;
+				std::cout << "Camera: focus on " << raytracingScene->GetSceneGraph().GetName(entity) << "\n";
 			}
 
 			// ------------------------------------------------------------------------------------------------------
@@ -2012,6 +2082,7 @@ if (!gbuffer) {
 							return;
 						}
 						pickRequested = true;
+						pickPurpose = PickPurpose::Select;
 						pickMouse = mouse;
 					}
 				});

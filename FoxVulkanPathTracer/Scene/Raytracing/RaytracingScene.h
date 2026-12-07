@@ -303,6 +303,10 @@ namespace Fox {
                 // Translation, rotation and scale of a matrix; shear is not supported
                 static ObjectTransform Decompose(const glm::mat4& matrix);
 
+                // World space box around an object as traced (every copy of an instanced one); false when its mesh has
+                // no measured bounds
+                bool GetObjectWorldBounds(size_t object, glm::vec3& boundsMin, glm::vec3& boundsMax) const;
+
                 // The object an acceleration structure instance belongs to (InstanceIndex() in the shaders), -1 if none
                 int GetObjectOfInstance(uint32_t instanceIndex) const {
                     return instanceIndex < instancePlacements.size() ? static_cast<int>(instancePlacements[instanceIndex]) : -1;

@@ -130,6 +130,76 @@ namespace Fox {
 				}
 			}
 
+			bool MainRayTracingScene::AssignMaterialFile(Entity entity, const std::string& file, int slot, std::string& error) {
+				const size_t slots = GetMaterialSlotCount(entity);
+				if (slots == 0) {
+					error = graph.IsValid(entity) ? graph.GetName(entity) + " takes no materials (only models and spheres do)" : "No entity";
+					return false;
+				}
+				if (slot >= static_cast<int>(slots)) {
+					error = "The model has " + std::to_string(slots) + " material slots";
+					return false;
+				}
+				if (!file.empty() && !materialLibrary->Graph(file, &error)) {
+					return false;
+				}
+				auto& registry = graph.GetRegistry();
+				Fox::Scene::MaterialComponent* component = registry.TryGet<Fox::Scene::MaterialComponent>(entity);
+				if (!component) {
+					component = &registry.Add<Fox::Scene::MaterialComponent>(entity, Fox::Scene::MaterialComponent{});
+				}
+				if (slot < 0) {
+					component->material = file;
+					component->slots.clear();
+				}
+				else {
+					if (component->slots.size() <= static_cast<size_t>(slot)) {
+						component->slots.resize(static_cast<size_t>(slot) + 1);
+					}
+					component->slots[static_cast<size_t>(slot)] = file;
+					while (!component->slots.empty() && component->slots.back().empty()) {
+						component->slots.pop_back();
+					}
+				}
+				return true;
+			}
+
+			MainRayTracingScene::Entity MainRayTracingScene::FindMaterialTarget(Entity entity) {
+				for (Entity e = entity; graph.IsValid(e); e = graph.GetParent(e)) {
+					if (GetMaterialSlotCount(e) > 0) {
+						return e;
+					}
+				}
+				return {};
+			}
+
+			bool MainRayTracingScene::GetEntityBounds(Entity entity, glm::vec3& boundsMin, glm::vec3& boundsMax) const {
+				if (!graph.IsValid(entity)) {
+					return false;
+				}
+				boundsMin = glm::vec3(std::numeric_limits<float>::max());
+				boundsMax = glm::vec3(-std::numeric_limits<float>::max());
+				bool any = false;
+				for (size_t object = 0; object < objectEntities.size(); object++) {
+					const Entity owner = objectEntities[object];
+					if (!graph.IsValid(owner) || (owner != entity && !graph.IsAncestorOf(entity, owner))) {
+						continue;
+					}
+					glm::vec3 lo, hi;
+					if (GetObjectWorldBounds(object, lo, hi)) {
+						boundsMin = glm::min(boundsMin, lo);
+						boundsMax = glm::max(boundsMax, hi);
+						any = true;
+					}
+				}
+				if (!any) {
+					const glm::vec3 position(graph.GetWorldMatrix(entity)[3]);
+					boundsMin = position - glm::vec3(0.5f);
+					boundsMax = position + glm::vec3(0.5f);
+				}
+				return true;
+			}
+
 			void MainRayTracingScene::UpdateNodeMaterials() {
 				if (structureChanged) {
 					return;

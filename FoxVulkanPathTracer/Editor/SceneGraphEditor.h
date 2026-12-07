@@ -10,7 +10,9 @@ namespace Fox {
 		// The scene graph windows (edit mode, E key), after Unity's:
 		//
 		//   Hierarchy  every entity as a tree. Click to select (the same selection as clicking in the view, which
-		//              the gizmos move); drag onto an entity to make it a child, onto the top or bottom edge of
+		//              the gizmos move), double-click to fly the camera to it (TakeFocusRequest); drag a material
+		//              from the Content Browser onto an entity to give it that material. Drag an entity onto an
+		//              entity to make it a child, onto the top or bottom edge of
 		//              one to place it before or after, onto the empty space below to make it a root. Right-click
 		//              for create, duplicate (Ctrl+D), unparent and delete.
 		//   Inspector  the selected entity: active, name, and its components, each in a section; Add Component
@@ -23,6 +25,13 @@ namespace Fox {
 			void DrawHierarchy(Fox::Scene::RayTracing::MainRayTracingScene& scene, TransformGizmo& gizmo, const glm::vec3& spawnPosition,
 				bool* open, float uiScale);
 			void DrawInspector(Fox::Scene::RayTracing::MainRayTracingScene& scene, TransformGizmo& gizmo, bool* open, float uiScale);
+
+			// An entity double-clicked in the Hierarchy since the last call (the camera focuses on it); null if none
+			Fox::ECS::Entity TakeFocusRequest() {
+				const Fox::ECS::Entity entity = focusRequest;
+				focusRequest = {};
+				return entity;
+			}
 
 			// What the component editors share across frames
 			struct InspectorState {
@@ -57,6 +66,12 @@ namespace Fox {
 				Entity parent; // Null: a root
 			};
 			std::vector<ModelDrop> modelDrops;
+			struct MaterialDrop {
+				std::string file;
+				Entity entity;
+			};
+			std::vector<MaterialDrop> materialDrops;
+			Entity focusRequest;
 			Entity toDelete;
 			Entity toDuplicate;
 			bool create = false;

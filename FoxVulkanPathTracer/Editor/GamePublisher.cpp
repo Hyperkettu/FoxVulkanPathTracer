@@ -6,7 +6,11 @@
 
 #include <algorithm>
 #include <cstring>
+#include <deque>
 #include <fstream>
+#include <regex>
+#include <set>
+#include <sstream>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -50,25 +54,23 @@ namespace Fox {
 				return text;
 			}
 
-			// The folders a game reads, and which of their files it needs (extensions; empty: all but the excluded)
-			struct AssetFolder {
-				const char* name;
-				std::vector<std::string> only;
-				std::vector<std::string> except;
-			};
-			const std::vector<AssetFolder>& AssetFolders() {
-				static const std::vector<AssetFolder> folders = {
-					{ "Fonts", {}, {} },
-					{ "Models", {}, { ".blend", ".blend1" } },   // Blender's own files are the sources, not the game's
-					{ "Prefabs", {}, {} },
-					{ "Scenes", {}, {} },
-					{ "Scripts", { ".cs" }, {} },               // Compiled when the game starts
-					{ "Settings", { ".json" }, {} },
-					{ "Shaders", { ".spv" }, {} },              // Compiled ones only
-					{ "Sounds", {}, {} },
-					{ "Textures", {}, {} },
-				};
+			std::string Megabytes(uint64_t bytes) {
+				char text[32];
+				std::snprintf(text, sizeof(text), "%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+				return text;
+			}
+
+			// The asset folders a game reads (the rest of what it needs, scripts, shaders and settings, goes whole)
+			const std::vector<std::string>& AssetFolderNames() {
+				static const std::vector<std::string> folders = {
+					"Animations", "Effects", "Fonts", "Materials", "Models", "Prefabs", "Scenes", "Sounds", "Textures" };
 				return folders;
+			}
+
+			// Blender's own files are the models' sources, not the game's
+			bool SourceOnly(const fs::path& file) {
+				const std::string extension = Lower(file.extension().string());
+				return extension == ".blend" || extension == ".blend1";
 			}
 
 			// Under a build folder of a C# project (bin, obj): not a script of the game
@@ -80,11 +82,345 @@ namespace Fox {
 				return false;
 			}
 
-			std::string Megabytes(uint64_t bytes) {
-				char text[32];
-				std::snprintf(text, sizeof(text), "%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
+			std::string ReadText(const fs::path& file) {
+				std::ifstream in(file, std::ios::binary);
+				std::stringstream text;
+				text << in.rdbuf();
+				return text.str();
+			}
+
+			// --- The assets a game uses ---
+
+			// Follows what the start scene and the scripts name: every string in a scene, prefab, material or effect
+			// file (and every string literal of a script) that is the path of a file under an asset folder is one, and
+			// those files are read in turn. A .gltf's buffers and images are named relative to it.
+			class AssetCollector {
+			public:
+				std::set<std::string> files;   // From the project's folder, forward slashes
+				std::set<std::string> missing; // Named, not there
+
+				void Add(const std::string& file) {
+					if (!seen.insert(file).second) return;
+					files.insert(file);
+					const std::string extension = Lower(fs::path(file).extension().string());
+					if (extension == ".json" || extension == ".foxmat" || extension == ".foxfx" || extension == ".gltf" || extension == ".cs") {
+						queue.push_back(file);
+					}
+				}
+
+				// A script: scanned, but copied with the other scripts (not an asset)
+				void Scan(const std::string& file) {
+					queue.push_back(file);
+				}
+
+				void Run() {
+					while (!queue.empty()) {
+						const std::string file = queue.front();
+						queue.pop_front();
+						ScanFile(file);
+					}
+					// What the engine loads itself, for what the game has
+					std::error_code error;
+					if (particles) {
+						for (auto it = fs::recursive_directory_iterator("Textures/particles", error); !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
+							if (it->is_regular_file()) files.insert(it->path().lexically_normal().generic_string());
+						}
+						AddIfThere("Textures/vahtera/vahtera_leaf.png"); // Falling leaves
+					}
+					if (box) {
+						AddIfThere("Models/box.glb"); // Spawn("box")
+					}
+				}
+
+				void AddIfThere(const std::string& file) {
+					std::error_code error;
+					if (fs::is_regular_file(file, error)) files.insert(file);
+				}
+
+			private:
+				std::deque<std::string> queue;
+				std::set<std::string> seen;
+				bool particles = false; // Particle effects in it: the built-in effects' sprites
+				bool box = false;
+
+				static bool InAssetFolder(const std::string& path) {
+					const std::string top = Lower(path.substr(0, path.find('/')));
+					for (const std::string& folder : AssetFolderNames()) {
+						if (Lower(folder) == top) return true;
+					}
+					return false;
+				}
+
+				// A string as a path from the project's folder, if it can be one
+				static std::string Normalize(std::string text) {
+					while (!text.empty() && std::isspace(static_cast<unsigned char>(text.back()))) text.pop_back();
+					while (!text.empty() && std::isspace(static_cast<unsigned char>(text.front()))) text.erase(text.begin());
+					if (text.empty() || text.size() > 400 || text.find('\n') != std::string::npos) return {};
+					std::replace(text.begin(), text.end(), '\\', '/');
+					if (text.rfind("./", 0) == 0) text = text.substr(2);
+					if (text.empty() || text[0] == '/' || text.find(':') != std::string::npos) return {};
+					const std::string normal = fs::path(text).lexically_normal().generic_string();
+					if (normal.empty() || normal.rfind("..", 0) == 0) return {};
+					return normal;
+				}
+
+				void Consider(const std::string& text, bool fromScript) {
+					const std::string path = Normalize(text);
+					if (path.empty()) return;
+					std::error_code error;
+					if (path.find('/') != std::string::npos && InAssetFolder(path)) {
+						if (fs::is_regular_file(path, error)) {
+							if (!SourceOnly(path)) Add(path);
+						}
+						else if (!fs::is_directory(path, error) && fs::path(path).has_extension()) {
+							missing.insert(path);
+						}
+						return;
+					}
+					// Scripts name materials, effects, prefabs and scenes by name too
+					if (fromScript && path.find('/') == std::string::npos && path.size() < 100) {
+						if (Lower(path) == "box") box = true;
+						for (const std::string& candidate : { "Materials/" + path + ".foxmat", "Effects/" + path + ".foxfx",
+							"Prefabs/" + path + ".prefab.json", "Scenes/" + path + ".json" }) {
+							if (fs::is_regular_file(candidate, error)) Add(candidate);
+						}
+					}
+				}
+
+				void Walk(const nlohmann::json& value) {
+					if (value.is_string()) {
+						Consider(value.get<std::string>(), false);
+					}
+					else if (value.is_object()) {
+						for (const auto& [key, item] : value.items()) {
+							if (key == "particles" && item.is_object()) particles = true;
+							Walk(item);
+						}
+					}
+					else if (value.is_array()) {
+						for (const auto& item : value) Walk(item);
+					}
+				}
+
+				void ScanFile(const std::string& file) {
+					const std::string extension = Lower(fs::path(file).extension().string());
+					const std::string text = ReadText(file);
+					if (extension == ".cs") {
+						// String literals (regular and verbatim)
+						static const std::regex literal(R"re(@?"((?:[^"\\\n]|\\.)*)")re");
+						for (auto it = std::sregex_iterator(text.begin(), text.end(), literal); it != std::sregex_iterator(); ++it) {
+							std::string value = (*it)[1].str();
+							// \\ in a regular literal is one backslash
+							std::string unescaped;
+							for (size_t i = 0; i < value.size(); i++) {
+								if (value[i] == '\\' && i + 1 < value.size() && it->str()[0] != '@') {
+									unescaped += value[++i];
+								}
+								else {
+									unescaped += value[i];
+								}
+							}
+							Consider(unescaped, true);
+						}
+						if (text.find("Effects.") != std::string::npos || text.find(".Particles") != std::string::npos) particles = true;
+						return;
+					}
+					const nlohmann::json json = nlohmann::json::parse(text, nullptr, false);
+					if (json.is_discarded()) return;
+					if (extension == ".foxfx") particles = true;
+					if (extension == ".gltf") {
+						// Its buffers and images, beside it
+						const fs::path folder = fs::path(file).parent_path();
+						for (const char* list : { "buffers", "images" }) {
+							if (!json.contains(list) || !json[list].is_array()) continue;
+							for (const auto& item : json[list]) {
+								const std::string uri = item.value("uri", std::string());
+								if (uri.empty() || uri.rfind("data:", 0) == 0) continue;
+								std::string decoded;
+								for (size_t i = 0; i < uri.size(); i++) {
+									if (uri[i] == '%' && i + 2 < uri.size()) {
+										decoded += static_cast<char>(std::stoi(uri.substr(i + 1, 2), nullptr, 16));
+										i += 2;
+									}
+									else {
+										decoded += uri[i];
+									}
+								}
+								const std::string path = (folder / decoded).lexically_normal().generic_string();
+								std::error_code error;
+								if (fs::is_regular_file(path, error)) files.insert(path);
+								else missing.insert(path);
+							}
+						}
+						return;
+					}
+					Walk(json);
+				}
+			};
+
+			// --- The installer ---
+
+			// The same for every version of a game (so a newer one installs over the older), its own for each game
+			std::string AppId(const std::string& key) {
+				auto fnv = [&](uint64_t hash) {
+					for (unsigned char c : key) {
+						hash ^= c;
+						hash *= 1099511628211ull;
+					}
+					return hash;
+				};
+				const uint64_t a = fnv(14695981039346656037ull), b = fnv(0x6a09e667f3bcc909ull);
+				uint8_t bytes[16];
+				for (int i = 0; i < 8; i++) {
+					bytes[i] = static_cast<uint8_t>(a >> (i * 8));
+					bytes[8 + i] = static_cast<uint8_t>(b >> (i * 8));
+				}
+				bytes[6] = static_cast<uint8_t>((bytes[6] & 0x0F) | 0x40); // A version 4 (random-like) GUID
+				bytes[8] = static_cast<uint8_t>((bytes[8] & 0x3F) | 0x80);
+				char text[40];
+				std::snprintf(text, sizeof(text), "%02X%02X%02X%02X-%02X%02X-%02X%02X-%02X%02X-%02X%02X%02X%02X%02X%02X",
+					bytes[0], bytes[1], bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7],
+					bytes[8], bytes[9], bytes[10], bytes[11], bytes[12], bytes[13], bytes[14], bytes[15]);
 				return text;
 			}
+
+			// A value of an Inno Setup directive: { starts a constant there, so a literal one is doubled
+			std::string InnoValue(const std::string& text) {
+				std::string out;
+				for (char c : text) {
+					if (c == '"' || c == '\r' || c == '\n') continue;
+					out += c;
+					if (c == '{') out += '{';
+				}
+				return out;
+			}
+
+			// Digits and dots only (Windows' version resource wants 1 to 4 numbers)
+			bool NumericVersion(const std::string& version) {
+				if (version.empty()) return false;
+				int dots = 0;
+				for (char c : version) {
+					if (c == '.') dots++;
+					else if (!std::isdigit(static_cast<unsigned char>(c))) return false;
+				}
+				return dots <= 3 && version.front() != '.' && version.back() != '.';
+			}
+
+			std::string InstallerScript(const std::string& gameName, const std::string& fileName, const std::string& exeName,
+				const std::string& version, const std::string& publisher, const fs::path& gameFolder, const fs::path& outputFolder,
+				const std::string& outputName, const fs::path& icon, bool hasScripts) {
+				const std::string name = InnoValue(gameName);
+				std::ostringstream iss;
+				iss << "; " << gameName << "'s setup program, made by Fox Engine's Publish Game\n\n"
+					<< "[Setup]\n"
+					<< "AppId={{" << AppId("FoxGame:" + Lower(fileName)) << "}\n"
+					<< "AppName=" << name << "\n"
+					<< "AppVersion=" << InnoValue(version) << "\n"
+					<< "AppVerName=" << name << " " << InnoValue(version) << "\n";
+				if (!publisher.empty()) iss << "AppPublisher=" << InnoValue(publisher) << "\n";
+				if (NumericVersion(version)) iss << "VersionInfoVersion=" << version << "\n";
+				iss << "VersionInfoProductName=" << name << "\n"
+					<< "VersionInfoDescription=" << name << " Setup\n"
+					<< "; Per user (no administrator needed): {autopf} is %LOCALAPPDATA%\\Programs, where the game may write its log\n"
+					<< "PrivilegesRequired=lowest\n"
+					<< "DefaultDirName={autopf}\\" << InnoValue(fileName) << "\n"
+					<< "DefaultGroupName=" << name << "\n"
+					<< "DisableProgramGroupPage=yes\n"
+					<< "ArchitecturesAllowed=x64compatible\n"
+					<< "ArchitecturesInstallIn64BitMode=x64compatible\n"
+					<< "MinVersion=10.0\n";
+				std::error_code error;
+				if (fs::is_regular_file(icon, error)) iss << "SetupIconFile=" << InnoValue(icon.string()) << "\n";
+				iss << "UninstallDisplayIcon={app}\\" << InnoValue(exeName) << "\n"
+					<< "UninstallDisplayName=" << name << "\n"
+					<< "WizardStyle=modern\n"
+					<< "Compression=lzma2\n"
+					<< "SolidCompression=yes\n"
+					<< "OutputDir=" << InnoValue(outputFolder.string()) << "\n"
+					<< "OutputBaseFilename=" << InnoValue(outputName) << "\n"
+					<< "; A running game is closed before its files are replaced or removed\n"
+					<< "CloseApplications=yes\n\n"
+					<< "[Languages]\n"
+					<< "Name: \"english\"; MessagesFile: \"compiler:Default.isl\"\n\n"
+					<< "[Tasks]\n"
+					<< "Name: \"desktopicon\"; Description: \"{cm:CreateDesktopIcon}\"; GroupDescription: \"{cm:AdditionalIcons}\"; Flags: unchecked\n\n"
+					<< "[Files]\n"
+					<< "Source: \"" << InnoValue(gameFolder.string()) << "\\*\"; DestDir: \"{app}\"; Flags: ignoreversion recursesubdirs createallsubdirs\n\n"
+					<< "[Icons]\n"
+					<< "Name: \"{autoprograms}\\" << name << "\"; Filename: \"{app}\\" << InnoValue(exeName) << "\"; WorkingDir: \"{app}\"\n"
+					<< "Name: \"{autodesktop}\\" << name << "\"; Filename: \"{app}\\" << InnoValue(exeName) << "\"; WorkingDir: \"{app}\"; Tasks: desktopicon\n\n"
+					<< "[Run]\n"
+					<< "Filename: \"{app}\\" << InnoValue(exeName) << "\"; WorkingDir: \"{app}\"; Description: \"{cm:LaunchProgram," << name
+					<< "}\"; Flags: nowait postinstall skipifsilent\n\n"
+					<< "[UninstallDelete]\n"
+					<< "; What the game made itself\n"
+					<< "Type: files; Name: \"{app}\\Game.log\"\n"
+					<< "Type: filesandordirs; Name: \"{app}\\Scripts\\bin\"\n"
+					<< "Type: filesandordirs; Name: \"{app}\\Scripts\\obj\"\n";
+				if (hasScripts) {
+					std::string pascalName;
+					for (char c : gameName) {
+						pascalName += c;
+						if (c == '\'') pascalName += '\'';
+					}
+					iss << "\n[Code]\n"
+						<< "// The game's scripts run on .NET 10\n"
+						<< "function DotNetRuntimeInstalled(): Boolean;\n"
+						<< "var\n  Found: TFindRec;\n"
+						<< "begin\n"
+						<< "  Result := FindFirst(ExpandConstant('{commonpf64}\\dotnet\\shared\\Microsoft.NETCore.App\\10.*'), Found);\n"
+						<< "  if Result then\n    FindClose(Found);\n"
+						<< "end;\n\n"
+						<< "procedure CurStepChanged(CurStep: TSetupStep);\n"
+						<< "var\n  ErrorCode: Integer;\n"
+						<< "begin\n"
+						<< "  if (CurStep = ssPostInstall) and not DotNetRuntimeInstalled() and not WizardSilent() then\n"
+						<< "  begin\n"
+						<< "    if MsgBox('" << pascalName << " needs the .NET 10 runtime, which is not installed.' + #13#10#13#10 + "
+						<< "'Open the .NET 10 download page?', mbConfirmation, MB_YESNO) = IDYES then\n"
+						<< "      ShellExec('open', 'https://dotnet.microsoft.com/download/dotnet/10.0', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);\n"
+						<< "  end;\n"
+						<< "end;\n";
+				}
+				return iss.str();
+			}
+
+#ifdef _WIN32
+			// Runs a program without a window, its output into a file; its exit code (-1: it could not start)
+			int RunHidden(const std::wstring& commandLine, const fs::path& workingDirectory, const fs::path& outputFile) {
+				SECURITY_ATTRIBUTES security{ sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE };
+				HANDLE output = CreateFileW(outputFile.wstring().c_str(), GENERIC_WRITE, FILE_SHARE_READ, &security, CREATE_ALWAYS,
+					FILE_ATTRIBUTE_NORMAL, nullptr);
+				STARTUPINFOW startup{};
+				startup.cb = sizeof(startup);
+				startup.dwFlags = STARTF_USESTDHANDLES;
+				startup.hStdOutput = output;
+				startup.hStdError = output;
+				startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+				PROCESS_INFORMATION process{};
+				std::wstring command = commandLine;
+				const BOOL started = CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+					workingDirectory.wstring().c_str(), &startup, &process);
+				DWORD code = static_cast<DWORD>(-1);
+				if (started) {
+					WaitForSingleObject(process.hProcess, INFINITE);
+					GetExitCodeProcess(process.hProcess, &code);
+					CloseHandle(process.hThread);
+					CloseHandle(process.hProcess);
+				}
+				if (output != INVALID_HANDLE_VALUE) CloseHandle(output);
+				return started ? static_cast<int>(code) : -1;
+			}
+
+			// Where this process loaded a library from (empty: not loaded)
+			fs::path LoadedLibrary(const wchar_t* name) {
+				HMODULE module = GetModuleHandleW(name);
+				if (!module) return {};
+				wchar_t path[MAX_PATH];
+				const DWORD length = GetModuleFileNameW(module, path, MAX_PATH);
+				return length ? fs::path(std::wstring(path, length)) : fs::path();
+			}
+#endif
 		}
 
 		GamePublisher::GamePublisher() = default;
@@ -95,27 +431,61 @@ namespace Fox {
 			}
 		}
 
+		std::string GamePublisher::FindInnoSetup() {
+#ifdef _WIN32
+			std::vector<fs::path> candidates;
+			wchar_t found[MAX_PATH];
+			if (SearchPathW(nullptr, L"ISCC.exe", nullptr, MAX_PATH, found, nullptr)) candidates.push_back(found);
+			for (const char* variable : { "LOCALAPPDATA", "ProgramFiles(x86)", "ProgramFiles" }) {
+				char* value = nullptr;
+				size_t length = 0;
+				if (_dupenv_s(&value, &length, variable) == 0 && value) {
+					const fs::path base(value);
+					free(value);
+					candidates.push_back(std::string(variable) == "LOCALAPPDATA" ? base / "Programs" / "Inno Setup 6" / "ISCC.exe"
+						: base / "Inno Setup 6" / "ISCC.exe");
+				}
+			}
+			std::error_code error;
+			for (const fs::path& candidate : candidates) {
+				if (fs::is_regular_file(candidate, error)) return candidate.string();
+			}
+#endif
+			return {};
+		}
+
+		GamePublisher::Status GamePublisher::GetStatus() {
+			std::lock_guard<std::mutex> lock(mutex);
+			Status result = status;
+			result.busy = busy;
+			return result;
+		}
+
 		void GamePublisher::Draw(bool* open, const Context& context, float uiScale) {
 			if (!*open) {
+				initialized = false; // Looked at again (the scene's name, Inno Setup) when it opens next
 				return;
 			}
 			// A name from the scene's, and a folder beside the project's
 			if (!initialized) {
 				initialized = true;
-				std::string stem = fs::path(context.scenePath).stem().string();
-				if (stem.empty() || stem == "default") stem = "My Game";
-				std::replace(stem.begin(), stem.end(), '_', ' ');
-				if (!stem.empty()) stem[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(stem[0])));
-				std::snprintf(name, sizeof(name), "%s", stem.c_str());
-				const std::string target = (fs::path("..") / "Published" / FileName(stem)).generic_string();
-				std::snprintf(folder, sizeof(folder), "%s", target.c_str());
+				if (name[0] == '\0') {
+					std::string stem = fs::path(context.scenePath).stem().string();
+					if (stem.empty() || stem == "default") stem = "My Game";
+					std::replace(stem.begin(), stem.end(), '_', ' ');
+					if (!stem.empty()) stem[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(stem[0])));
+					std::snprintf(name, sizeof(name), "%s", stem.c_str());
+					const std::string target = (fs::path("..") / "Published" / FileName(stem)).generic_string();
+					std::snprintf(folder, sizeof(folder), "%s", target.c_str());
+				}
+				innoSetup = FindInnoSetup();
 			}
 			if (preset < 0) {
 				preset = std::clamp(context.preset, 0, std::max(static_cast<int>(context.presets.size()) - 1, 0));
 			}
 
 			// Its width fixed, its height whatever it holds (the progress and the result below the button)
-			const float width = 470.0f * uiScale;
+			const float width = 500.0f * uiScale;
 			ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, FLT_MAX));
 			ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
 			if (!ImGui::Begin("Publish Game", open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize)) {
@@ -148,39 +518,103 @@ namespace Fox {
 				}
 			}
 			ImGui::TextDisabled("Render pipeline: %s", context.pipeline.c_str());
+
+			ImGui::SeparatorText("Assets");
+			ImGui::Checkbox("Only the assets the game uses", &onlyUsedAssets);
+			ImGui::SetItemTooltip("What the start scene names (models, textures, materials, effects, prefabs, sounds, fonts, "
+				"animations, other scenes), what those files name in turn, what the scripts name in their strings, and what the "
+				"engine loads itself.\nOff: every file of Models, Textures, Materials, Effects, Sounds, Fonts, Animations, Prefabs and Scenes.");
+			ImGui::TextDisabled(onlyUsedAssets ? "A script loading a file from a path it builds at run time (not written out in it) needs it switched off."
+				: "Every asset of the project goes in.");
+
+			ImGui::SeparatorText("Installer");
+			ImGui::BeginDisabled(innoSetup.empty());
+			ImGui::Checkbox("Make an installer for the game", &installer);
+			ImGui::EndDisabled();
+			ImGui::SetItemTooltip("A Windows setup program beside the game's folder: it installs the game for the user, adds "
+				"Start menu (and desktop) shortcuts, and lists it in Windows' installed apps, to uninstall it from.");
+			if (innoSetup.empty()) {
+				installer = false;
+				ImGui::TextDisabled("Needs Inno Setup 6: winget install JRSoftware.InnoSetup");
+				ImGui::SameLine();
+				if (ImGui::SmallButton("Look again")) innoSetup = FindInnoSetup();
+			}
+			if (installer) {
+				ImGui::InputText("Version", version, sizeof(version));
+				ImGui::SetItemTooltip("A newer version installs over an older one (numbers and dots, e.g. 1.2.0)");
+				ImGui::InputText("Publisher", publisherName, sizeof(publisherName));
+				ImGui::SetItemTooltip("Shown in Windows' installed apps (optional)");
+			}
+
 			ImGui::Spacing();
 			if (ImGui::Button("Publish", ImVec2(120.0f * uiScale, 0.0f))) {
-				Start(context);
+				Options options;
+				options.name = name;
+				options.folder = folder;
+				options.fullscreen = fullscreen;
+				options.preset = preset;
+				options.onlyUsedAssets = onlyUsedAssets;
+				options.installer = installer;
+				options.version = version;
+				options.publisher = publisherName;
+				std::string error;
+				if (!Publish(context, options, error)) {
+					std::lock_guard<std::mutex> lock(mutex);
+					status.message = error;
+					status.succeeded = false;
+				}
 			}
 			ImGui::EndDisabled();
 
 			// Progress, then the result
 			if (busy) {
-				const uint64_t total = std::max<uint64_t>(bytesTotal, 1);
-				const float fraction = static_cast<float>(static_cast<double>(bytesDone) / static_cast<double>(total));
-				const std::string label = std::to_string(filesDone.load()) + " / " + std::to_string(filesTotal.load()) + " files, "
-					+ Megabytes(bytesDone) + " of " + Megabytes(bytesTotal);
-				ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f), label.c_str());
+				if (phase == 2) {
+					char label[96];
+					std::snprintf(label, sizeof(label), "Making the installer (Inno Setup)... %.0f s", ImGui::GetTime() - installerStarted);
+					ImGui::ProgressBar(-1.0f * static_cast<float>(ImGui::GetTime()), ImVec2(-1.0f, 0.0f), label);
+				}
+				else {
+					const uint64_t total = std::max<uint64_t>(bytesTotal, 1);
+					const float fraction = static_cast<float>(static_cast<double>(bytesDone) / static_cast<double>(total));
+					const std::string label = std::to_string(filesDone.load()) + " / " + std::to_string(filesTotal.load()) + " files, "
+						+ Megabytes(bytesDone) + " of " + Megabytes(bytesTotal);
+					ImGui::ProgressBar(fraction, ImVec2(-1.0f, 0.0f), label.c_str());
+				}
+				if (phase == 2 && installerStarted == 0.0) installerStarted = ImGui::GetTime();
 			}
 			else {
+				installerStarted = 0.0;
 				std::lock_guard<std::mutex> lock(mutex);
-				if (!message.empty()) {
+				if (!status.message.empty()) {
 					ImGui::Spacing();
-					if (succeeded) ImGui::TextWrapped("%s", message.c_str());
+					if (status.succeeded) ImGui::TextWrapped("%s", status.message.c_str());
 					else {
 						ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.35f, 1.0f));
-						ImGui::TextWrapped("%s", message.c_str());
+						ImGui::TextWrapped("%s", status.message.c_str());
+						ImGui::PopStyleColor();
+					}
+					if (status.succeeded && !status.missing.empty()) {
+						ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.35f, 1.0f));
+						ImGui::TextWrapped("%zu files the game names are not in the project:", status.missing.size());
+						for (size_t i = 0; i < status.missing.size() && i < 8; i++) ImGui::BulletText("%s", status.missing[i].c_str());
 						ImGui::PopStyleColor();
 					}
 #ifdef _WIN32
-					if (succeeded && !published.empty()) {
+					if (status.succeeded && !status.folder.empty()) {
 						if (ImGui::Button("Open Folder")) {
-							ShellExecuteW(nullptr, L"open", published.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+							ShellExecuteW(nullptr, L"open", fs::path(status.folder).wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
 						}
 						ImGui::SameLine();
 						if (ImGui::Button("Run Game")) {
-							const fs::path exe = published / executable;
-							ShellExecuteW(nullptr, L"open", exe.wstring().c_str(), nullptr, published.wstring().c_str(), SW_SHOWNORMAL);
+							const fs::path exe = fs::path(status.folder) / executable;
+							ShellExecuteW(nullptr, L"open", exe.wstring().c_str(), nullptr, fs::path(status.folder).wstring().c_str(), SW_SHOWNORMAL);
+						}
+						if (!status.installer.empty()) {
+							ImGui::SameLine();
+							if (ImGui::Button("Show Installer")) {
+								const std::wstring arguments = L"/select,\"" + fs::path(status.installer).wstring() + L"\"";
+								ShellExecuteW(nullptr, L"open", L"explorer.exe", arguments.c_str(), nullptr, SW_SHOWNORMAL);
+							}
 						}
 					}
 #endif
@@ -190,69 +624,91 @@ namespace Fox {
 			ImGui::End();
 		}
 
-		void GamePublisher::Start(const Context& context) {
-			if (busy || !context.scene) {
-				return;
+		bool GamePublisher::Publish(const Context& context, const Options& options, std::string& failure) {
+			if (busy) {
+				failure = "A game is being published already.";
+				return false;
+			}
+			if (!context.scene) {
+				failure = "No scene.";
+				return false;
 			}
 			if (worker.joinable()) {
 				worker.join();
 			}
-			auto fail = [&](const std::string& why) {
-				std::lock_guard<std::mutex> lock(mutex);
-				message = why;
-				succeeded = false;
-			};
 
-			const std::string gameName = std::string(name).empty() ? std::string("Game") : std::string(name);
+			const std::string gameName = options.name.empty() ? std::string("Game") : options.name;
 			const std::string fileName = FileName(gameName);
 			std::error_code error;
 			const fs::path project = fs::current_path();
-			const fs::path output = fs::weakly_canonical(fs::absolute(fs::path(folder)), error);
-			if (std::string(folder).empty() || output.empty()) {
-				fail("Choose a folder for the game.");
-				return;
+			const fs::path output = fs::weakly_canonical(fs::absolute(fs::path(options.folder)), error);
+			if (options.folder.empty() || output.empty()) {
+				failure = "Choose a folder for the game.";
+				return false;
 			}
 			// Not into the project (it would copy itself) nor over something that is not a game published before
 			const fs::path relative = fs::relative(output, project, error);
 			if (output == project || (!relative.empty() && relative.native()[0] != L'.')) {
-				fail("The game's folder must be outside the project's folder.");
-				return;
+				failure = "The game's folder must be outside the project's folder.";
+				return false;
 			}
 			if (fs::exists(output, error) && !fs::is_empty(output, error) && !fs::exists(output / Fox::Platform::GAME_CONFIG_FILE, error)) {
-				fail(output.string() + " has other files in it: choose an empty folder or a new one.");
-				return;
+				failure = output.string() + " has other files in it: choose an empty folder or a new one.";
+				return false;
+			}
+			std::string innoSetupPath;
+			if (options.installer) {
+				innoSetupPath = FindInnoSetup();
+				if (innoSetupPath.empty()) {
+					failure = "Making an installer needs Inno Setup 6 (winget install JRSoftware.InnoSetup).";
+					return false;
+				}
 			}
 
 			// The scene as it is now, saved where the game finds it (paths in scene files are from the game's folder:
-			// saved into the project, copied with its other scenes, then taken out of the project again)
+			// saved into the project, copied with its other files, then taken out of the project again)
 			const std::string startScene = "Scenes/Start/" + fileName + ".json";
 			Fox::Scene::RayTracing::MainRayTracingScene::CameraPose pose;
 			pose.position = context.cameraPosition;
 			pose.target = context.cameraTarget;
 			std::string saveError;
 			if (!context.scene->SaveToFile(startScene, pose, saveError)) {
-				fail("Cannot save the scene: " + saveError);
-				return;
+				failure = "Cannot save the scene: " + saveError;
+				return false;
 			}
-			std::vector<fs::path> temporary;
+			Plan plan;
 			for (const auto& entry : fs::directory_iterator("Scenes/Start", error)) {
-				if (entry.path().stem().string().rfind(fileName, 0) == 0) temporary.push_back(entry.path());
+				if (entry.path().stem().string().rfind(fileName, 0) == 0) plan.temporary.push_back(entry.path());
 			}
 
 			// What goes into the game
-			std::vector<Job> jobs;
 			auto add = [&](const fs::path& source, const fs::path& target) {
 				std::error_code sizeError;
 				const uintmax_t size = fs::file_size(source, sizeError);
-				jobs.push_back({ source, target, sizeError ? 0 : size });
+				plan.jobs.push_back({ source, target, sizeError ? 0 : size });
 			};
 			const fs::path exe = ExecutablePath();
 			const fs::path exeDirectory = exe.parent_path();
 			const std::string exeName = fileName + exe.extension().string();
 			add(exe, exeName);
+			std::set<std::string> libraries;
 			for (const auto& entry : fs::directory_iterator(exeDirectory, error)) {
-				if (entry.is_regular_file() && Lower(entry.path().extension().string()) == ".dll") add(entry.path(), entry.path().filename());
+				if (entry.is_regular_file() && Lower(entry.path().extension().string()) == ".dll") {
+					add(entry.path(), entry.path().filename());
+					libraries.insert(Lower(entry.path().filename().string()));
+				}
 			}
+#ifdef _WIN32
+			// What the executable needs beyond Windows and the GPU's driver, from wherever this editor loaded it (SDL2 from
+			// the Vulkan SDK, the C++ runtime from Windows' folder): computers without them run the game too
+			for (const wchar_t* library : { L"SDL2.dll", L"msvcp140.dll", L"vcruntime140.dll", L"vcruntime140_1.dll" }) {
+				const fs::path loaded = LoadedLibrary(library);
+				if (!loaded.empty() && !libraries.count(Lower(loaded.filename().string()))) {
+					add(loaded, loaded.filename());
+				}
+			}
+#endif
+			error.clear();
 			// The C# host (beside the executable)
 			for (auto it = fs::recursive_directory_iterator(exeDirectory / "Scripting", error); !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
 				const std::string extension = Lower(it->path().extension().string());
@@ -261,56 +717,128 @@ namespace Fox {
 				}
 			}
 			error.clear();
-			// The assets (from the project's folder, the working directory)
-			for (const AssetFolder& asset : AssetFolders()) {
-				if (!fs::exists(asset.name, error)) continue;
-				for (auto it = fs::recursive_directory_iterator(asset.name, error); !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
-					if (!it->is_regular_file()) continue;
-					const fs::path relativePath = it->path().lexically_normal();
-					const std::string extension = Lower(relativePath.extension().string());
-					if (!asset.only.empty() && std::find(asset.only.begin(), asset.only.end(), extension) == asset.only.end()) continue;
-					if (std::find(asset.except.begin(), asset.except.end(), extension) != asset.except.end()) continue;
-					if (std::string(asset.name) == "Scripts" && InBuildFolder(relativePath)) continue;
-					if (std::string(asset.name) == "Settings" && relativePath.filename() == "Render.json") continue; // The game's own
-					add(it->path(), relativePath);
+
+			// Scripts (compiled together when the game starts: all of them), compiled shaders and settings
+			std::vector<std::string> scripts;
+			for (auto it = fs::recursive_directory_iterator("Scripts", error); !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
+				const fs::path path = it->path().lexically_normal();
+				if (it->is_regular_file() && Lower(path.extension().string()) == ".cs" && !InBuildFolder(path)) {
+					add(path, path);
+					scripts.push_back(path.generic_string());
+				}
+			}
+			error.clear();
+			for (auto it = fs::recursive_directory_iterator("Shaders", error); !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
+				if (it->is_regular_file() && Lower(it->path().extension().string()) == ".spv") add(it->path().lexically_normal(), it->path().lexically_normal());
+			}
+			error.clear();
+			for (const auto& entry : fs::directory_iterator("Settings", error)) {
+				const std::string file = entry.path().filename().string();
+				// Render.json is the game's own (written below); Mcp.json is the editor's AI agent server
+				if (entry.is_regular_file() && Lower(entry.path().extension().string()) == ".json" && file != "Render.json" && file != "Mcp.json") {
+					add(entry.path().lexically_normal(), entry.path().lexically_normal());
+				}
+			}
+			error.clear();
+
+			// The assets: those it uses, or all of them
+			std::set<std::string> assets;
+			if (options.onlyUsedAssets) {
+				AssetCollector collector;
+				collector.Add(startScene);
+				for (const std::string& script : scripts) collector.Scan(script);
+				collector.Run();
+				// The engine's own: the environment map, the splash image, the font text falls back to
+				collector.AddIfThere("Textures/environment_map.hdr");
+				collector.AddIfThere("Textures/Fox Engine Logo.png");
+				const std::string font = Fox::Text::DefaultFont();
+				if (!font.empty()) collector.AddIfThere(font);
+				assets = collector.files;
+				plan.summary.missing.assign(collector.missing.begin(), collector.missing.end());
+			}
+			else {
+				assets.insert(startScene);
+				for (const auto& file : plan.temporary) assets.insert(file.lexically_normal().generic_string());
+			}
+			// Every file of the asset folders: those left out are counted (or, with all of them, taken)
+			for (const std::string& assetFolder : AssetFolderNames()) {
+				for (auto it = fs::recursive_directory_iterator(assetFolder, error); !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
+					if (!it->is_regular_file() || SourceOnly(it->path())) continue;
+					const std::string path = it->path().lexically_normal().generic_string();
+					if (path.rfind("Scenes/Start/", 0) == 0) continue; // Other games' start scenes, being published
+					if (!options.onlyUsedAssets) {
+						assets.insert(path);
+					}
+					else if (!assets.count(path)) {
+						std::error_code sizeError;
+						const uintmax_t size = fs::file_size(it->path(), sizeError);
+						plan.summary.leftOutFiles++;
+						plan.summary.leftOutBytes += sizeError ? 0 : size;
+					}
 				}
 				error.clear();
+			}
+			for (const std::string& asset : assets) {
+				const size_t before = plan.jobs.size();
+				add(asset, asset);
+				plan.summary.assetFiles++;
+				plan.summary.assetBytes += plan.jobs[before].bytes;
 			}
 
 			// The game's start-up, and its render settings
 			nlohmann::json game;
 			game["name"] = gameName;
 			game["scene"] = startScene;
-			game["fullscreen"] = fullscreen;
+			game["fullscreen"] = options.fullscreen;
 			nlohmann::json render;
-			render["preset"] = context.presets.empty() ? std::string("Auto") : context.presets[std::clamp(preset, 0, static_cast<int>(context.presets.size()) - 1)];
+			const int presetIndex = options.preset < 0 ? context.preset : options.preset;
+			render["preset"] = context.presets.empty() ? std::string("Auto") : context.presets[std::clamp(presetIndex, 0, static_cast<int>(context.presets.size()) - 1)];
 			render["pipeline"] = context.pipeline;
+			plan.output = output;
+			plan.gameConfig = game.dump(2);
+			plan.renderSettings = render.dump(2);
+
+			// Its installer, beside its folder
+			if (options.installer) {
+				std::string versionText = options.version.empty() ? std::string("1.0.0") : options.version;
+				std::string versionName; // Its dots kept: "My Game Setup 1.2.0"
+				for (char c : versionText) {
+					if (std::isalnum(static_cast<unsigned char>(c)) || c == '.' || c == '-') versionName += c;
+				}
+				const std::string outputName = fileName + " Setup" + (versionName.empty() ? std::string() : " " + versionName);
+				plan.innoSetup = innoSetupPath;
+				plan.installerFile = output.parent_path() / (outputName + ".exe");
+				plan.installerScript = InstallerScript(gameName, fileName, exeName, versionText, options.publisher, output,
+					output.parent_path(), outputName, project / "FoxEngine.ico", !scripts.empty());
+			}
 
 			{
 				std::lock_guard<std::mutex> lock(mutex);
-				message.clear();
+				status = Status{};
 				executable = exeName;
 			}
 			uint64_t total = 0;
-			for (const Job& job : jobs) total += job.bytes;
+			for (const Job& job : plan.jobs) total += job.bytes;
 			bytesTotal = total;
 			bytesDone = 0;
-			filesTotal = static_cast<uint32_t>(jobs.size());
+			filesTotal = static_cast<uint32_t>(plan.jobs.size());
 			filesDone = 0;
+			phase = 1;
 			busy = true;
-			worker = std::thread(&GamePublisher::Run, this, std::move(jobs), output, game.dump(2), render.dump(2), std::move(temporary));
+			worker = std::thread(&GamePublisher::Run, this, std::move(plan));
+			return true;
 		}
 
-		void GamePublisher::Run(std::vector<Job> jobs, fs::path output, std::string gameConfig, std::string renderSettings,
-			std::vector<fs::path> temporary) {
+		void GamePublisher::Run(Plan plan) {
 			std::string failure;
 			std::error_code error;
+			const fs::path& output = plan.output;
 			// A game published there before: replaced as a whole (no files left from it)
 			if (fs::exists(output / Fox::Platform::GAME_CONFIG_FILE, error)) {
 				fs::remove_all(output, error);
 				if (error) failure = "Cannot replace " + output.string() + ": " + error.message() + " (is the game running?)";
 			}
-			for (const Job& job : jobs) {
+			for (const Job& job : plan.jobs) {
 				if (!failure.empty()) break;
 				const fs::path target = output / job.target;
 				fs::create_directories(target.parent_path(), error);
@@ -322,31 +850,74 @@ namespace Fox {
 				filesDone++;
 			}
 			if (failure.empty()) {
-				std::ofstream(output / Fox::Platform::GAME_CONFIG_FILE) << gameConfig << "\n";
+				std::ofstream(output / Fox::Platform::GAME_CONFIG_FILE) << plan.gameConfig << "\n";
 				fs::create_directories(output / "Settings", error);
-				std::ofstream(output / "Settings" / "Render.json") << renderSettings << "\n";
+				std::ofstream(output / "Settings" / "Render.json") << plan.renderSettings << "\n";
 			}
 			// The start scene saved for it is the game's alone
-			for (const fs::path& file : temporary) {
+			for (const fs::path& file : plan.temporary) {
 				fs::remove(file, error);
 			}
 			if (fs::is_empty("Scenes/Start", error)) {
 				fs::remove("Scenes/Start", error);
 			}
 
-			{
-				std::lock_guard<std::mutex> lock(mutex);
-				succeeded = failure.empty();
-				if (succeeded) {
-					published = output;
-					message = "Published to " + output.string() + ": " + std::to_string(jobs.size() + 2) + " files, " + Megabytes(bytesTotal)
-						+ ". Run " + executable + " there (it needs the .NET runtime for its scripts, as the editor does).";
+			// The installer: Inno Setup compiles a script for the folder just published
+			std::string installerMade;
+			if (failure.empty() && !plan.innoSetup.empty()) {
+				phase = 2;
+#ifdef _WIN32
+				const fs::path work = fs::temp_directory_path(error) / ("FoxPublish-" + std::to_string(GetCurrentProcessId()));
+				fs::create_directories(work, error);
+				const fs::path script = work / "Game.iss";
+				const fs::path log = work / "iscc.log";
+				std::ofstream(script, std::ios::binary) << plan.installerScript;
+				fs::remove(plan.installerFile, error);
+				const std::wstring command = L"\"" + fs::path(plan.innoSetup).wstring() + L"\" /Q \"" + script.wstring() + L"\"";
+				const int code = RunHidden(command, work, log);
+				if (code == 0 && fs::is_regular_file(plan.installerFile, error)) {
+					installerMade = plan.installerFile.string();
+					fs::remove_all(work, error);
 				}
 				else {
-					message = failure;
+					std::string tail = ReadText(log);
+					if (tail.size() > 700) tail = "..." + tail.substr(tail.size() - 700);
+					failure = "The game is in " + output.string() + ", but Inno Setup could not make its installer (" +
+						(code < 0 ? std::string("it did not start") : "exit code " + std::to_string(code)) + "; its script is " +
+						script.string() + "):\n" + tail;
+				}
+#else
+				failure = "Installers are made on Windows only.";
+#endif
+			}
+
+			{
+				std::lock_guard<std::mutex> lock(mutex);
+				status = plan.summary;
+				status.succeeded = failure.empty();
+				status.folder = output.string();
+				status.installer = installerMade;
+				if (status.succeeded) {
+					status.message = "Published to " + output.string() + ": " + std::to_string(plan.jobs.size() + 2) + " files, " +
+						Megabytes(bytesTotal) + ". Assets: " + std::to_string(status.assetFiles) + " files, " + Megabytes(status.assetBytes);
+					if (status.leftOutFiles > 0) {
+						status.message += " (" + std::to_string(status.leftOutFiles) + " files, " + Megabytes(status.leftOutBytes) +
+							", of the project left out: the game does not use them)";
+					}
+					status.message += ".";
+					if (!installerMade.empty()) {
+						std::error_code sizeError;
+						status.message += " Installer: " + installerMade + " (" + Megabytes(fs::file_size(installerMade, sizeError)) + ").";
+					}
+					status.message += " Run " + executable + " there (it needs the .NET runtime for its scripts, as the editor does).";
+				}
+				else {
+					status.message = failure;
 				}
 			}
-			std::cout << "Publish: " << (succeeded ? "published to " + output.string() : failure) << "\n";
+			std::cout << "Publish: " << (failure.empty() ? "published to " + output.string() + (installerMade.empty() ? std::string() : ", installer " + installerMade)
+				: failure) << "\n";
+			phase = 0;
 			busy = false;
 		}
 	}

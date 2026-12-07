@@ -36,6 +36,9 @@ namespace Fox {
 			if (extension == ".json") {
 				return Kind::Scene;
 			}
+			if (extension == ".foxmat") {
+				return Kind::Material;
+			}
 			if (extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".tga" || extension == ".bmp"
 				|| extension == ".hdr" || extension == ".exr") {
 				return Kind::Image;
@@ -50,6 +53,7 @@ namespace Fox {
 			switch (kind) {
 			case Kind::Folder: return "[folder]";
 			case Kind::Model: return "[model]";
+			case Kind::Material: return "[material]";
 			case Kind::Scene: return "[scene]";
 			case Kind::Image: return "[image]";
 			case Kind::Font: return "[font]";
@@ -137,6 +141,11 @@ namespace Fox {
 			case Kind::Font:
 				if (actions.addFont) {
 					actions.addFont(entry.path);
+				}
+				break;
+			case Kind::Material:
+				if (actions.openMaterial) {
+					actions.openMaterial(entry.path);
 				}
 				break;
 			default:
@@ -230,6 +239,7 @@ namespace Fox {
 						if (ImGui::IsItemHovered() && entry.kind != Kind::Folder) {
 							ImGui::SetItemTooltip("%s\n%s", entry.path.c_str(),
 								entry.kind == Kind::Model ? "Double-click to add it to the scene, or drag it onto an entity in the Hierarchy"
+								: entry.kind == Kind::Material ? "Drag it onto an object in the view, or onto an entity in the Hierarchy, to give it this material.\nDouble-click to open it in the Material Editor"
 								: entry.kind == Kind::Scene ? "Double-click to open this scene"
 								: entry.kind == Kind::Font ? "Double-click to add a UI text in this font" : "");
 						}
@@ -245,9 +255,22 @@ namespace Fox {
 							ImGui::EndDragDropSource();
 						}
 
+						// Materials drag onto objects in the view or entities in the Hierarchy
+						if (entry.kind == Kind::Material && ImGui::BeginDragDropSource()) {
+							MaterialPayload payload{};
+							std::snprintf(payload.file, sizeof(payload.file), "%s", entry.path.c_str());
+							ImGui::SetDragDropPayload(MATERIAL_PAYLOAD, &payload, sizeof(payload));
+							ImGui::Text("Material %s", entry.name.c_str());
+							ImGui::TextDisabled("Drop onto an object in the view, or onto an entity in the Hierarchy");
+							ImGui::EndDragDropSource();
+						}
+
 						if (ImGui::BeginPopupContextItem("##entryMenu")) {
 							selected = entry.path;
 							if (entry.kind == Kind::Model && ImGui::MenuItem("Add to Scene")) {
+								activated = &entry;
+							}
+							if (entry.kind == Kind::Material && ImGui::MenuItem("Open in Material Editor")) {
 								activated = &entry;
 							}
 							if (entry.kind == Kind::Scene && ImGui::MenuItem("Open Scene")) {

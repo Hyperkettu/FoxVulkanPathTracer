@@ -1109,6 +1109,52 @@ namespace Fox {
 						reply(Mcp::Result::Text("Wrote " + std::to_string(content.size()) + " bytes to " + RelativeToProject(path)));
 					});
 
+				// --- Publishing ---
+
+				add("publish_game", "Publish game",
+					"Makes the open scene, as it is now, into a game that runs without the editor (File > Publish Game): a folder with "
+					"the executable, its libraries and the assets the game uses (or all of them), and optionally a Windows installer "
+					"(Inno Setup 6) beside it. Replies when it is done, with what went in, what was left out and files the game names "
+					"that are missing.",
+					Schema({ { "name", Prop("string", "The game's name (its executable's and folder's)") },
+						{ "folder", Prop("string", "Where it goes, from the project's folder, outside it (default ../Published/<name>)") },
+						{ "fullscreen", Prop("boolean", "Starts fullscreen (default true)") },
+						{ "only_used_assets", Prop("boolean", "Only the assets the game uses (default true); false: every asset file") },
+						{ "installer", Prop("boolean", "Also a setup program (default false)") },
+						{ "version", Prop("string", "The installer's version (default 1.0.0)") },
+						{ "publisher", Prop("string", "The installer's publisher") } }, { "name" }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						Fox::Editor::GamePublisher::Options options;
+						options.name = args.value("name", std::string("Game"));
+						options.folder = args.value("folder", std::string());
+						if (options.folder.empty()) {
+							std::string safe;
+							for (char c : options.name) if (std::isalnum(static_cast<unsigned char>(c)) || c == ' ' || c == '-' || c == '_') safe += c;
+							options.folder = "../Published/" + (safe.empty() ? std::string("Game") : safe);
+						}
+						options.fullscreen = args.value("fullscreen", true);
+						options.onlyUsedAssets = args.value("only_used_assets", true);
+						options.installer = args.value("installer", false);
+						options.version = args.value("version", std::string("1.0.0"));
+						options.publisher = args.value("publisher", std::string());
+						std::string error;
+						if (!publisher.Publish(PublishContext(), options, error)) return reply(Mcp::Result::Error(error));
+						McpWait wait;
+						wait.frames = 1;
+						wait.until = [this] { return !publisher.IsBusy(); };
+						wait.done = [this, reply](const std::string&) mutable {
+							const auto status = publisher.GetStatus();
+							if (!status.succeeded) return reply(Mcp::Result::Error(status.message));
+							json result = { { "folder", status.folder }, { "message", status.message },
+								{ "asset_files", status.assetFiles }, { "asset_megabytes", status.assetBytes / (1024.0 * 1024.0) },
+								{ "left_out_files", status.leftOutFiles }, { "left_out_megabytes", status.leftOutBytes / (1024.0 * 1024.0) },
+								{ "missing", status.missing } };
+							if (!status.installer.empty()) result["installer"] = status.installer;
+							reply(Mcp::Result::Text(result.dump(1, '\t')));
+						};
+						mcpWaits.push_back(std::move(wait));
+					});
+
 				// --- The editor ---
 
 				add("get_log", "Get log",
@@ -1478,21 +1524,7 @@ namespace Fox {
 						const std::string name = args.value("material", "");
 						const std::string file = name.empty() ? std::string() : Fox::Scene::Materials::MaterialLibrary::PathOf(name);
 						std::string error;
-						if (!file.empty() && !scene.GetMaterialLibrary().Graph(file, &error)) return reply(Mcp::Result::Error(error));
-						auto& registry = scene.GetSceneGraph().GetRegistry();
-						auto* component = registry.TryGet<Fox::Scene::MaterialComponent>(e);
-						if (!component) component = &registry.Add<Fox::Scene::MaterialComponent>(e, Fox::Scene::MaterialComponent{});
-						const int slot = args.value("slot", -1);
-						if (slot >= static_cast<int>(slots)) return reply(Mcp::Result::Error("The model has " + std::to_string(slots) + " material slots"));
-						if (slot < 0) {
-							component->material = file;
-							component->slots.clear();
-						}
-						else {
-							if (component->slots.size() <= static_cast<size_t>(slot)) component->slots.resize(static_cast<size_t>(slot) + 1);
-							component->slots[static_cast<size_t>(slot)] = file;
-							while (!component->slots.empty() && component->slots.back().empty()) component->slots.pop_back();
-						}
+						if (!scene.AssignMaterialFile(e, file, args.value("slot", -1), error)) return reply(Mcp::Result::Error(error));
 						scene.MarkStructureChanged();
 						settle(reply, { { "id", IdOf(e) }, { "material", json::parse(scene.GetComponentsJson(e)).value("material", json()) }, { "slots", slots } });
 					});
@@ -1848,7 +1880,7 @@ namespace Fox {
 				const bool building = raytracingScene->HasStructureChanged() || raytracingScene->HaveTreesChanged();
 				for (size_t i = 0; i < mcpWaits.size();) {
 					McpWait& wait = mcpWaits[i];
-					if (wait.frames > 0 || wait.seconds > 0.0 || (wait.untilBuilt && building)) {
+					if (wait.frames > 0 || wait.seconds > 0.0 || (wait.untilBuilt && building) || (wait.until && !wait.until())) {
 						i++;
 						continue;
 					}
