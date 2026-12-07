@@ -1201,6 +1201,7 @@ if (!gbuffer) {
 				if (inputManager && !editMode) {
 					inputManager->SetRelativeMode(!uiPointer);
 				}
+				UpdateMouseCursor();
 				ApplySceneChanges();
 				cpuProfile.Mark("scene changes");
 
@@ -1787,6 +1788,38 @@ if (!gbuffer) {
 
 				std::cout << "Edit mode: " << (editMode ? "on (click an object, Z move, X rotate, C scale, Ctrl snaps, right mouse looks around)" : "off") << "\n";
 				UpdateWindowTitle(0.0f);
+			}
+
+			void VulkanRHI::UpdateMouseCursor() {
+				if (!raytracingScene) {
+					return;
+				}
+				const auto& environment = raytracingScene->GetEnvironment();
+				const auto& input = raytracingScene->GetScriptInput();
+				const auto& cursor = environment.cursor;
+				// In edit mode only as the preview, and only over the scene (the editor's windows keep their own pointers)
+				const bool active = !editMode || (Fox::Platform::MouseCursor::preview && !ImGui::GetIO().WantCaptureMouse);
+				Fox::Platform::MouseCursor::Request request;
+				if (!editMode && input.cursorSet) {
+					request.image = input.cursorImage;
+					request.hotspotX = input.cursorHotspotX;
+					request.hotspotY = input.cursorHotspotY;
+				}
+				else {
+					request.image = cursor.image;
+					request.hotspotX = cursor.hotspotX;
+					request.hotspotY = cursor.hotspotY;
+				}
+				// Its size on the screen: scaled with the UI (by the window's size against the UI canvas's), or as it is
+				float size = cursor.size;
+				if (cursor.scaleWithUI) {
+					int width = 0, height = 0;
+					SDL_Vulkan_GetDrawableSize(static_cast<SDL_Window*>(config.windowHandle), &width, &height);
+					size *= environment.ui.ScaleFor(static_cast<float>(width), static_cast<float>(height));
+				}
+				request.size = std::clamp(static_cast<int>(std::lround(size)), 4, 256);
+				request.visible = editMode || !input.cursorHidden;
+				mouseCursor.Update(active, request);
 			}
 
 			glm::vec2 VulkanRHI::MouseInDisplayPixels() const {

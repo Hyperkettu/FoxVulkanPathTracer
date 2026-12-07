@@ -300,6 +300,10 @@ namespace Fox {
 				bool publishOpen = false;   // File > Publish Game
 				Fox::Editor::GamePublisher publisher;
 				bool uiPointer = false; // Outside edit mode with UI buttons on the screen: a free pointer (right mouse looks)
+				// The game's own mouse cursor (environment.cursor, or a script's): outside edit mode, or previewed over the
+				// scene in edit mode (MouseCursor::preview)
+				Fox::Platform::MouseCursor mouseCursor;
+				void UpdateMouseCursor();
 				Fox::Editor::TransformGizmo gizmo;
 				std::unique_ptr<OverlayRenderer> overlay;
 				std::vector<OverlayRenderer::Vertex> overlayVertices;

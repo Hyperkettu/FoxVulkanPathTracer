@@ -118,6 +118,16 @@ namespace Fox {
                     int margin = 1;              // Cells around the seen ones that count too
                     bool keepOutside = true;     // Objects reaching outside the grid stay in
                 };
+                // The game's own mouse pointer (Environment window > Mouse cursor): an image from Textures/ in place of the
+                // system's arrow while the game plays with the pointer free (UI buttons shown, or a script frees it) and in
+                // a published game. Scripts can change it (Cursor.Set) and hide it (Cursor.Visible).
+                struct MouseCursor {
+                    std::string image;            // Empty: the system's arrow
+                    int hotspotX = 0;             // The pixel of the image that points (from its top left corner)
+                    int hotspotY = 0;
+                    float size = 32.0f;           // Pixels, its longer side (the image is scaled to it)
+                    bool scaleWithUI = true;      // Scaled with the UI like the rest of it (size is then at the UI canvas's resolution)
+                };
                 struct Environment {
                     bool ground = true;
                     bool terrain = false; // A terrain (GetTerrain) instead of the flat ground plane
@@ -132,6 +142,7 @@ namespace Fox {
                     // (Trees window) give its speed, gusts and how they respond.
                     float windDirection = 19.3f;
                     CullingGrid cullingGrid;
+                    MouseCursor cursor;
                 };
 
                 // The sun a new scene starts with (an entity with a directional LightComponent)
@@ -331,6 +342,13 @@ namespace Fox {
                     glm::vec2 mousePosition{ 0.0f };
                     glm::vec2 displaySize{ 1.0f };   // Pixels: what mousePosition is of
                     bool pointerFree = false;        // A script keeps the mouse pointer free (to click the world) while playing
+                    // A script's own mouse cursor (Cursor.Set) in place of the scene's (environment.cursor), and the pointer
+                    // hidden (Cursor.Visible = false); both undone when play stops
+                    bool cursorSet = false;
+                    std::string cursorImage;         // Empty (with cursorSet): the system's arrow
+                    int cursorHotspotX = 0;
+                    int cursorHotspotY = 0;
+                    bool cursorHidden = false;
                 };
                 ScriptInput& GetScriptInput() { return scriptInput; }
                 // Named actions and axes for the scripts (Settings/Input.json; the Input Actions window edits them)

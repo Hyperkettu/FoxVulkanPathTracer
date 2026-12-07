@@ -1019,6 +1019,42 @@ namespace Fox
         }
     }
 
+    /// <summary>
+    /// The mouse cursor while the game plays with the pointer free (UI buttons shown, or Input.PointerFree): the scene's
+    /// own (Environment window > Mouse cursor) or the system's arrow, unless a script sets another. Back to the scene's
+    /// when play stops.
+    /// </summary>
+    public static unsafe class Cursor
+    {
+        /// <summary>An image (png, ...; from the working directory, e.g. "Textures/cursors/hand.png") as the cursor, at the
+        /// scene's cursor size; hotspot: the pixel of the image that points, from its top left corner. "" for the system's arrow.</summary>
+        public static void Set(string image, int hotspotX = 0, int hotspotY = 0)
+        {
+            fixed (byte* p = Native.Utf8(image ?? "")) Native.Api->CursorControl(0, p, hotspotX, hotspotY);
+        }
+
+        /// <summary>The scene's own cursor again</summary>
+        public static void Reset() => Native.Api->CursorControl(1, null, 0, 0);
+
+        /// <summary>Off: no pointer shows while it is free (e.g. a sprite drawn in its place); it still points and clicks</summary>
+        public static bool Visible
+        {
+            get => Native.Api->CursorControl(2, null, -1, 0) != 0;
+            set => Native.Api->CursorControl(2, null, value ? 1 : 0, 0);
+        }
+
+        /// <summary>The image in use now ("": the system's arrow)</summary>
+        public static string Image
+        {
+            get
+            {
+                byte* buffer = stackalloc byte[512];
+                int length = Native.Api->CursorControl(3, buffer, 512, 0);
+                return length > 0 ? System.Text.Encoding.UTF8.GetString(buffer, Math.Min(length, 511)) : "";
+            }
+        }
+    }
+
     public static unsafe class Time
     {
         private static double Get(int i) { double* t = stackalloc double[4]; Native.Api->GetTime(t); return t[i]; }

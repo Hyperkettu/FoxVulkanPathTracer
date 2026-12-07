@@ -189,6 +189,47 @@ namespace Fox {
 				}
 			}
 
+			// The game's own mouse pointer: an image from Textures/, in place of the system's arrow while the game plays
+			// with the pointer free (and in a published game)
+			if (ImGui::CollapsingHeader("Mouse cursor")) {
+				auto& cursor = environment.cursor;
+				static std::vector<std::string> images;
+				static double listed = -10.0;
+				if (ImGui::GetTime() - listed > 3.0) {
+					images = Fox::Scene::TextureLibrary::ListImages("Textures");
+					listed = ImGui::GetTime();
+				}
+				if (ImGui::BeginCombo("Image##cursor", cursor.image.empty() ? "(the system's arrow)" : cursor.image.c_str(), ImGuiComboFlags_HeightLarge)) {
+					if (ImGui::Selectable("(the system's arrow)", cursor.image.empty())) cursor.image.clear();
+					for (const std::string& image : images) {
+						if (ImGui::Selectable(image.c_str(), image == cursor.image)) cursor.image = image;
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::SetItemTooltip("Shown while the game plays with the pointer free (UI buttons on the screen, or a script frees it),\n"
+					"and in a published game. A png with transparency, e.g. 64 x 64 pixels.");
+				ImGui::BeginDisabled(cursor.image.empty());
+				int hotspot[2] = { cursor.hotspotX, cursor.hotspotY };
+				if (ImGui::DragInt2("Hotspot (pixels)", hotspot, 0.25f, 0, 4096)) {
+					cursor.hotspotX = std::max(hotspot[0], 0);
+					cursor.hotspotY = std::max(hotspot[1], 0);
+				}
+				ImGui::SetItemTooltip("The pixel of the image that points, from its top left corner (0, 0: an arrow's tip there;\n"
+					"the middle of the image for a crosshair)");
+				ImGui::DragFloat("Size", &cursor.size, 0.25f, 4.0f, 256.0f, "%.0f px");
+				ImGui::SetItemTooltip("The image's longer side on the screen");
+				ImGui::Checkbox("Scale with the UI", &cursor.scaleWithUI);
+				ImGui::SetItemTooltip("On: the size is at the UI canvas's resolution and grows and shrinks with the window like the UI.\n"
+					"Off: the size is in the screen's own pixels.");
+				ImGui::Checkbox("Preview over the scene", &Fox::Platform::MouseCursor::preview);
+				ImGui::SetItemTooltip("The cursor in edit mode too, while the pointer is over the scene (not saved)");
+				ImGui::EndDisabled();
+				if (!Fox::Platform::MouseCursor::GetError().empty()) {
+					ImGui::TextColored(ImVec4(1.0f, 0.45f, 0.35f, 1.0f), "%s", Fox::Platform::MouseCursor::GetError().c_str());
+				}
+				ImGui::TextDisabled("Scripts: Cursor.Set(image, x, y), Cursor.Reset(), Cursor.Visible");
+			}
+
 			// Volumes (not saved with the scene: they are the listener's, not the scene's)
 			if (auto* audio = scene.GetAudio(); audio && ImGui::CollapsingHeader("Audio")) {
 				using Bus = Fox::Audio::AudioEngine::Bus;

@@ -228,8 +228,9 @@ namespace Fox {
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::UICanvas, referenceWidth, referenceHeight, match)
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::CullingGrid, enabled, show, originX, originZ, cellSizeX, cellSizeZ, columns, rows,
 				viewDistance, margin, keepOutside)
+			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::MouseCursor, image, hotspotX, hotspotY, size, scaleWithUI)
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::Environment,
-				ground, terrain, groundHeight, groundMaterial, fog, clouds, layers, image, windDirection, ui, cullingGrid)
+				ground, terrain, groundHeight, groundMaterial, fog, clouds, layers, image, windDirection, ui, cullingGrid, cursor)
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::CameraPose, position, target)
 
 			namespace {

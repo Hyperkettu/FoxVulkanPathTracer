@@ -245,6 +245,9 @@ namespace Fox {
 			// Cutscenes (CutsceneAction), and the name of the one playing (its length; 0: none)
 			float (*CutsceneControl)(int32_t action, const char* name, float value);
 			int32_t (*GetPlayingCutscene)(char* buffer, int32_t capacity);
+			// The mouse cursor (CursorAction): Set (text: an image, a, b: its hotspot), Reset (the scene's again), Visible
+			// (a 0 / 1; < 0: just ask; returns 1 if shown), Image (the one in use into text, a: its capacity; its length)
+			int32_t (*CursorControl)(int32_t action, char* text, int32_t a, int32_t b);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

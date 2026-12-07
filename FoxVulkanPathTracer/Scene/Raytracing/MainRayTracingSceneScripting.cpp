@@ -995,6 +995,37 @@ namespace Fox {
 					if (value >= 0) scene->scriptInput.pointerFree = value != 0;
 					return scene->scriptInput.pointerFree ? 1 : 0;
 				}
+				// CursorAction (ScriptApi.h)
+				static int32_t CursorControl(int32_t action, char* image, int32_t hotspotX, int32_t hotspotY) {
+					auto& input = scene->scriptInput;
+					switch (action) {
+					case 0: // Set
+						input.cursorSet = true;
+						input.cursorImage = image ? image : "";
+						input.cursorHotspotX = std::max(hotspotX, 0);
+						input.cursorHotspotY = std::max(hotspotY, 0);
+						return 1;
+					case 1: // Reset: the scene's again
+						input.cursorSet = false;
+						input.cursorImage.clear();
+						return 1;
+					case 2: // Visible (hotspotX 0 / 1); < 0: just ask
+						if (hotspotX >= 0) input.cursorHidden = hotspotX == 0;
+						return input.cursorHidden ? 0 : 1;
+					case 3: // The image in use now: its length into the buffer (image, capacity hotspotX)
+					{
+						const std::string& now = input.cursorSet ? input.cursorImage : scene->environment.cursor.image;
+						char* buffer = image;
+						if (!buffer || hotspotX <= 0) return static_cast<int32_t>(now.size());
+						const int32_t length = std::min(static_cast<int32_t>(now.size()), hotspotX - 1);
+						std::memcpy(buffer, now.data(), length);
+						buffer[length] = 0;
+						return length;
+					}
+					default:
+						return 0;
+					}
+				}
 
 				static int32_t UIClicked(uint64_t id) {
 					Entity e;
@@ -1094,6 +1125,7 @@ namespace Fox {
 				api.MorphControl = ScriptBindings::MorphControl;
 				api.CutsceneControl = ScriptBindings::CutsceneControl;
 				api.GetPlayingCutscene = ScriptBindings::GetPlayingCutscene;
+				api.CursorControl = ScriptBindings::CursorControl;
 
 				// The game's named input
 				std::string inputError;
@@ -1190,6 +1222,9 @@ namespace Fox {
 				}
 				runningScripts.clear();
 				scriptInput.pointerFree = false;
+				scriptInput.cursorSet = false;
+				scriptInput.cursorImage.clear();
+				scriptInput.cursorHidden = false;
 				graph.GetRegistry().Each<ScriptComponent>([](Entity, ScriptComponent& component) {
 					for (auto& entry : component.scripts) {
 						entry.instance = 0;

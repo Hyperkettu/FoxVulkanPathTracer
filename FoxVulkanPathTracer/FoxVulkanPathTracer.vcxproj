@@ -347,6 +347,7 @@
     </ClCompile>
     <ClCompile Include="main.cpp" />
     <ClCompile Include="Platform\IApplication.cpp" />
+    <ClCompile Include="Platform\MouseCursor.cpp" />
     <ClCompile Include="Platform\Splash.cpp" />
     <ClCompile Include="Editor\EditorTheme.cpp" />
     <ClCompile Include="Editor\GamePublisher.cpp" />
@@ -490,6 +491,7 @@
     <ClInclude Include="Text\VectorText.h" />
     <ClInclude Include="UI\GameUI.h" />
     <ClInclude Include="Platform\IApplication.h" />
+    <ClInclude Include="Platform\MouseCursor.h" />
     <ClInclude Include="Platform\Splash.h" />
     <ClInclude Include="Editor\EditorTheme.h" />
     <ClInclude Include="Editor\GamePublisher.h" />

@@ -29,6 +29,8 @@
 #include "backends/imgui_impl_sdl2.h"
 #include "backends/imgui_impl_vulkan.h"
 
+#include "FoxVulkanPathTracer/Platform/MouseCursor.h"
+
 #include "STB_image/stb_image.h"
 
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Util.h"
