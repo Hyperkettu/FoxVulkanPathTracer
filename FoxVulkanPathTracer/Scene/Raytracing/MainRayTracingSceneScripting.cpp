@@ -1308,6 +1308,51 @@ namespace Fox {
 					return button && button->clicked ? 1 : 0;
 				}
 
+				static float UIControl(uint64_t id, int32_t action, float* xy) {
+					using Action = Fox::Scripting::UIAction;
+					Entity e;
+					if (!Valid(id, e) || !xy) return 0.0f;
+					Fox::Scene::UILayout* layout = Fox::UI::ElementLayout(*scene, e);
+					if (!layout) return 0.0f;
+					auto& registry = Graph().GetRegistry();
+					auto* draggable = registry.TryGet<Fox::Scene::UIDraggableComponent>(e);
+					glm::vec2 position, size;
+					switch (static_cast<Action>(action)) {
+					case Action::GetOffset: xy[0] = layout->offset.x; xy[1] = layout->offset.y; return 1.0f;
+					case Action::SetOffset: layout->offset = glm::vec2(xy[0], xy[1]); return 1.0f;
+					case Action::GetPosition:
+						if (!Fox::UI::ElementRect(e, position, size)) return 0.0f;
+						xy[0] = position.x; xy[1] = position.y;
+						return 1.0f;
+					case Action::SetPosition: return Fox::UI::MoveElement(*scene, e, glm::vec2(xy[0], xy[1])) ? 1.0f : 0.0f;
+					case Action::GetSize:
+						if (!Fox::UI::ElementRect(e, position, size)) return 0.0f;
+						xy[0] = size.x; xy[1] = size.y;
+						return 1.0f;
+					case Action::Contains: return Fox::UI::ElementContains(e, glm::vec2(xy[0], xy[1])) ? 1.0f : 0.0f;
+					case Action::Draggable:
+						if (xy[0] > 0.0f && !draggable) draggable = &registry.Add<Fox::Scene::UIDraggableComponent>(e);
+						if (xy[0] >= 0.0f && draggable) draggable->enabled = xy[0] > 0.0f;
+						return draggable && draggable->enabled ? 1.0f : 0.0f;
+					case Action::Dragging: return draggable && draggable->dragging ? 1.0f : 0.0f;
+					case Action::DragStarted: return draggable && draggable->started ? 1.0f : 0.0f;
+					case Action::Dropped: return draggable && draggable->dropped ? 1.0f : 0.0f;
+					}
+					return 0.0f;
+				}
+
+				static uint64_t UIElement(int32_t what, uint64_t id, const float* xy) {
+					Entity e{};
+					const bool valid = Valid(id, e);
+					Entity found{};
+					if (what == 0 && xy) found = Fox::UI::ElementAt(*scene, glm::vec2(xy[0], xy[1]), valid ? e : Entity{});
+					else if (what == 1 && valid) {
+						if (const auto* draggable = Graph().GetRegistry().TryGet<Fox::Scene::UIDraggableComponent>(e)) found = draggable->droppedOn;
+					}
+					else if (what == 2) found = Fox::UI::DraggedElement();
+					return Graph().IsValid(found) ? Id(found) : 0;
+				}
+
 				static int32_t LayerFromName(const char* name) {
 					if (!name) return -1;
 					for (int i = 0; i < PhysicsWorld::LAYER_COUNT; i++) {
@@ -1408,6 +1453,8 @@ namespace Fox {
 				api.TimeOfDayControl = ScriptBindings::TimeOfDayControl;
 				api.TextFont = ScriptBindings::TextFont;
 				api.ListFonts = ScriptBindings::ListFonts;
+				api.UIControl = ScriptBindings::UIControl;
+				api.UIElement = ScriptBindings::UIElement;
 
 				// The game's named input
 				std::string inputError;

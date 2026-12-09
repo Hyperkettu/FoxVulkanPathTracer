@@ -1522,7 +1522,7 @@ if (!gbuffer) {
 				// Also upscales the denoisers that output at render resolution (bilinear filtering)
 				// Gizmos of the selected object, at display resolution on top of the image
 				overlayVertices.clear();
-				if (editMode && !screenshotHidesEditor) {
+				if (editMode && !screenshotHidesEditor && !Fox::UI::Editing::IsElement(*raytracingScene, gizmo.GetSelected())) {
 					static_assert(sizeof(OverlayRenderer::Vertex) == sizeof(Fox::Editor::TransformGizmo::OverlayVertex), "Overlay vertex layouts differ");
 					std::vector<Fox::Editor::TransformGizmo::OverlayVertex> gizmoVertices;
 					gizmo.BuildOverlay(GizmoView(), raytracingScene->GetSceneGraph(), gizmoVertices);
@@ -1688,6 +1688,18 @@ if (!gbuffer) {
 					if (!raytracingScene->GetCutsceneOverlay().hideUI) {
 						Fox::UI::DrawGameUI(*raytracingScene, ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize, ImGui::GetIO().DeltaTime,
 							[this](int index) { return ImGuiTexture(index); }, rayOrigin, rayDirection);
+					}
+					if (editMode) {
+						// Selecting and moving its elements with the mouse
+						const ImGuiIO& io = ImGui::GetIO();
+						const glm::vec2 mouse(io.MousePos.x, io.MousePos.y);
+						if (const auto clicked = Fox::UI::Editing::Update(*raytracingScene, mouse, io.MouseDown[0])) {
+							gizmo.Select(clicked);
+						}
+						if (!screenshotHidesEditor) {
+							Fox::UI::Editing::Draw(*raytracingScene, ImGui::GetBackgroundDrawList(), gizmo.GetSelected(), mouse,
+								!io.WantCaptureMouse && !meshPainter.IsActive() && !terrainEditor.IsBrushActive(), uiScale);
+						}
 					}
 					Fox::UI::DrawCutsceneOverlay(*raytracingScene, ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize);
 				}
@@ -2151,7 +2163,19 @@ if (!gbuffer) {
 					if (!editMode || button != SDL_BUTTON_LEFT) {
 						return;
 					}
+					// A sprite or text of the game's UI: selected, and moved if the mouse drags it
+					const auto pressUI = [this] {
+						const ImVec2 size = ImGui::GetIO().DisplaySize; // What the UI is drawn in
+						const glm::vec2 display(capabilities.currentExtent.width, capabilities.currentExtent.height);
+						const auto pressed = Fox::UI::Editing::Press(*raytracingScene, MouseInDisplayPixels() * glm::vec2(size.x, size.y) / display, gizmo.GetSelected());
+						if (!pressed) {
+							return false;
+						}
+						gizmo.Select(pressed);
+						return true;
+					};
 					if (Fox::UI::PointerOverButton()) {
+						pressUI();
 						return; // A UI button's click
 					}
 
@@ -2162,6 +2186,9 @@ if (!gbuffer) {
 					}
 					if (terrainEditor.MouseDown(*raytracingScene, GizmoView(), mouse)) {
 						return; // Sculpting or painting
+					}
+					if (pressUI()) {
+						return;
 					}
 					// Shift + click on the ground sends the selected agent there
 					const bool shift = inputManager->IsKeyDown(SDL_SCANCODE_LSHIFT) || inputManager->IsKeyDown(SDL_SCANCODE_RSHIFT);
@@ -2176,7 +2203,8 @@ if (!gbuffer) {
 							return;
 						}
 					}
-					if (!gizmo.MouseDown(mouse, GizmoView(), raytracingScene->GetSceneGraph())) {
+					// (A UI element has no place in the world: no handles)
+					if (Fox::UI::Editing::IsElement(*raytracingScene, selected) || !gizmo.MouseDown(mouse, GizmoView(), raytracingScene->GetSceneGraph())) {
 						// Not a gizmo handle: a click on water (with splashing on) splashes it; anywhere else selects
 						glm::vec3 origin, direction;
 						Fox::Editor::TransformGizmo::MouseRay(GizmoView(), mouse, origin, direction);
@@ -2205,6 +2233,10 @@ if (!gbuffer) {
 				keyInputBind = input.OnKeyReleased.Connect([this](SDL_Scancode key) {
 					// Typing in a text field (a name, Find, Save As) is not a shortcut
 					if (userInterface && ImGui::GetIO().WantTextInput) {
+						return;
+					}
+					if (key == SDL_SCANCODE_Z && undoKeyUsed) {
+						undoKeyUsed = false; // Ctrl+Z, not Z
 						return;
 					}
 					RunKeyCommand(key);

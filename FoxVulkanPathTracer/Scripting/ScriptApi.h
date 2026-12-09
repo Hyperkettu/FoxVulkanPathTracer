@@ -136,6 +136,20 @@ namespace Fox {
 			Speed,       // value: its simulation speed (1 normal); < 0: just ask
 			UseEffect,   // text: a built-in effect or effect file: this emitter takes its first emitter's settings
 		};
+
+		// ScriptApi UIControl: the UI elements on the screen
+		enum class UIAction : int32_t {
+			GetOffset = 0, // its layout's offset (reference pixels) into xy; 0 if it is not a UI element
+			SetOffset,
+			GetPosition,   // its pivot on the screen (pixels) into xy; 0 if it was not drawn
+			SetPosition,
+			GetSize,       // pixels, into xy
+			Contains,      // xy is on it
+			Draggable,     // xy[0] 0 / 1: the player may drag it (adds the component); < 0: just ask
+			Dragging,
+			DragStarted,   // this frame
+			Dropped,       // this frame
+		};
 		// Morph targets from scripts (NativeApi::MorphControl): the entity's MorphComponent. name: a target
 		enum class MorphAction : int32_t {
 			Get = 0,    // its weight now
@@ -301,6 +315,10 @@ namespace Fox {
 			int32_t (*TextFont)(uint64_t entity, const char* set, char* buffer, int32_t capacity);
 			// The font files in Fonts/, one a line; its length
 			int32_t (*ListFonts)(char* buffer, int32_t capacity);
+			// The screen's UI elements (UIAction; xy: the action's point, or its answer), and one of them (what 0: the
+			// topmost at xy, not the entity; 1: what the entity was dropped on this frame; 2: the one the player drags)
+			float (*UIControl)(uint64_t entity, int32_t action, float* xy);
+			uint64_t (*UIElement)(int32_t what, uint64_t entity, const float* xy);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

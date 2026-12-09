@@ -93,6 +93,8 @@ namespace Fox.Interop
         public delegate* unmanaged<int, int, float, float> TimeOfDayControl;
         public delegate* unmanaged<ulong, byte*, byte*, int, int> TextFont;
         public delegate* unmanaged<byte*, int, int> ListFonts;
+        public delegate* unmanaged<ulong, int, float*, float> UIControl;
+        public delegate* unmanaged<int, ulong, float*, ulong> UIElement;
     }
 
     [StructLayout(LayoutKind.Sequential)]

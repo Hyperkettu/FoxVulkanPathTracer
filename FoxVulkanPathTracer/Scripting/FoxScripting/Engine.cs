@@ -812,6 +812,69 @@ namespace Fox
         /// <summary>The mouse pointer is over a UI button: a click there is the button's (not one on the world)</summary>
         public static bool PointerOverButton => Native.Api->PointerOverUI() != 0;
 
+        // --- Positions on the screen: pixels from its top left, as Input.MousePosition gives them ---
+
+        private static float Control(Entity entity, int action, ref Vector2 xy)
+        {
+            float* v = stackalloc float[2] { xy.X, xy.Y };
+            float result = Native.Api->UIControl(entity.Id, action, v);
+            xy = new Vector2(v[0], v[1]);
+            return result;
+        }
+
+        private static float Control(Entity entity, int action)
+        {
+            Vector2 none = new Vector2(-1.0f, -1.0f);
+            return Control(entity, action, ref none);
+        }
+
+        /// <summary>Where a UI element's (sprite's or screen text's) pivot is, in screen pixels as last drawn</summary>
+        public static Vector2 GetPosition(Entity entity) { Vector2 p = default; Control(entity, 2, ref p); return p; }
+
+        /// <summary>Moves a UI element so its pivot is there, in screen pixels: UI.SetPosition(Entity, Input.MousePosition).
+        /// False if it is not on the screen (one just created is from its first frame on: set its offset meanwhile).</summary>
+        public static bool SetPosition(Entity entity, Vector2 position) => Control(entity, 3, ref position) != 0.0f;
+
+        /// <summary>A UI element's size in screen pixels as last drawn</summary>
+        public static Vector2 GetSize(Entity entity) { Vector2 s = default; Control(entity, 4, ref s); return s; }
+
+        /// <summary>A UI element's offset from its anchor, in pixels of the reference resolution (the Inspector's Offset)</summary>
+        public static Vector2 GetOffset(Entity entity) { Vector2 o = default; Control(entity, 0, ref o); return o; }
+        public static void SetOffset(Entity entity, Vector2 offset) => Control(entity, 1, ref offset);
+
+        /// <summary>Whether a point of the screen is on the UI element</summary>
+        public static bool Contains(Entity entity, Vector2 point) => Control(entity, 5, ref point) != 0.0f;
+
+        /// <summary>The topmost UI element at a point of the screen, leaving out one (and what is under it)</summary>
+        public static Entity ElementAt(Vector2 point, Entity ignore = default)
+        {
+            float* v = stackalloc float[2] { point.X, point.Y };
+            return new Entity(Native.Api->UIElement(0, ignore.Id, v));
+        }
+
+        /// <summary>Lets the player drag the UI element with the mouse, or not (its UIDraggableComponent, added if it has none)</summary>
+        public static void SetDraggable(Entity entity, bool draggable)
+        {
+            Vector2 v = new Vector2(draggable ? 1.0f : 0.0f, 0.0f);
+            Control(entity, 6, ref v);
+        }
+        public static bool IsDraggable(Entity entity) => Control(entity, 6) != 0.0f;
+
+        /// <summary>The player is dragging the UI element now</summary>
+        public static bool Dragging(Entity entity) => Control(entity, 7) != 0.0f;
+
+        /// <summary>The player started to drag the UI element this frame</summary>
+        public static bool DragStarted(Entity entity) => Control(entity, 8) != 0.0f;
+
+        /// <summary>The player let go of the dragged UI element this frame</summary>
+        public static bool Dropped(Entity entity) => Control(entity, 9) != 0.0f;
+
+        /// <summary>The UI element it was dropped on this frame (one of its Drop on names; Entity.None: elsewhere)</summary>
+        public static Entity DroppedOn(Entity entity) => new Entity(Native.Api->UIElement(1, entity.Id, null));
+
+        /// <summary>The UI element the player is dragging (Entity.None: none)</summary>
+        public static Entity Dragged => new Entity(Native.Api->UIElement(2, 0, null));
+
         /// <summary>Takes a UI layout state machine (UIStateMachineComponent, on the entity or above it) to a state, with
         /// its transition: "Menu", or "Machine: Menu" for the machine on the entity of that name</summary>
         public static void SetState(Entity entity, string state)

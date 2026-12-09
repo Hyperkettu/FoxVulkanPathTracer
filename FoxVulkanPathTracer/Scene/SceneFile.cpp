@@ -172,6 +172,10 @@ namespace Fox {
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIAnimationComponent, enabled, steps, repeat, speed, playOnStart, previewInEditor)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UICanvasComponent, enabled, resolution, width, billboard, glow, interactDistance)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIButtonComponent, enabled, playOnClick, withChildren, activateOnClick, activeSeconds, hoverTint, hoverScale, pressedScale, stateOnClick)
+		NLOHMANN_JSON_SERIALIZE_ENUM(UIDraggableComponent::Axis, {
+			{ UIDraggableComponent::Axis::Both, "both" }, { UIDraggableComponent::Axis::Horizontal, "horizontal" },
+			{ UIDraggableComponent::Axis::Vertical, "vertical" } })
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(UIDraggableComponent, enabled, axis, stayInside, toFront, snap, dropOn, snapToTarget, returnBack)
 		NLOHMANN_JSON_SERIALIZE_ENUM(UIStateMachineComponent::Order, {
 			{ UIStateMachineComponent::Order::InOrder, "inOrder" }, { UIStateMachineComponent::Order::Reverse, "reverse" },
 			{ UIStateMachineComponent::Order::FromCenter, "fromCenter" }, { UIStateMachineComponent::Order::Random, "random" } })
@@ -765,6 +769,18 @@ namespace Fox {
 						},
 						[](SceneGraph& graph, Entity entity, const json& j) {
 							graph.GetRegistry().Add<Fox::Scene::UIButtonComponent>(entity, j.get<Fox::Scene::UIButtonComponent>());
+						},
+					},
+					{
+						"uiDraggable",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::UIDraggableComponent* draggable = graph.GetRegistry().TryGet<Fox::Scene::UIDraggableComponent>(entity);
+							if (!draggable) return false;
+							j = *draggable;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::UIDraggableComponent>(entity, j.get<Fox::Scene::UIDraggableComponent>());
 						},
 					},
 					{
@@ -1448,6 +1464,7 @@ namespace Fox {
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::UIAnimationComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::UIStateMachineComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::UIButtonComponent>(graph));
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::UIDraggableComponent>(graph));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::UICanvasComponent>(graph,
 					[](const Fox::Scene::UICanvasComponent&, const Fox::Scene::UICanvasComponent&) { return true; },
 					[](const Fox::Scene::UICanvasComponent&, Fox::Scene::UICanvasComponent& value) { value.placed = false; value.drawnHash = 0; }));
@@ -2110,6 +2127,7 @@ namespace Fox {
 					else if (key == "text") r.Remove<TextComponent>(entity);
 					else if (key == "uiCanvas") r.Remove<UICanvasComponent>(entity);
 					else if (key == "uiButton") r.Remove<UIButtonComponent>(entity);
+					else if (key == "uiDraggable") r.Remove<UIDraggableComponent>(entity);
 					else if (key == "uiStateMachine") r.Remove<UIStateMachineComponent>(entity);
 					else if (key == "uiAnimation") r.Remove<UIAnimationComponent>(entity);
 					else if (key == "sprite") r.Remove<SpriteComponent>(entity);

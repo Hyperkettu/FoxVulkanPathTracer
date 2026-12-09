@@ -1,5 +1,6 @@
 #include "FoxRenderer.h"
 
+#include <array>
 #include <unordered_map>
 #include <cstring>
 #include <future>
@@ -711,6 +712,172 @@ namespace Fox {
 			return true;
 		}
 
+		// ------------------------------------------------------------------------------------------------
+		// The screen's elements as last drawn (later ones on top): what the editor and scripts pick and move
+		// ------------------------------------------------------------------------------------------------
+
+		namespace {
+
+			struct Element {
+				Entity entity;
+				Placed placed, parent;
+				float unit = 1.0f;       // Screen pixels per reference pixel
+				bool driven = false;     // Its UI state machine lays it out (its own offset does nothing now)
+			};
+			std::vector<Element> screenElements;
+			glm::vec2 screenSize{ 1.0f };
+
+			const Element* FindElement(Entity entity) {
+				for (const Element& element : screenElements) if (element.entity == entity) return &element;
+				return nullptr;
+			}
+
+			bool Contains(const Element& element, const glm::vec2& point) {
+				const glm::vec2 local = glm::vec2(glm::inverse(element.placed.matrix) * glm::vec3(point, 1.0f)) - element.placed.rectMin;
+				return local.x >= 0.0f && local.y >= 0.0f && local.x <= element.placed.rectSize.x && local.y <= element.placed.rectSize.y;
+			}
+
+			bool Visible(const Element& element) {
+				return element.placed.alpha > 0.01f && std::abs(glm::determinant(element.placed.matrix)) > 1e-8f;
+			}
+
+			// The corners on the screen: top left, top right, bottom right, bottom left
+			std::array<glm::vec2, 4> Corners(const Element& element) {
+				const glm::vec2 a = element.placed.rectMin, b = a + element.placed.rectSize;
+				std::array<glm::vec2, 4> corners{ a, glm::vec2(b.x, a.y), b, glm::vec2(a.x, b.y) };
+				for (auto& corner : corners) corner = glm::vec2(element.placed.matrix * glm::vec3(corner, 1.0f));
+				return corners;
+			}
+
+			// A movement on the screen (pixels) as a change of the layout's offset (reference pixels)
+			glm::vec2 ToOffset(const Element& element, const glm::vec2& pixels) {
+				const glm::mat2 parent(element.parent.matrix);
+				if (std::abs(glm::determinant(parent)) < 1e-8f || element.unit <= 0.0f) return glm::vec2(0.0f);
+				return glm::inverse(parent) * pixels / element.unit;
+			}
+
+			glm::vec2 Center(const Element& element) {
+				return glm::vec2(element.placed.matrix * glm::vec3(element.placed.rectMin + element.placed.rectSize * 0.5f, 1.0f));
+			}
+
+			template<typename Scene>
+			UILayout* LayoutOf(Scene& scene, Entity entity) {
+				auto& graph = scene.GetSceneGraph();
+				if (!graph.IsValid(entity)) return nullptr;
+				if (SpriteComponent* sprite = graph.GetRegistry().template TryGet<SpriteComponent>(entity)) return &sprite->layout;
+				TextComponent* text = graph.GetRegistry().template TryGet<TextComponent>(entity);
+				return text && text->space == TextComponent::Space::Screen && text->style == TextComponent::Style::Flat ? &text->layout : nullptr;
+			}
+
+			// The entity is the other or somewhere under it
+			template<typename Graph>
+			bool IsUnder(const Graph& graph, Entity entity, Entity other) {
+				for (Entity up = entity; graph.IsValid(up); up = graph.GetParent(up)) if (up == other) return true;
+				return false;
+			}
+
+			// A name in a comma separated list; one ending with * matches every name starting so
+			bool NameMatches(const std::string& list, const std::string& name) {
+				size_t from = 0;
+				while (from <= list.size()) {
+					size_t to = list.find(',', from);
+					if (to == std::string::npos) to = list.size();
+					std::string wanted = list.substr(from, to - from);
+					wanted.erase(0, wanted.find_first_not_of(" \t"));
+					wanted.erase(wanted.find_last_not_of(" \t") + 1);
+					from = to + 1;
+					if (wanted.empty()) continue;
+					if (wanted.back() == '*' ? name.compare(0, wanted.size() - 1, wanted, 0, wanted.size() - 1) == 0 : name == wanted) return true;
+				}
+				return false;
+			}
+
+			// --- The player's drags (UIDraggableComponent), while the game plays ---
+			struct PlayerDrag {
+				Entity entity{};
+				glm::vec2 startMouse{ 0.0f }, startOffset{ 0.0f };
+				bool moving = false;
+			};
+			PlayerDrag playerDrag;
+
+			constexpr float DRAG_THRESHOLD = 4.0f; // Pixels the mouse moves before a press is a drag
+
+			template<typename Scene>
+			void UpdatePlayerDrag(Scene& scene, Entity& over, const glm::vec2& mouse) {
+				using Draggable = Fox::Scene::UIDraggableComponent;
+				auto& graph = scene.GetSceneGraph();
+				auto& registry = graph.GetRegistry();
+				const ImGuiIO& io = ImGui::GetIO();
+				if (!scene.IsPlaying()) playerDrag = {};
+
+				if (playerDrag.entity.IsNull() && scene.IsPlaying() && io.MouseClicked[0] && !over.IsNull()) {
+					const Draggable* draggable = registry.template TryGet<Draggable>(over);
+					const UILayout* layout = LayoutOf(scene, over);
+					if (draggable && draggable->enabled && layout && FindElement(over)) playerDrag = { over, mouse, layout->offset, false };
+				}
+				// Gone meanwhile (a script destroyed or hid it, or its state machine took it)
+				const Element* element = playerDrag.entity.IsNull() ? nullptr : FindElement(playerDrag.entity);
+				UILayout* layout = element ? LayoutOf(scene, playerDrag.entity) : nullptr;
+				Draggable* held = layout ? registry.template TryGet<Draggable>(playerDrag.entity) : nullptr;
+				if (!held || !held->enabled || element->driven) { held = nullptr; playerDrag = {}; }
+
+				registry.template Each<Draggable>([&](Entity entity, Draggable& draggable) {
+					draggable.started = draggable.dropped = false;
+					draggable.droppedOn = {};
+					if (entity != playerDrag.entity) draggable.dragging = false;
+				});
+				if (!held) return;
+				over = playerDrag.entity; // However fast the mouse leaves it
+
+				if (!playerDrag.moving && io.MouseDown[0] && glm::distance(mouse, playerDrag.startMouse) >= DRAG_THRESHOLD) {
+					playerDrag.moving = true;
+					held->dragging = held->started = true;
+					if (auto* button = registry.template TryGet<Fox::Scene::UIButtonComponent>(playerDrag.entity)) button->pressed = false; // Not a click
+				}
+				const glm::vec2 drawnOffset = layout->offset; // What this frame drew it with
+				if (playerDrag.moving) {
+					glm::vec2 offset = playerDrag.startOffset + ToOffset(*element, mouse - playerDrag.startMouse);
+					if (held->snap > 0.0f) offset = glm::round(offset / held->snap) * held->snap;
+					if (held->axis == Draggable::Axis::Horizontal) offset.y = playerDrag.startOffset.y;
+					if (held->axis == Draggable::Axis::Vertical) offset.x = playerDrag.startOffset.x;
+					if (held->stayInside) {
+						// Its box in its parent's space, where the new offset would have it
+						const glm::mat3 toParent = glm::inverse(element->parent.matrix);
+						glm::vec2 low(std::numeric_limits<float>::max()), high(-std::numeric_limits<float>::max());
+						for (const glm::vec2& corner : Corners(*element)) {
+							const glm::vec2 p(toParent * glm::vec3(corner, 1.0f));
+							low = glm::min(low, p);
+							high = glm::max(high, p);
+						}
+						const glm::vec2 shift = (offset - layout->offset) * element->unit;
+						const glm::vec2 parentLow = element->parent.rectMin, parentHigh = parentLow + element->parent.rectSize;
+						for (int axis = 0; axis < 2; axis++) {
+							if (high[axis] - low[axis] > parentHigh[axis] - parentLow[axis]) continue; // Does not fit anyway
+							const float over = std::max(parentLow[axis] - (low[axis] + shift[axis]), 0.0f) + std::min(parentHigh[axis] - (high[axis] + shift[axis]), 0.0f);
+							offset[axis] += over / element->unit;
+						}
+					}
+					layout->offset = offset;
+				}
+				if (!io.MouseDown[0]) {
+					if (playerDrag.moving) {
+						held->dragging = false;
+						held->dropped = true;
+						// What it was dropped on: the topmost such element under the mouse
+						const Element* target = nullptr;
+						for (auto it = screenElements.rbegin(); it != screenElements.rend() && !target; ++it) {
+							if (!graph.IsValid(it->entity) || !Visible(*it) || !Contains(*it, mouse) || IsUnder(graph, it->entity, playerDrag.entity)) continue;
+							if (held->dropOn.empty() ? !IsUnder(graph, playerDrag.entity, it->entity) : NameMatches(held->dropOn, graph.GetName(it->entity))) target = &*it;
+						}
+						if (target) held->droppedOn = target->entity;
+						if (target && held->snapToTarget) layout->offset = drawnOffset + ToOffset(*element, Center(*target) - Center(*element));
+						else if (!target && held->returnBack) layout->offset = playerDrag.startOffset;
+					}
+					playerDrag = {};
+				}
+			}
+		}
+
 		void Shutdown() {
 			canvasJobs.clear(); // Waits for the pictures being drawn
 			canvasLists.clear();
@@ -718,7 +885,9 @@ namespace Fox {
 
 		void DrawGameUI(Fox::Scene::RayTracing::MainRayTracingScene& scene, ImDrawList* list, ImVec2 display, float deltaTime,
 			const std::function<ImTextureID(int)>& texture, const glm::vec3& mouseOrigin, const glm::vec3& mouseDirection) {
+			screenElements.clear();
 			if (display.x <= 0.0f || display.y <= 0.0f) return;
+			screenSize = glm::vec2(display.x, display.y);
 			auto& graph = scene.GetSceneGraph();
 			auto& registry = graph.GetRegistry();
 			Fox::Scene::TextureLibrary& library = scene.GetTextureLibrary();
@@ -766,7 +935,10 @@ namespace Fox {
 				const bool enabled = sprite ? sprite->enabled : text->enabled;
 				if (!enabled || !graph.IsActiveInHierarchy(entity)) continue;
 				nodeOf[EntityKey(entity)] = nodes.size();
-				nodes.push_back({ entity, sprite ? sprite->layout.layer : text->layout.layer, nodes.size(), {} });
+				// One the player drags goes in front of its siblings
+				const auto* draggable = registry.TryGet<Fox::Scene::UIDraggableComponent>(entity);
+				const int raised = draggable && draggable->dragging && draggable->toFront ? 1 << 20 : 0;
+				nodes.push_back({ entity, (sprite ? sprite->layout.layer : text->layout.layer) + raised, nodes.size(), {} });
 			}
 			// Roots by where they are drawn: 0 the screen, else the canvas entity's key
 			std::map<uint64_t, std::vector<size_t>> roots;
@@ -939,7 +1111,10 @@ namespace Fox {
 						if (text.uiTexture >= 0) TextureFiles()[text.uiTexture] = { text.fill, text.mask };
 					}
 				}
-				if (button && button->enabled && placed.alpha > 0.01f) {
+				const bool onScreen = target == list;
+				if (onScreen) screenElements.push_back({ node.entity, placed, parent, unit, layoutOverride != nullptr });
+				const auto* draggable = playing && onScreen && !layoutOverride ? registry.TryGet<Fox::Scene::UIDraggableComponent>(node.entity) : nullptr;
+				if (((button && button->enabled) || (draggable && draggable->enabled)) && placed.alpha > 0.01f) {
 					hits.push_back({ node.entity, glm::inverse(placed.matrix), placed.rectMin, placed.rectSize });
 				}
 				byLayer(node.children);
@@ -1059,6 +1234,7 @@ namespace Fox {
 				}
 				if (!onScreen.IsNull()) over = onScreen;
 			}
+			UpdatePlayerDrag(scene, over, mouse);
 			pointerOverButton = !over.IsNull();
 			buttonsShown = !screenHits.empty() || worldButtonsNear;
 			registry.Each<Fox::Scene::UIButtonComponent>([&](Entity entity, Fox::Scene::UIButtonComponent& button) {
@@ -1121,6 +1297,209 @@ namespace Fox {
 					button.pressed = false;
 				}
 			});
+		}
+
+		// ------------------------------------------------------------------------------------------------
+		// For scripts
+		// ------------------------------------------------------------------------------------------------
+
+		bool ElementRect(Fox::ECS::Entity entity, glm::vec2& position, glm::vec2& size) {
+			const Element* element = FindElement(entity);
+			if (!element) return false;
+			const auto corners = Corners(*element);
+			position = glm::vec2(element->placed.matrix[2]);
+			size = glm::vec2(glm::distance(corners[0], corners[1]), glm::distance(corners[0], corners[3]));
+			return true;
+		}
+
+		bool MoveElement(Fox::Scene::RayTracing::MainRayTracingScene& scene, Fox::ECS::Entity entity, const glm::vec2& position) {
+			UILayout* layout = LayoutOf(scene, entity);
+			if (!layout) return false;
+			for (Element& element : screenElements) {
+				if (element.entity != entity) continue;
+				const glm::vec2 delta = position - glm::vec2(element.placed.matrix[2]);
+				layout->offset += ToOffset(element, delta);
+				element.placed.matrix[2] += glm::vec3(delta, 0.0f);
+				return true;
+			}
+			return false;
+		}
+
+		UILayout* ElementLayout(Fox::Scene::RayTracing::MainRayTracingScene& scene, Fox::ECS::Entity entity) { return LayoutOf(scene, entity); }
+
+		bool ElementContains(Fox::ECS::Entity entity, const glm::vec2& point) {
+			const Element* element = FindElement(entity);
+			return element && Visible(*element) && Contains(*element, point);
+		}
+
+		Fox::ECS::Entity ElementAt(Fox::Scene::RayTracing::MainRayTracingScene& scene, const glm::vec2& point, Fox::ECS::Entity ignore) {
+			const auto& graph = scene.GetSceneGraph();
+			for (auto it = screenElements.rbegin(); it != screenElements.rend(); ++it) {
+				if (!graph.IsValid(it->entity) || !Visible(*it) || !Contains(*it, point)) continue;
+				if (graph.IsValid(ignore) && IsUnder(graph, it->entity, ignore)) continue;
+				return it->entity;
+			}
+			return {};
+		}
+
+		Fox::ECS::Entity DraggedElement() { return playerDrag.moving ? playerDrag.entity : Entity{}; }
+
+		// ------------------------------------------------------------------------------------------------
+		// Moving elements with the mouse in the editor
+		// ------------------------------------------------------------------------------------------------
+
+		namespace Editing {
+
+			namespace {
+				struct Move { Entity entity; std::string name; glm::vec2 from, to; };
+				std::vector<Move> undo, redo;
+
+				bool active = false, moving = false;
+				Entity held{}, clicked{};   // What a drag moves; what a click (no drag) selects
+				glm::vec2 startMouse{ 0.0f }, startOffset{ 0.0f };
+
+				// One filling the screen (a background) is not in the way of what is behind it: select it in the Hierarchy
+				bool CoversScreen(const Element& element) {
+					const auto c = Corners(element);
+					return std::max(glm::distance(c[0], c[1]), glm::distance(c[2], c[3])) >= screenSize.x * 0.9f
+						&& std::max(glm::distance(c[0], c[3]), glm::distance(c[1], c[2])) >= screenSize.y * 0.9f;
+				}
+
+				template<typename Scene>
+				const Element* Pick(Scene& scene, const glm::vec2& mouse) {
+					for (auto it = screenElements.rbegin(); it != screenElements.rend(); ++it) {
+						if (LayoutOf(scene, it->entity) && Visible(*it) && Contains(*it, mouse) && !CoversScreen(*it)) return &*it;
+					}
+					return nullptr;
+				}
+
+				// A click on what is on a button (its label) selects the button; another, what is on it
+				template<typename Scene>
+				Entity ClickTarget(Scene& scene, Entity picked, Entity selected) {
+					const auto& graph = scene.GetSceneGraph();
+					for (Entity up = picked; graph.IsValid(up); up = graph.GetParent(up)) {
+						if (graph.GetRegistry().template Has<Fox::Scene::UIButtonComponent>(up) && FindElement(up)) {
+							return graph.IsValid(selected) && IsUnder(graph, selected, up) ? picked : up;
+						}
+					}
+					return picked;
+				}
+
+				template<typename Scene>
+				Entity DragTarget(Scene& scene, Entity picked, Entity selected) {
+					const auto& graph = scene.GetSceneGraph();
+					if (graph.IsValid(selected) && IsUnder(graph, picked, selected)) {
+						const Element* element = FindElement(selected);
+						if (element && !CoversScreen(*element)) return selected; // The selected one, also by what is on it
+					}
+					return ClickTarget(scene, picked, selected);
+				}
+
+				template<typename Scene>
+				bool Replay(Scene& scene, std::vector<Move>& from, std::vector<Move>& to, bool back) {
+					while (!from.empty()) {
+						const Move move = from.back();
+						from.pop_back();
+						UILayout* layout = LayoutOf(scene, move.entity);
+						if (!layout || scene.GetSceneGraph().GetName(move.entity) != move.name) continue; // Gone
+						layout->offset = back ? move.from : move.to;
+						to.push_back(move);
+						return true;
+					}
+					return false;
+				}
+			}
+
+			bool enabled = true;
+
+			bool IsElement(Fox::Scene::RayTracing::MainRayTracingScene& scene, Fox::ECS::Entity entity) { return LayoutOf(scene, entity) != nullptr; }
+
+			Fox::ECS::Entity Press(Fox::Scene::RayTracing::MainRayTracingScene& scene, const glm::vec2& mouse, Fox::ECS::Entity selected) {
+				active = moving = false;
+				if (!enabled || scene.IsPlaying()) return {};
+				const Element* picked = Pick(scene, mouse);
+				if (!picked) return {};
+				clicked = ClickTarget(scene, picked->entity, selected);
+				held = DragTarget(scene, picked->entity, selected);
+				const UILayout* layout = LayoutOf(scene, held);
+				if (!layout) return {};
+				active = true;
+				startMouse = mouse;
+				startOffset = layout->offset;
+				return held;
+			}
+
+			Fox::ECS::Entity Update(Fox::Scene::RayTracing::MainRayTracingScene& scene, const glm::vec2& mouse, bool down) {
+				if (!active) return {};
+				UILayout* layout = LayoutOf(scene, held);
+				const Element* element = FindElement(held);
+				if (!layout || !element || scene.IsPlaying()) {
+					active = moving = false;
+					return {};
+				}
+				if (!moving && glm::distance(mouse, startMouse) >= DRAG_THRESHOLD) {
+					moving = true;
+					scene.GetSceneGraph().GetRegistry().Each<Fox::Scene::UIButtonComponent>(
+						[](Entity, Fox::Scene::UIButtonComponent& button) { button.pressed = false; }); // Not a click
+				}
+				if (moving && !element->driven) {
+					const ImGuiIO& io = ImGui::GetIO();
+					glm::vec2 delta = mouse - startMouse;
+					if (io.KeyShift) delta = std::abs(delta.x) >= std::abs(delta.y) ? glm::vec2(delta.x, 0.0f) : glm::vec2(0.0f, delta.y);
+					const glm::vec2 change = ToOffset(*element, delta);
+					const float grid = io.KeyCtrl ? 10.0f : 1.0f; // Whole pixels; Ctrl: tens
+					for (int axis = 0; axis < 2; axis++) {
+						layout->offset[axis] = std::abs(change[axis]) < 1e-4f ? startOffset[axis] : std::round((startOffset[axis] + change[axis]) / grid) * grid;
+					}
+				}
+				if (down) return {};
+				// Released
+				const bool moved = moving;
+				active = moving = false;
+				if (!moved) return clicked;
+				if (layout->offset != startOffset) {
+					undo.push_back({ held, scene.GetSceneGraph().GetName(held), startOffset, layout->offset });
+					redo.clear();
+				}
+				return {};
+			}
+
+			bool CanUndo() { return !undo.empty(); }
+			bool CanRedo() { return !redo.empty(); }
+			bool Undo(Fox::Scene::RayTracing::MainRayTracingScene& scene) { return !scene.IsPlaying() && Replay(scene, undo, redo, true); }
+			bool Redo(Fox::Scene::RayTracing::MainRayTracingScene& scene) { return !scene.IsPlaying() && Replay(scene, redo, undo, false); }
+
+			void Draw(Fox::Scene::RayTracing::MainRayTracingScene& scene, ImDrawList* list, Fox::ECS::Entity selected, const glm::vec2& mouse, bool hover, float scale) {
+				auto outline = [&](const Element& element, ImU32 color, float width) {
+					const auto corners = Corners(element);
+					ImVec2 points[4];
+					for (int i = 0; i < 4; i++) points[i] = ImVec2(corners[i].x, corners[i].y);
+					list->AddPolyline(points, 4, IM_COL32(0, 0, 0, 160), ImDrawFlags_Closed, width + 2.0f * scale);
+					list->AddPolyline(points, 4, color, ImDrawFlags_Closed, width);
+				};
+				if (enabled && hover && !scene.IsPlaying() && !active) {
+					if (const Element* picked = Pick(scene, mouse)) {
+						const Entity target = DragTarget(scene, picked->entity, selected);
+						if (target != selected) {
+							if (const Element* element = FindElement(target)) outline(*element, IM_COL32(120, 190, 255, 255), 1.0f * scale);
+						}
+					}
+				}
+				UILayout* layout = LayoutOf(scene, selected);
+				const Element* element = layout ? FindElement(selected) : nullptr;
+				if (!element) return;
+				outline(*element, IM_COL32(255, 160, 40, 255), 1.5f * scale);
+				if (!active || !moving || held != selected) return;
+				// Where it is now
+				char label[160];
+				if (element->driven) std::snprintf(label, sizeof(label), "Its UI state machine lays it out: edit the state's layout");
+				else std::snprintf(label, sizeof(label), "%g, %g px", layout->offset.x, layout->offset.y);
+				const ImVec2 size = ImGui::CalcTextSize(label);
+				const ImVec2 at(std::clamp(mouse.x + 18.0f * scale, 4.0f, std::max(screenSize.x - size.x - 8.0f, 4.0f)),
+					std::clamp(mouse.y + 18.0f * scale, 4.0f, std::max(screenSize.y - size.y - 8.0f, 4.0f)));
+				list->AddRectFilled(ImVec2(at.x - 6.0f, at.y - 3.0f), ImVec2(at.x + size.x + 6.0f, at.y + size.y + 3.0f), IM_COL32(20, 24, 32, 220), 4.0f);
+				list->AddText(at, IM_COL32(255, 210, 120, 255), label);
+			}
 		}
 	}
 }

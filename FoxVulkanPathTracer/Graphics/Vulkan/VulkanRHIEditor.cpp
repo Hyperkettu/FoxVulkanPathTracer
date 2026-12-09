@@ -63,6 +63,13 @@ namespace Fox {
 					if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_D) && graph.IsValid(selected)) {
 						gizmo.Select(scene.DuplicateEntity(selected));
 					}
+					if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) {
+						Fox::UI::Editing::Undo(scene);
+						undoKeyUsed = true;
+					}
+					if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y)) {
+						Fox::UI::Editing::Redo(scene);
+					}
 				}
 
 				BuildMenus(pose, spawn);
@@ -645,6 +652,11 @@ namespace Fox {
 
 				// --- Edit ---
 				// (Commands run later this frame, from the menu bar: what they need is captured by value or lives on)
+				shell.Add("Edit/Undo UI Move", [&scene] { Fox::UI::Editing::Undo(scene); }, "Ctrl+Z", Fox::UI::Editing::CanUndo(), -1, "sprite text drag back");
+				shell.Add("Edit/Redo UI Move", [&scene] { Fox::UI::Editing::Redo(scene); }, "Ctrl+Y", Fox::UI::Editing::CanRedo(), -1, "sprite text drag again");
+				shell.Add("Edit/Move UI with Mouse", [] { Fox::UI::Editing::enabled = !Fox::UI::Editing::enabled; }, "", true, Fox::UI::Editing::enabled ? 1 : 0,
+					"sprite text drag select click");
+				shell.Separator("Edit");
 				shell.Add("Edit/Duplicate", [this, &scene, selected] { gizmo.Select(scene.DuplicateEntity(selected)); }, "Ctrl+D", hasSelection, -1, "copy entity");
 				shell.Add("Edit/Delete", [&] { RunKeyCommand(SDL_SCANCODE_DELETE); }, "Delete", hasSelection, -1, "remove entity");
 				shell.Add("Edit/Deselect", [&] { gizmo.Select({}); }, "", hasSelection, -1, "selection");

@@ -137,6 +137,27 @@ namespace Fox {
 				}
 			}
 
+			void DrawUIDraggableInspector(Scene& scene, Entity entity, SceneGraphEditor::InspectorState&) {
+				auto& drag = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::UIDraggableComponent>(entity);
+				ImGui::Checkbox("Enabled", &drag.enabled);
+				ImGui::SetItemTooltip("The player can drag it with the mouse while the game plays");
+				int axis = static_cast<int>(drag.axis);
+				if (ImGui::Combo("Axis", &axis, "Both\0Horizontal\0Vertical\0")) drag.axis = static_cast<Fox::Scene::UIDraggableComponent::Axis>(axis);
+				ImGui::Checkbox("Stay inside", &drag.stayInside);
+				ImGui::SetItemTooltip("Its parent's rectangle (the screen)");
+				ImGui::Checkbox("To front", &drag.toFront);
+				ImGui::SetItemTooltip("In front of its siblings while dragged");
+				ImGui::DragFloat("Snap (px)", &drag.snap, 1.0f, 0.0f, 1000.0f, "%.0f");
+				ImGui::SetItemTooltip("A grid it moves on (0: none)");
+				char buffer[256];
+				std::snprintf(buffer, sizeof(buffer), "%s", drag.dropOn.c_str());
+				if (ImGui::InputText("Drop on", buffer, sizeof(buffer))) drag.dropOn = buffer;
+				ImGui::SetItemTooltip("Names of the UI elements it may be dropped on (comma separated, \"Slot*\": every name\nstarting with Slot). Empty: any element");
+				ImGui::Checkbox("Centre on it", &drag.snapToTarget);
+				ImGui::Checkbox("Back if dropped elsewhere", &drag.returnBack);
+				if (!Fox::UI::Editing::IsElement(scene, entity)) ImGui::TextDisabled("Needs the entity's sprite or screen text to drag");
+			}
+
 			// The UI elements a state machine lays out: the topmost under its entity (their children follow them)
 			std::vector<Entity> MachineElements(Scene& scene, Entity machineEntity) {
 				Fox::Scene::SceneGraph& graph = scene.GetSceneGraph();
@@ -2828,6 +2849,17 @@ namespace Fox {
 					},
 					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::UIButtonComponent>(entity); },
 					DrawUIButtonInspector,
+				},
+				{
+					"UI draggable", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::UIDraggableComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("UI draggable")) {
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::UIDraggableComponent>(entity);
+						}
+					},
+					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::UIDraggableComponent>(entity); },
+					DrawUIDraggableInspector,
 				},
 				{
 					"UI state machine", true,

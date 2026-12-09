@@ -87,6 +87,9 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
     * **Pivot, rotation, scale and layer:** the layer orders siblings. Parents are drawn first, and children follow their transform, alpha and tint.
     * **Scaling:** pixels are of a reference resolution, 1920 × 1080 by default (Environment > UI canvas). The whole UI scales with the window by its width, its height, or between the two (**Match**). Anchored elements keep their corners, and stretched ones keep spanning the screen.
     * **Create:** Create > UI puts a new element under the selected one when that is a UI element.
+    * **Moving with the mouse:** in edit mode, click a sprite or screen text in the view to select it and drag it to move it, in whole pixels. **Ctrl** moves in steps of ten pixels, **Shift** along one axis, and **Ctrl+Z** / **Ctrl+Y** undo and redo these moves.
+      * Children move with their parent: a selected element is also dragged by what is on it. A click on a button's label selects the button, and another click the label.
+      * An element that fills the screen is passed through; select it in the Hierarchy. Elements a UI state machine lays out, and those on world canvases, aren't dragged. **Edit > Move UI with Mouse** turns it off.
   * **UI animation component:** steps played in sequence, each starting after the one before or **with the previous** one.
     * **Properties:** position (an offset in pixels), scale, rotation, alpha and tint, each step taking one property from where the steps before left it (or from its own **From**) to a value.
     * **Timing:** each step has a duration, a delay and an easing. There are 22 easings: linear, and in, out and in-out versions of sine, quad, cubic, expo, back, elastic and bounce.
@@ -94,11 +97,17 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
     * **Examples:** pop in, slide in, bounce down, pulse, spin and wobble, in the Inspector's example list.
   * **UI button component:** makes a sprite or screen text clickable, in play mode and in edit mode.
     * **Feedback:** a hover tint and scale, and a pressed scale.
-    * **Action:** a click plays the UI animations of the entities named in **Play on click** from the start, with their children's if wanted. A clicked button doesn't also select what is behind it in the editor.
+    * **Action:** a click plays the UI animations of the entities named in **Play on click** from the start, with their children's if wanted. In the editor a click also selects the button, but not what is behind it; dragging it is not a click.
     * **Switch on click:** a click also makes the entities named in **Switch on click** active, for **For (s)** seconds, and then inactive again; a click meanwhile starts the time over, and 0 seconds leaves them on. This works in edit mode and play mode alike, without a script.
     * **Pointer:** outside edit mode the mouse normally looks around. While any UI button is on the screen the pointer is freed to click, and the right mouse button looks around. When the buttons are gone, the mouse looks around again.
     * **Scripts:** `UI.Clicked(entity)` tells whether the button was clicked this frame.
     * **Go to state on click:** a UI layout state to go to (below): `Options`, or `Machine: Options` for the machine on the entity of that name.
+  * **UI draggable component:** the player can drag the sprite or screen text with the mouse while the game plays (inventory items, sliders, windows). The pointer is freed for it as for buttons.
+    * **Limits:** an **Axis** (both, horizontal, vertical), **Stay inside** its parent's rectangle, and a **Snap** grid in pixels.
+    * **Dropping:** **Drop on** names the elements it may be dropped on (comma separated, `Slot*` for every name starting so; empty for any). **Centre on it** centres it there, and **Back if dropped elsewhere** returns it to where it was.
+    * **Scripts:** `UI.DragStarted`, `UI.Dragging`, `UI.Dropped` and `UI.DroppedOn(entity)` (the element it landed on), `UI.Dragged`, and `UI.SetDraggable(entity, true)`.
+    * **Placing by script:** `UI.SetPosition(entity, Input.MousePosition)` moves any sprite or screen text to a point of the screen in pixels; `UI.GetPosition`, `UI.GetSize`, `UI.Contains(entity, point)` and `UI.ElementAt(point)` read the screen, and `UI.GetOffset` / `UI.SetOffset` the Inspector's offset.
+    * A click on it is the UI's, but scripts still see the mouse button: one that shoots on a click checks `UI.PointerOverButton` first.
   * **UI state machine component** (on a UI root entity): animated transitions between whole layouts of the UI elements under it.
     * **States:** each a named layout of the elements (the topmost under the machine; their children follow): every element's anchors, offset, size, pivot, rotation and scale, and an alpha (0: hidden in that state). An element a state has no pose for keeps its own layout there. A state can go on to a **Then** state by itself after a hold time: an intro, an attract loop.
     * **Transitions:** from a state (or any, `*`) to another, the first that matches; else the default. Each element moves from where it is drawn (also half way through another transition) to where the state has it, over a **Duration** with an **Easing**, starting a **Stagger** after the one before in an **Order**: in order, reverse, from the centre or random. Combo effects ride on top: an **Arc** (it swoops to the side of its path), **Spins** (whole turns), a **Pop** (a scale bump half way; negative shrinks) and a **Fade dip**. The **Style** list sets up combos: cascade pop, swoop, spin storm, elastic snap, bounce drop, soft fade.

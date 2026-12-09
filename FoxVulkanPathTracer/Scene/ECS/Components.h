@@ -29,6 +29,7 @@
 //   TextComponent       vector text: on the screen (the game's UI) or in the world, flat, facing the camera or 3D
 //   SpriteComponent     an image on the screen (the game's UI)
 //   UIAnimationComponent animates the entity's UI element (sprite or screen text): steps in sequence, with easings
+//   UIDraggableComponent lets the player drag the entity's UI element with the mouse
 //   UIButtonComponent   makes the entity's UI element a button: hover and press feedback, plays animations on a click
 //   UICanvasComponent   a UI in the world: the UI elements under it drawn onto a panel in the scene (fixed or billboard)
 //   DestructibleComponent a box that breaks into pieces when hit, damaged or blown up (Chaos-style destruction)
@@ -888,6 +889,28 @@ namespace Fox {
 			bool clicked = false;         // In the frame it was clicked (until the next UI frame)
 			uint32_t clicks = 0;
 			std::vector<std::pair<Fox::ECS::Entity, float>> activated; // What it switched on, and the seconds left
+		};
+
+		// The player can drag the entity's UI element (sprite or screen text, on the screen) with the mouse while the game
+		// plays: its layout's offset follows. Scripts can ask UI.Dragging, UI.DragStarted, UI.Dropped, UI.DroppedOn.
+		struct UIDraggableComponent {
+			enum class Axis { Both, Horizontal, Vertical };
+			bool enabled = true;
+			Axis axis = Axis::Both;
+			bool stayInside = true;      // Its parent's rectangle (the screen)
+			bool toFront = true;         // Before its siblings while dragged
+			float snap = 0.0f;           // A grid of this many reference pixels (0: none)
+			// Where it may be dropped: element names, comma separated, "Slot*" for every name starting with Slot (empty:
+			// any element but those it is under)
+			std::string dropOn;
+			bool snapToTarget = false;   // Dropped on one, it centres itself there
+			bool returnBack = false;     // Dropped elsewhere, it goes back where it was
+
+			// Set by the UI
+			bool dragging = false;
+			bool started = false;        // In the frame its drag started
+			bool dropped = false;        // In the frame it was let go
+			Fox::ECS::Entity droppedOn{}; // On what, in that frame
 		};
 
 		// A layout state machine for the UI elements under its entity: named states, each a layout of the elements (their
