@@ -543,6 +543,8 @@ namespace Fox {
                             currentMaterial.emissiveTextureIndex = resolveTexture(mat.emissiveTexture.index, true);
                             currentMaterial.normalTextureIndex = resolveTexture(mat.normalTexture.index, false);
                             currentMaterial.normalScale = static_cast<float>(mat.normalTexture.scale);
+                            currentMaterial.occlusionTextureIndex = resolveTexture(mat.occlusionTexture.index, false);
+                            currentMaterial.occlusionStrength = static_cast<float>(mat.occlusionTexture.strength);
 
                             if (mat.emissiveFactor.size() >= 3) {
                                 for (int c = 0; c < 3; c++) {
@@ -575,6 +577,14 @@ namespace Fox {
                                 if (transform.Has("rotation")) {
                                     currentMaterial.uvRotation = static_cast<float>(transform.Get("rotation").GetNumberAsDouble());
                                 }
+                            }
+
+                            // Scrolling textures: "uvScroll": [u, v] in the material's extras (Blender: a custom property)
+                            if (mat.extras.IsObject() && mat.extras.Has("uvScroll") && mat.extras.Get("uvScroll").IsArray()
+                                && mat.extras.Get("uvScroll").ArrayLen() == 2) {
+                                const auto& scroll = mat.extras.Get("uvScroll");
+                                currentMaterial.uvScroll[0] = static_cast<float>(scroll.Get(0).GetNumberAsDouble());
+                                currentMaterial.uvScroll[1] = static_cast<float>(scroll.Get(1).GetNumberAsDouble());
                             }
                         }
 

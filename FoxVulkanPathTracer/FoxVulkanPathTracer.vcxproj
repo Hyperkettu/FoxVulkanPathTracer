@@ -547,6 +547,21 @@
     <SlangShader Include="Shaders\tonemapping_frag.slang">
       <Stage>fragment</Stage>
     </SlangShader>
+    <SlangShader Include="Shaders\bloom.slang">
+      <Stage>compute</Stage>
+      <Suffix>_prefilter</Suffix>
+      <Defines>-DPASS=0</Defines>
+    </SlangShader>
+    <SlangShader Include="Shaders\bloom.slang">
+      <Stage>compute</Stage>
+      <Suffix>_down</Suffix>
+      <Defines>-DPASS=1</Defines>
+    </SlangShader>
+    <SlangShader Include="Shaders\bloom.slang">
+      <Stage>compute</Stage>
+      <Suffix>_up</Suffix>
+      <Defines>-DPASS=2</Defines>
+    </SlangShader>
     <SlangShader Include="Shaders\accumulate.slang">
       <Stage>compute</Stage>
     </SlangShader>

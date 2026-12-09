@@ -220,6 +220,7 @@ namespace Fox {
 								break;
 							}
 							case Kind::TexCoord: node.a = n.Number("Tiling"); node.b = n.Number("Offset"); break;
+							case Kind::Output: node.a = n.Number("UV scroll"); break;
 							case Kind::Texture:
 								node.file = n.Text("File");
 								node.image = LoadImageFile(node.file);
@@ -709,6 +710,9 @@ namespace Fox {
 				m.alphaCutoff = center.mask ? std::clamp(center.clip, 0.01f, 1.0f) : 0.0f;
 				m.uvScale[0] = tile.x;
 				m.uvScale[1] = tile.y;
+				// The output's scroll is in the mesh's UV per second; the textures repeat `tile` times in that
+				m.uvScroll[0] = p.nodes[output].a.x * tile.x;
+				m.uvScroll[1] = p.nodes[output].a.y * tile.y;
 
 				if (baseFromFile) result.baseColor = { p.nodes[directBase].file, nullptr, true };
 				else if (base) result.baseColor = { "", base, true };

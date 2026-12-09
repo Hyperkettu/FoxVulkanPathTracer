@@ -8,6 +8,8 @@ struct VertexOutput
 
 // The denoised output of the path tracer
 [[vk::binding(0, 0)]] Sampler2D hdrBuffer;
+// The bloom's first level (bloom.slang): the glow of bright light, at half the display's size
+[[vk::binding(1, 0)]] Sampler2D bloomBuffer;
 
 // Mirrors ToneMappingConstants in PostProcess.cpp
 struct ToneMappingConstants
@@ -16,6 +18,8 @@ struct ToneMappingConstants
     float brightness; // Added to the display encoded image: -1..1, 0 leaves it
     float contrast;   // Around mid grey: 1 leaves it, 0 flat grey, 2 twice as steep
     float saturation; // 1 leaves it, 0 grey, 2 twice as colourful
+    float bloom;      // How much of the image is the glow: 0 none (bloomBuffer is not read)
+    float bloomScale; // 1 / the levels added up in bloomBuffer
 };
 
 [[vk::push_constant]] ToneMappingConstants constants;
@@ -101,7 +105,14 @@ float3 Dither(float3 color, float2 pixel)
 [shader("fragment")]
 float4 main(VertexOutput input) : SV_Target
 {
-    float3 color = hdrBuffer.Sample(input.uv).rgb * constants.exposure;
+    float3 color = hdrBuffer.Sample(input.uv).rgb;
+    if (constants.bloom > 0.0f)
+    {
+        // Energy conserving: a share of each pixel's light is spread around it
+        float3 glow = bloomBuffer.SampleLevel(input.uv, 0.0f).rgb * constants.bloomScale;
+        color = lerp(color, glow, constants.bloom);
+    }
+    color *= constants.exposure;
 
     color = Grade(AgXOutput(AgXLook(AgX(color))));
 

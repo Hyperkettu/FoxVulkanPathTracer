@@ -178,6 +178,72 @@ namespace Fox {
 					return p;
 				}
 
+				// --- Waterfall splash: where falling water hits a pool. Each emitter is born over a strip as wide as the
+				// fall (a box: x half its width, z half its depth), the entity at the water's surface, +Y up ---
+				const glm::vec3 SPLASH_STRIP(1.2f, 0.0f, 0.35f);
+
+				// Heavy drops thrown up out of the impact and falling back, streaked by their motion
+				P SplashDrops() {
+					P p = Custom();
+					p.maxParticles = 2200; p.rate = 1300.0f; p.lifetime = 1.0f; p.lifeVariation = 0.35f;
+					p.size = 0.036f; p.sizeVariation = 0.55f; p.speed = 5.0f; p.speedVariation = 0.45f;
+					p.shape = P::Shape::Box; p.shapeSize = SPLASH_STRIP; p.cone = 38.0f; p.radial = 0.25f;
+					p.gravity = -9.81f; p.drag = 0.35f; p.turbulence = 0.4f; p.windSpeed = 0.4f;
+					p.look = P::Look::Liquid; p.render = P::Render::Stretched; p.stretch = 0.035f; p.roughness = 0.04f;
+					p.color = glm::vec3(0.85f, 0.94f, 1.0f); p.sprite = "Textures/particles/soft.png";
+					p.collision = P::Collision::Die;
+					p.colors = Colors({ { 0.0f, glm::vec4(0.85f, 0.94f, 1.0f, 0.95f) }, { 1.0f, glm::vec4(0.85f, 0.94f, 1.0f, 0.8f) } });
+					return p;
+				}
+
+				// Fine spray: a haze of tiny droplets blasted out wide and quickly slowed by the air
+				P SplashSpray() {
+					P p = Custom();
+					p.maxParticles = 1800; p.rate = 1000.0f; p.lifetime = 1.4f; p.lifeVariation = 0.4f;
+					p.size = 0.009f; p.sizeVariation = 0.5f; p.speed = 6.0f; p.speedVariation = 0.5f;
+					p.shape = P::Shape::Box; p.shapeSize = SPLASH_STRIP; p.cone = 70.0f; p.radial = 0.45f;
+					p.gravity = -3.0f; p.drag = 2.2f; p.turbulence = 1.6f; p.turbulenceScale = 0.6f; p.windSpeed = 1.2f;
+					p.look = P::Look::Liquid; p.render = P::Render::Stretched; p.stretch = 0.02f; p.roughness = 0.03f;
+					p.color = glm::vec3(0.9f, 0.96f, 1.0f); p.sprite = "Textures/particles/soft.png";
+					p.collision = P::Collision::Die;
+					p.colors = Colors({ { 0.0f, glm::vec4(0.9f, 0.96f, 1.0f, 0.9f) }, { 0.7f, glm::vec4(0.9f, 0.96f, 1.0f, 0.7f) },
+						{ 1.0f, glm::vec4(0.9f, 0.96f, 1.0f, 0.0f) } });
+					return p;
+				}
+
+				// Mist: the spray's cloud billowing up and drifting off, lit by what lights it
+				P SplashMist() {
+					P p = Custom();
+					p.maxParticles = 320; p.rate = 55.0f; p.lifetime = 3.6f; p.lifeVariation = 0.35f;
+					p.size = 0.55f; p.sizeVariation = 0.4f; p.speed = 2.0f; p.speedVariation = 0.5f;
+					p.shape = P::Shape::Box; p.shapeSize = SPLASH_STRIP; p.cone = 60.0f; p.radial = 0.4f;
+					p.gravity = 0.35f; p.drag = 1.4f; p.turbulence = 1.2f; p.turbulenceScale = 1.2f; p.windSpeed = 1.5f;
+					p.look = P::Look::Lit; p.roughness = 1.0f; p.spinSpeed = 0.6f;
+					p.color = glm::vec3(0.92f, 0.96f, 1.0f); p.sprite = "Textures/particles/smoke_sheet.png"; p.columns = 4; p.rows = 4;
+					p.flipbook = P::Flipbook::Random;
+					p.colors = Colors({ { 0.0f, glm::vec4(0.92f, 0.96f, 1.0f, 0.0f) }, { 0.12f, glm::vec4(0.92f, 0.96f, 1.0f, 0.22f) },
+						{ 0.6f, glm::vec4(0.95f, 0.97f, 1.0f, 0.12f) }, { 1.0f, glm::vec4(1.0f, 1.0f, 1.0f, 0.0f) } });
+					p.sizes = Sizes({ { 0.0f, 0.5f }, { 1.0f, 3.8f } });
+					return p;
+				}
+
+				// Foam: white froth spreading out over the pool from where the water lands, lying on it
+				P SplashFoam() {
+					P p = Custom();
+					p.maxParticles = 220; p.rate = 50.0f; p.lifetime = 2.6f; p.lifeVariation = 0.35f;
+					p.size = 0.5f; p.sizeVariation = 0.45f; p.speed = 0.9f; p.speedVariation = 0.6f;
+					p.shape = P::Shape::Box; p.shapeSize = SPLASH_STRIP; p.cone = 0.0f; p.radial = 1.0f;
+					p.direction = glm::vec3(0.0f, 0.0f, 1.0f);
+					p.gravity = 0.0f; p.drag = 0.9f; p.turbulence = 0.3f; p.windSpeed = 0.0f;
+					p.look = P::Look::Lit; p.render = P::Render::Flat; p.roughness = 0.9f; p.spinSpeed = 0.4f;
+					p.color = glm::vec3(0.95f, 0.97f, 1.0f); p.sprite = "Textures/particles/smoke_sheet.png"; p.columns = 4; p.rows = 4;
+					p.flipbook = P::Flipbook::Random;
+					p.colors = Colors({ { 0.0f, glm::vec4(0.95f, 0.97f, 1.0f, 0.0f) }, { 0.15f, glm::vec4(0.95f, 0.97f, 1.0f, 0.75f) },
+						{ 0.6f, glm::vec4(0.95f, 0.97f, 1.0f, 0.45f) }, { 1.0f, glm::vec4(0.95f, 0.97f, 1.0f, 0.0f) } });
+					p.sizes = Sizes({ { 0.0f, 0.6f }, { 1.0f, 1.9f } });
+					return p;
+				}
+
 				P Bubbles() {
 					P p = Custom();
 					p.maxParticles = 300; p.rate = 22.0f; p.lifetime = 4.0f; p.size = 0.06f; p.sizeVariation = 0.6f;
@@ -361,6 +427,11 @@ namespace Fox {
 					// Water
 					list.push_back(Make("Fountain", "Water", "A jet of water drops arcing up and falling back", { Part("Fountain", Fountain()) }));
 					list.push_back(Make("Bubbles", "Water", "Bubbles wobbling up and drifting", { Part("Bubbles", Bubbles()) }));
+					list.push_back(Make("Waterfall splash", "Water",
+						"Where a waterfall lands: drops thrown up, fine spray, billowing mist and foam spreading over the pool. Put it on "
+						"the water's surface with its X along the fall; each emitter's Shape size x is half the fall's width",
+						{ Part("Drops", SplashDrops()), Part("Spray", SplashSpray()), Part("Mist", SplashMist(), glm::vec3(0.0f, 0.2f, 0.0f)),
+						  Part("Foam", SplashFoam(), glm::vec3(0.0f, 0.03f, 0.0f)) }));
 					// Sparks
 					list.push_back(Make("Sparks", "Sparks", "Bursts of bright sparks flying out and bouncing (welding, a short circuit)",
 						{ Part("Sparks", P::Preset(P::Effect::Sparks), glm::vec3(0.0f, 1.5f, 0.0f)) }));

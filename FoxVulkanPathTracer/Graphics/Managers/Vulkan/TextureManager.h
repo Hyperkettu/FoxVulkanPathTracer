@@ -58,6 +58,12 @@ namespace Fox {
 					// Uploads the current environment settings (map index + intensity) to the GPU.
 					void UpdateEnvironment();
 
+					// Loads another environment map (an HDR image) in place of the one shown, with its sampling table.
+					// The device must be idle; afterwards the bindless textures and the sampling table binding must be
+					// written again. False (the map shown stays): the file is missing or unreadable, error says why.
+					bool SetEnvironmentMap(const std::string& path, std::string& error);
+					const std::string& GetEnvironmentMapPath() const { return environmentMapPath; }
+
 					inline const std::vector<std::unique_ptr<Fox::Graphics::Vulkan::Texture>>& GetBindlessTextureArray() const {
 						return bindlessTextureArray;
 					}
@@ -81,6 +87,10 @@ namespace Fox {
 				private:
 					// Builds environmentSamplingTable from the HDR image at path
 					void BuildEnvironmentSamplingTable(const std::string& path, VkQueue queue, VkCommandPool commandPool);
+
+					std::string environmentMapPath;
+					VkQueue uploadQueue = VK_NULL_HANDLE;
+					VkCommandPool uploadPool = VK_NULL_HANDLE;
 
 					uint32_t environmentTableWidth = 0;
 					uint32_t environmentTableHeight = 0;

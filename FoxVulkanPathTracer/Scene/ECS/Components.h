@@ -338,6 +338,15 @@ namespace Fox {
 			float dropStrength = 0.02f; // Metres
 			bool splashOnClick = true; // Clicking it in edit mode splashes it
 
+			// A current (a river): the water is held above its level where it flows in and below it where it flows
+			// out, so it runs from one to the other along its bed, as fast as the slope and the bed's friction let it
+			bool current = false;
+			glm::vec2 inflow{ -10.0f, 0.0f };  // Metres from the water's centre, along x and z
+			glm::vec2 outflow{ 10.0f, 0.0f };
+			float inflowRise = 0.15f;  // Metres above the water's level (the entity's height)
+			float outflowDrop = 0.15f; // Metres below it
+			float flowRadius = 2.0f;   // Metres: the area held at each end
+
 			// Foam and spray
 			float foam = 1.0f;         // How much foam breaking and churning water makes
 			float foamLifetime = 6.0f; // Seconds for foam to fade to a third

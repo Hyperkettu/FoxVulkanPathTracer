@@ -15,9 +15,11 @@
 [[vk::binding(15, 0)]] StructuredBuffer<float4> gPreviousSkinnedPositions;
 
 // submeshIndex: the instance's first submesh + the geometry index; primitive: the triangle in the submesh;
-// barycentrics: of vertices 0, 1, 2; position: the world space point (water's ripples); hitT: the ray's distance
+// barycentrics: of vertices 0, 1, 2; position: the world space point (water's ripples); hitT: the ray's distance;
+// rayDirection: the ray's (world). payload.coneWidth and coneSpread: the ray's cone (texture level of detail)
 void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive, float3 barycentrics,
-                     float3x3 objectToWorld, float3x3 worldToObject, float3 position, uint instanceIndex, float hitT)
+                     float3x3 objectToWorld, float3x3 worldToObject, float3 position, uint instanceIndex, float hitT,
+                     float3 rayDirection)
 {
     Submesh submesh = gAllSubmeshes[submeshIndex];
     Material material = gAllMaterials[submesh.materialIndex];
@@ -49,6 +51,14 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
     float2 uv2 = TransformUV(v2.uv, material);
     float2 uv = uv0 * barycentrics.x + uv1 * barycentrics.y + uv2 * barycentrics.z;
 
+    // --- What one pixel covers here: the ray cone's footprint, in the textures' UV ---
+    float coneWidth = max(payload.coneWidth + payload.coneSpread * hitT, 0.0f);
+    TextureFootprint footprint = MakeFootprint(coneWidth, rayDirection, geometricNormal);
+    float3 worldEdge1 = mul(objectToWorld, edge1);
+    float3 worldEdge2 = mul(objectToWorld, edge2);
+    float2 gradAcross = PlaneToUV(footprint.across, worldEdge1, worldEdge2, uv1 - uv0, uv2 - uv0);
+    float2 gradAlong = PlaneToUV(footprint.along, worldEdge1, worldEdge2, uv1 - uv0, uv2 - uv0);
+
     float3 baseColor;
     float roughness;
     float metallic;
@@ -61,7 +71,11 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         float3 localPosition = v0.position.xyz * barycentrics.x + v1.position.xyz * barycentrics.y + v2.position.xyz * barycentrics.z;
         float3 smoothNormal = dot(localNormal, localNormal) > 0.0f ? normalize(localNormal) : float3(0.0f, 1.0f, 0.0f);
         float2 blendUV = v0.uv * barycentrics.x + v1.uv * barycentrics.y + v2.uv * barycentrics.z;
-        TerrainSurface terrain = EvaluateTerrain(material, localPosition, smoothNormal, blendUV);
+        // The footprint in the terrain's own space, where its layers are projected
+        TextureFootprint localFootprint;
+        localFootprint.across = mul(worldToObject, footprint.across);
+        localFootprint.along = mul(worldToObject, footprint.along);
+        TerrainSurface terrain = EvaluateTerrain(material, localPosition, smoothNormal, blendUV, localFootprint);
 
         N = normalize(mul(terrain.normal, worldToObject));
         baseColor = terrain.baseColor;
@@ -104,7 +118,7 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
                 tangent = normalize(tangent);
                 float3 bitangent = cross(N, tangent) * handedness;
 
-                float3 mapped = SampleTexture(material.normalTexture, uv).xyz * 2.0f - 1.0f;
+                float3 mapped = SampleTextureGrad(material.normalTexture, uv, gradAcross, gradAlong).xyz * 2.0f - 1.0f;
                 mapped.xy *= material.normalScale;
 
                 N = normalize(tangent * mapped.x + bitangent * mapped.y + N * mapped.z);
@@ -115,7 +129,7 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         baseColor = material.baseColor.rgb;
         if (material.baseColorTexture >= 0)
         {
-            baseColor *= SampleTexture(material.baseColorTexture, uv).rgb;
+            baseColor *= SampleTextureGrad(material.baseColorTexture, uv, gradAcross, gradAlong).rgb;
         }
 
         roughness = material.roughness;
@@ -123,7 +137,7 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         if (material.metallicRoughnessTexture >= 0)
         {
             // glTF packing: G = roughness, B = metallic
-            float3 roughnessMetallic = SampleTexture(material.metallicRoughnessTexture, uv).rgb;
+            float3 roughnessMetallic = SampleTextureGrad(material.metallicRoughnessTexture, uv, gradAcross, gradAlong).rgb;
             roughness *= roughnessMetallic.g;
             metallic *= roughnessMetallic.b;
         }
@@ -132,13 +146,13 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         occlusion = 1.0f;
         if (material.occlusionTexture >= 0)
         {
-            occlusion = lerp(1.0f, SampleTexture(material.occlusionTexture, uv).r, saturate(material.occlusionStrength));
+            occlusion = lerp(1.0f, SampleTextureGrad(material.occlusionTexture, uv, gradAcross, gradAlong).r, saturate(material.occlusionStrength));
         }
 
         emission = material.emissive;
         if (material.emissiveTexture >= 0)
         {
-            emission *= SampleTexture(material.emissiveTexture, uv).rgb;
+            emission *= SampleTextureGrad(material.emissiveTexture, uv, gradAcross, gradAlong).rgb;
         }
 
         // Particles: each its own brightness and heat
@@ -175,10 +189,14 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         float footprint = length(position - camera.camPos) * 2.0f * camera.tanHalfFov / max(camera.resolution.y, 1.0f);
         float2 wind = float2(material.uvScale[0], material.uvScale[1]);
         N = WaterRipples(N, position, wind, material.normalScale, camera.time, footprint, roughness);
+        // A current (the simulation's, in the tangent's x and z): its ripples, carried downstream
+        float2 flow = v0.tangent.xy * barycentrics.x + v1.tangent.xy * barycentrics.y + v2.tangent.xy * barycentrics.z;
+        N = WaterFlowRipples(N, position, flow, material.normalScale, camera.time, footprint, roughness);
 
         // Foam is a froth of bubbles: it scatters light every way, so it is white, rough and opaque
         float foamAmount = v0.padding.x * barycentrics.x + v1.padding.x * barycentrics.y + v2.padding.x * barycentrics.z;
         float coverage = WaterFoamCoverage(foamAmount, position, wind, camera.time, footprint);
+        coverage = max(coverage, WaterFlowStreaks(position, flow, camera.time, footprint));
         baseColor = lerp(baseColor, float3(0.92f, 0.93f, 0.94f), coverage);
         roughness = lerp(roughness, 0.85f, coverage);
         transmission *= 1.0f - coverage;

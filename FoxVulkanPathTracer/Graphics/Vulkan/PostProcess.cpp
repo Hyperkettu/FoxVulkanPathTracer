@@ -15,12 +15,19 @@ namespace Fox {
 					float brightness;
 					float contrast;
 					float saturation;
+					float bloom;      // 0: no bloom (its image is not read)
+					float bloomScale; // 1 / the levels added up in the bloom's first level
 				};
 
 				static_assert(sizeof(ToneMappingConstants) == PostProcessor::PUSH_CONSTANT_SIZE, "Push constant size mismatch");
 			}
 
-			PostProcessor::PostProcessor(VkDevice device) : device(device) {
+			PostProcessor::PostProcessor(const DeviceContext& context)
+				: context(context), device(context.device)
+				, bloomPrefilter(context.device, "Shaders/bloom_prefilter.spv", 1, 1, 0, 1)
+				, bloomDown(context.device, "Shaders/bloom_down.spv", 1, BLOOM_LEVELS - 1, 0, 1)
+				, bloomUp(context.device, "Shaders/bloom_up.spv", 1, BLOOM_LEVELS - 1, 0, 1)
+			{
 				// Bilinear: denoisers without their own upscaler output at render resolution, which can be below the
 				// swapchain resolution. At equal resolution it samples texel centers, so the result is exact.
 				VkSamplerCreateInfo samplerInfo{};
@@ -49,9 +56,62 @@ namespace Fox {
 			}
 
 			void PostProcessor::SetInput(VkImageView hdrImageView, VkImageLayout layout) {
+				inputView = hdrImageView;
+				inputLayout = layout;
 				descriptorSet->ClearWrites();
 				descriptorSet->SetCombinedImageSampler(0, hdrImageView, sampler, layout);
 				descriptorSet->Update();
+				if (!bloomLevels.empty()) {
+					bloomPrefilter.BindImages(0, { bloomLevels[0]->GetView() }, { inputView }, sampler, inputLayout);
+				}
+			}
+
+			void PostProcessor::ResizeBloom(VkExtent2D extent) {
+				if (!bloomLevels.empty()) {
+					vkDeviceWaitIdle(device); // Frames in flight may still read the old images
+				}
+				bloomLevels.clear();
+				bloomExtents.clear();
+				VkExtent2D size = extent;
+				for (uint32_t level = 0; level < BLOOM_LEVELS; level++) {
+					size = { std::max(1u, (size.width + 1) / 2), std::max(1u, (size.height + 1) / 2) };
+					bloomExtents.push_back(size);
+					bloomLevels.push_back(RayTracing::CreateStorageImage(context, size, VK_FORMAT_R16G16B16A16_SFLOAT));
+				}
+				if (inputView) {
+					bloomPrefilter.BindImages(0, { bloomLevels[0]->GetView() }, { inputView }, sampler, inputLayout);
+				}
+				for (uint32_t level = 1; level < BLOOM_LEVELS; level++) {
+					bloomDown.BindImages(level - 1, { bloomLevels[level]->GetView() }, { bloomLevels[level - 1]->GetView() }, sampler);
+				}
+				for (uint32_t level = 0; level + 1 < BLOOM_LEVELS; level++) {
+					bloomUp.BindImages(level, { bloomLevels[level]->GetView() }, { bloomLevels[level + 1]->GetView() }, sampler);
+				}
+				descriptorSet->ClearWrites();
+				descriptorSet->SetCombinedImageSampler(1, bloomLevels[0]->GetView(), sampler, VK_IMAGE_LAYOUT_GENERAL);
+				descriptorSet->Update();
+				bloomDisplay = extent;
+			}
+
+			void PostProcessor::RecordBloom(CommandList& commandList) {
+				const auto computeToCompute = [&commandList]() {
+					commandList.MemoryBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+						VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+				};
+				// The image is written before (and the last frame's tone mapping read the first level)
+				commandList.MemoryBarrier(VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+					VK_ACCESS_MEMORY_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+				bloomPrefilter.Dispatch(commandList, bloomExtents[0], 0);
+				for (uint32_t level = 1; level < BLOOM_LEVELS; level++) {
+					computeToCompute();
+					bloomDown.Dispatch(commandList, bloomExtents[level], level - 1);
+				}
+				for (uint32_t level = BLOOM_LEVELS - 1; level-- > 0;) {
+					computeToCompute();
+					bloomUp.Dispatch(commandList, bloomExtents[level], level);
+				}
+				commandList.MemoryBarrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+					VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
 			}
 
 			void PostProcessor::Record(CommandList& commandList, VkFramebuffer framebuffer, VkExtent2D extent,
@@ -65,8 +125,17 @@ namespace Fox {
 				VkPipelineLayout pipelineLayout = pipelineManager.GetPipelineLayout(Managers::PipelineCategory::POST_PROCESSOR)->Get();
 				VkRenderPass renderPass = Managers::RenderPassManager::Get().GetPass(Managers::RenderPass::DEFAULT)->Get();
 
+				// The tone mapping reads the bloom's first level: its images exist even while the bloom is off
+				if (bloomLevels.empty() || extent.width != bloomDisplay.width || extent.height != bloomDisplay.height) {
+					ResizeBloom(extent);
+				}
+				const float bloom = std::clamp(grade.bloom, 0.0f, 1.0f);
+				if (bloom > 0.0f && inputView) {
+					RecordBloom(commandList);
+				}
+
 				const ToneMappingConstants constants{ std::pow(2.0f, grade.exposure), grade.brightness, std::max(grade.contrast, 0.0f),
-					std::max(grade.saturation, 0.0f) };
+					std::max(grade.saturation, 0.0f), inputView ? bloom : 0.0f, 1.0f / static_cast<float>(BLOOM_LEVELS) };
 
 				commandList
 					.BeginRenderPass(renderPass, framebuffer, extent, clearValues.data(), static_cast<uint32_t>(clearValues.size()))

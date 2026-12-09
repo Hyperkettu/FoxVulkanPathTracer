@@ -2490,6 +2490,24 @@ namespace Fox {
             void RayTracingScene::RecordEdits(VkCommandBuffer cmd, uint32_t frameSlot, const std::function<void(const char*)>& mark) {
                 using Fox::Graphics::Vulkan::Vertex;
 
+                // Scrolling textures: each slid on by its uvScroll, wrapped to one repeat (exact in float)
+                {
+                    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - scrollEpoch).count();
+                    for (uint32_t index = 0; index < static_cast<uint32_t>(materials.size()); index++) {
+                        Fox::Graphics::Vulkan::Material& material = materials[index];
+                        if (!material.IsScrolling() && material.uvOffset[0] == 0.0f && material.uvOffset[1] == 0.0f) {
+                            continue;
+                        }
+                        for (int axis = 0; axis < 2; axis++) {
+                            const double slid = seconds * material.uvScroll[axis];
+                            material.uvOffset[axis] = static_cast<float>(slid - std::floor(slid));
+                        }
+                        if (std::find(dirtyMaterials.begin(), dirtyMaterials.end(), index) == dirtyMaterials.end()) {
+                            dirtyMaterials.push_back(index);
+                        }
+                    }
+                }
+
                 VkDeviceSize stagingBytes = 0;
                 bool structures = false;
                 for (const EditableSurface& surface : editableSurfaces) {
@@ -2571,6 +2589,7 @@ namespace Fox {
                         }
                         std::memcpy(mapped + at, update.rgba.data(), update.rgba.size());
                         const VkImage image = textures[update.texture]->GetImage();
+                        const uint32_t levels = textures[update.texture]->GetMipLevels();
 
                         VkImageMemoryBarrier toTransfer{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
                         toTransfer.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
@@ -2580,7 +2599,7 @@ namespace Fox {
                         toTransfer.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
                         toTransfer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
                         toTransfer.image = image;
-                        toTransfer.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+                        toTransfer.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1 };
                         vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                             VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toTransfer);
 
@@ -2591,13 +2610,21 @@ namespace Fox {
                         region.imageExtent = { update.width, update.height, 1 };
                         vkCmdCopyBufferToImage(cmd, editStaging[frameSlot]->Get(), image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 
-                        VkImageMemoryBarrier toShader = toTransfer;
-                        toShader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-                        toShader.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-                        toShader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-                        toShader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-                        vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                            VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toShader);
+                        if (levels > 1) {
+                            // Its smaller levels made anew from the edited one
+                            const VkExtent3D extent = textures[update.texture]->GetExtent();
+                            Fox::Graphics::Vulkan::ShaderResourceTexture::RecordMipChain(cmd, image, extent.width, extent.height, levels,
+                                VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+                        }
+                        else {
+                            VkImageMemoryBarrier toShader = toTransfer;
+                            toShader.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                            toShader.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                            toShader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                            toShader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                            vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toShader);
+                        }
                         at += update.rgba.size();
                     }
                     textureUpdates.clear();

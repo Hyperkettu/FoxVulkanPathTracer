@@ -56,6 +56,11 @@ namespace Fox {
 				float foamLifetime = 6.0f;    // Seconds to fade to a third
 				float sprayAmount = 1.0f;
 				float dropletSize = 0.01f;    // Metres (radius)
+				// A current: the surface held at inflowLevel around inflow and at outflowLevel around outflow (world y;
+				// x, z in metres from the corner). flowRadius 0: none (the volume is kept instead)
+				glm::vec2 inflow{ 0.0f }, outflow{ 0.0f };
+				float inflowLevel = 0.0f, outflowLevel = 0.0f;
+				float flowRadius = 0.0f;
 			};
 
 			// bed: ground height under each cell (world y), depth: initial water depth per cell (metres).
@@ -122,6 +127,7 @@ namespace Fox {
 			uint32_t frame = 0;
 			double initialVolume = 0.0;
 			float correction = 0.0f; // Metres per second added to every wet cell
+			bool flowing = false;    // A current runs through it: water comes and goes, the volume is not kept
 			uint32_t flyingDroplets = ~0u;
 		};
 	}

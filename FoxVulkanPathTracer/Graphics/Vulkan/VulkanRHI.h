@@ -303,6 +303,7 @@ namespace Fox {
 				void FinishScreenshots();         // After the frame is submitted
 				void DrawMcpWindow(bool* open);
 				uint32_t textureVersion = 0;     // Of the scene's texture library, when the descriptors were written
+				std::string failedEnvironmentMap; // The environment map that would not load (not tried again until another is set)
 				bool editMode = false;
 				bool gameStarted = false;   // A published game: play started (on its first frame)
 				bool publishOpen = false;   // File > Publish Game

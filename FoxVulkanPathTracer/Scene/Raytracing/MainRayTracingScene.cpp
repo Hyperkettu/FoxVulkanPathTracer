@@ -2852,6 +2852,16 @@ namespace Fox {
 					parameters.foamLifetime = water.foamLifetime;
 					parameters.sprayAmount = water.spray;
 					parameters.dropletSize = water.dropletSize;
+					if (water.current) {
+						// The ends from the water's centre; the simulation's x, z are from its corner
+						const glm::vec3 center(water.placedMatrix[3]);
+						const glm::vec3 corner = water.simulation->GetGrid().origin;
+						parameters.inflow = glm::vec2(center.x + water.inflow.x - corner.x, center.z + water.inflow.y - corner.z);
+						parameters.outflow = glm::vec2(center.x + water.outflow.x - corner.x, center.z + water.outflow.y - corner.z);
+						parameters.inflowLevel = center.y + water.inflowRise;
+						parameters.outflowLevel = center.y - water.outflowDrop;
+						parameters.flowRadius = std::max(water.flowRadius, water.simulation->GetGrid().cellSize);
+					}
 					water.simulation->Record(cmd, frameTime, parameters, frameSlot);
 					MarkSurfaceDeformed(water.surface);
 					if (water.hasSpray) {

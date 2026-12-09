@@ -35,21 +35,30 @@ float3 TriplanarWeights(float3 n)
     return w / (w.x + w.y + w.z);
 }
 
+// The UV gradients of the three projections: a pixel's footprint (TextureFootprint) projected as each projection
+// maps positions to UV. [0]: across, [1]: along
+struct TriplanarGradients
+{
+    float2 x[2];
+    float2 y[2];
+    float2 z[2];
+};
+
 // A texture sampled with the three projections and blended
-float4 SampleTriplanar(int texture, float2 uvX, float2 uvY, float2 uvZ, float3 w, float4 fallback)
+float4 SampleTriplanar(int texture, float2 uvX, float2 uvY, float2 uvZ, float3 w, float4 fallback, TriplanarGradients g)
 {
     if (texture < 0)
         return fallback;
     float4 result = 0.0f;
-    if (w.x > 0.0f) result += SampleTexture(texture, uvX) * w.x;
-    if (w.y > 0.0f) result += SampleTexture(texture, uvY) * w.y;
-    if (w.z > 0.0f) result += SampleTexture(texture, uvZ) * w.z;
+    if (w.x > 0.0f) result += SampleTextureGrad(texture, uvX, g.x[0], g.x[1]) * w.x;
+    if (w.y > 0.0f) result += SampleTextureGrad(texture, uvY, g.y[0], g.y[1]) * w.y;
+    if (w.z > 0.0f) result += SampleTextureGrad(texture, uvZ, g.z[0], g.z[1]) * w.z;
     return result;
 }
 
-float3 UnpackLayerNormal(int texture, float2 uv, Material layer)
+float3 UnpackLayerNormal(int texture, float2 uv, Material layer, float2 gradAcross, float2 gradAlong)
 {
-    float3 t = SampleTexture(texture, uv).xyz * 2.0f - 1.0f;
+    float3 t = SampleTextureGrad(texture, uv, gradAcross, gradAlong).xyz * 2.0f - 1.0f;
     if (layer.uvRotation > 0.5f)
         t.y = -t.y; // DirectX convention
     t.xy *= layer.normalScale;
@@ -66,7 +75,7 @@ struct LayerSample
     float height;
 };
 
-LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w)
+LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w, TextureFootprint footprint)
 {
     // Each projection is mirrored on the negative side of its axis, so the textures read the right way round
     float3 axisSign = select(n < 0.0f, -1.0f, 1.0f);
@@ -75,14 +84,25 @@ LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w)
     float2 uvY = float2(p.x * axisSign.y, p.z);
     float2 uvZ = float2(-p.x * axisSign.z, p.y);
 
-    LayerSample s;
-    s.albedo = layer.baseColor.rgb * SampleTriplanar(layer.baseColorTexture, uvX, uvY, uvZ, w, float4(1.0f)).rgb;
+    // The footprint's two vectors through the same mappings
+    TriplanarGradients g;
+    float3 f[2] = { footprint.across * layer.uvScale.x, footprint.along * layer.uvScale.x };
+    [unroll]
+    for (int k = 0; k < 2; k++)
+    {
+        g.x[k] = float2(f[k].z * axisSign.x, f[k].y);
+        g.y[k] = float2(f[k].x * axisSign.y, f[k].z);
+        g.z[k] = float2(-f[k].x * axisSign.z, f[k].y);
+    }
 
-    float3 orm = SampleTriplanar(layer.metallicRoughnessTexture, uvX, uvY, uvZ, w, float4(1.0f, 1.0f, 0.0f, 1.0f)).rgb;
+    LayerSample s;
+    s.albedo = layer.baseColor.rgb * SampleTriplanar(layer.baseColorTexture, uvX, uvY, uvZ, w, float4(1.0f), g).rgb;
+
+    float3 orm = SampleTriplanar(layer.metallicRoughnessTexture, uvX, uvY, uvZ, w, float4(1.0f, 1.0f, 0.0f, 1.0f), g).rgb;
     s.roughness = saturate(layer.roughness * orm.g);
     s.metallic = saturate(layer.metallic * orm.b);
     s.occlusion = layer.occlusionTexture >= 0 ? lerp(1.0f, orm.r, saturate(layer.occlusionStrength)) : 1.0f;
-    s.height = SampleTriplanar(layer.emissiveTexture, uvX, uvY, uvZ, w, float4(0.5f)).r;
+    s.height = SampleTriplanar(layer.emissiveTexture, uvX, uvY, uvZ, w, float4(0.5f), g).r;
 
     // Normal maps per projection, combined with the surface normal ("whiteout" blend, after Ben Golus)
     s.normal = n;
@@ -92,7 +112,7 @@ LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w)
         float3 sum = 0.0f;
         if (w.x > 0.0f)
         {
-            float3 t = UnpackLayerNormal(layer.normalTexture, uvX, layer);
+            float3 t = UnpackLayerNormal(layer.normalTexture, uvX, layer, g.x[0], g.x[1]);
             t.x *= axisSign.x;
             t = float3(t.xy + n.zy, absN.x * t.z);
             t.z *= axisSign.x;
@@ -100,7 +120,7 @@ LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w)
         }
         if (w.y > 0.0f)
         {
-            float3 t = UnpackLayerNormal(layer.normalTexture, uvY, layer);
+            float3 t = UnpackLayerNormal(layer.normalTexture, uvY, layer, g.y[0], g.y[1]);
             t.x *= axisSign.y;
             t = float3(t.xy + n.xz, absN.y * t.z);
             t.z *= axisSign.y;
@@ -108,7 +128,7 @@ LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w)
         }
         if (w.z > 0.0f)
         {
-            float3 t = UnpackLayerNormal(layer.normalTexture, uvZ, layer);
+            float3 t = UnpackLayerNormal(layer.normalTexture, uvZ, layer, g.z[0], g.z[1]);
             t.x *= -axisSign.z;
             t = float3(t.xy + n.xy, absN.z * t.z);
             t.z *= axisSign.z;
@@ -120,8 +140,8 @@ LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w)
     return s;
 }
 
-// position, normal: terrain space, interpolated; blendUV: the vertex uv
-TerrainSurface EvaluateTerrain(Material terrain, float3 position, float3 normal, float2 blendUV)
+// position, normal: terrain space, interpolated; blendUV: the vertex uv; footprint: a pixel's, terrain space
+TerrainSurface EvaluateTerrain(Material terrain, float3 position, float3 normal, float2 blendUV, TextureFootprint footprint)
 {
     float4 weights = SampleTexture(terrain.baseColorTexture, blendUV);
     weights /= max(weights.x + weights.y + weights.z + weights.w, 1e-4f);
@@ -139,7 +159,7 @@ TerrainSurface EvaluateTerrain(Material terrain, float3 position, float3 normal,
         levels[i] = -1e9f;
         if (weights[i] > 0.004f)
         {
-            samples[i] = SampleLayer(gAllMaterials[terrain.layerMaterial + i], position, normal, w);
+            samples[i] = SampleLayer(gAllMaterials[terrain.layerMaterial + i], position, normal, w, footprint);
             levels[i] = samples[i].height + weights[i];
             top = max(top, levels[i]);
         }

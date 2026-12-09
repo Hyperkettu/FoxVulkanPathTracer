@@ -94,11 +94,43 @@ namespace Fox {
 			ImGui::SetItemTooltip("About mid grey: below 1 flatter, above 1 punchier");
 			ImGui::SliderFloat("Saturation", &image.saturation, 0.0f, 2.0f, "%.2f");
 			ImGui::SetItemTooltip("0: black and white; 1: as rendered; above 1: more colourful");
+			ImGui::SliderFloat("Bloom", &image.bloom, 0.0f, 0.5f, image.bloom > 0.0f ? "%.3f" : "off");
+			ImGui::SetItemTooltip("Bright light glows into its surroundings (lamps, the sun on water, glowing crystals).\n"
+				"How much of the image is that glow: 0.03 subtle, 0.1 strong, 0.3 dreamy");
 			if (ImGui::Button("Reset image")) {
 				image = Scene::ImageGrade{};
 			}
 			ImGui::SameLine();
 			ImGui::TextDisabled("Saved with the scene");
+
+			// The sky's image: any HDR (.hdr) under Textures, live, saved with the scene
+			ImGui::SeparatorText("Sky");
+			{
+				static std::vector<std::string> maps;
+				static double listedAt = -10.0;
+				if (ImGui::GetTime() - listedAt > 2.0) {
+					listedAt = ImGui::GetTime();
+					maps.clear();
+					std::error_code error;
+					for (auto it = std::filesystem::recursive_directory_iterator("Textures", error); !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
+						std::string extension = it->path().extension().string();
+						std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+						if (it->is_regular_file() && extension == ".hdr") {
+							maps.push_back(it->path().generic_string());
+						}
+					}
+					std::sort(maps.begin(), maps.end());
+				}
+				if (ImGui::BeginCombo("Environment map", environment.environmentMap.c_str())) {
+					for (const auto& map : maps) {
+						if (ImGui::Selectable(map.c_str(), map == environment.environmentMap)) environment.environmentMap = map;
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::SetItemTooltip("The image around the scene that lights it (an equirectangular .hdr under Textures)");
+				ImGui::SliderFloat("Sky brightness", &environment.environmentIntensity, 0.0f, 4.0f, "%.2f");
+				ImGui::SetItemTooltip("How much light the environment map gives (keys 9 and 0)");
+			}
 
 			// Time of day: the sun on its path, the moon at night, the sky darkening after sunset (live)
 			ImGui::SeparatorText("Time of day");

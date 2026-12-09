@@ -150,7 +150,9 @@ namespace Fox {
 
 					// --- Output ---
 					{ "output", "Material Output", "Output", "What the surface is: link a surface node here",
-						{ { "Material", M } }, {}, {} },
+						{ { "Material", M } }, {},
+						{ { "UV scroll", SettingKind::Vector2, glm::vec4(0), "",
+							"Slides the textures over the surface: UV per second along u and v (flowing water, lava, conveyor belts)", -2.0f, 2.0f } } },
 				};
 				return types;
 			}

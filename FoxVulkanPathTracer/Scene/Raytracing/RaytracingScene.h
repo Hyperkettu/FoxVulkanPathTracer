@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <vulkan/vulkan.h>
 #include <vector>
 #include <memory>
@@ -665,6 +666,7 @@ namespace Fox {
                 };
                 std::vector<TextureUpdate> textureUpdates;
                 std::vector<uint32_t> dirtyMaterials;
+                std::chrono::steady_clock::time_point scrollEpoch = std::chrono::steady_clock::now(); // Scrolling textures' clock
                 std::vector<std::unique_ptr<Fox::Graphics::Vulkan::Buffer>> editStaging; // Per frame in flight
                 std::vector<VkDeviceSize> editStagingSize;
                 VkBuffer editScratchBuffer = VK_NULL_HANDLE;

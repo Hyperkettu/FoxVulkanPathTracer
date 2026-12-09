@@ -98,7 +98,7 @@ namespace Fox {
 	}
 
 	namespace Graphics::Vulkan {
-		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PostProcessor::Grade, exposure, brightness, contrast, saturation)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PostProcessor::Grade, exposure, brightness, contrast, saturation, bloom)
 	}
 
 	namespace Animation {
@@ -320,7 +320,8 @@ namespace Fox {
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::TimeOfDay, enabled, hour, dayLength, runInEditor, latitude, dayOfYear, north,
 				sun, sunIntensity, sunColor, moonIntensity, moonColor, nightSky, nightTint, twilightTint, nightExposure)
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::Environment,
-				ground, terrain, groundHeight, groundMaterial, fog, clouds, layers, image, windDirection, ui, cullingGrid, cursor, timeOfDay)
+				ground, terrain, groundHeight, groundMaterial, fog, clouds, layers, image, windDirection, ui, cullingGrid, cursor, timeOfDay,
+				environmentMap, environmentIntensity)
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::CameraPose, position, target)
 
 			namespace {
@@ -551,6 +552,8 @@ namespace Fox {
 						{ "windSpeed", water.windSpeed }, { "windDirection", water.windDirection }, { "gust", water.gust },
 						{ "rain", water.rain }, { "dropSize", water.dropSize }, { "dropStrength", water.dropStrength },
 						{ "splashOnClick", water.splashOnClick },
+						{ "current", water.current }, { "inflow", water.inflow }, { "outflow", water.outflow },
+						{ "inflowRise", water.inflowRise }, { "outflowDrop", water.outflowDrop }, { "flowRadius", water.flowRadius },
 						{ "foam", water.foam }, { "foamLifetime", water.foamLifetime }, { "spray", water.spray },
 						{ "dropletSize", water.dropletSize }, { "sprayDroplets", water.sprayDroplets },
 					};
@@ -574,6 +577,12 @@ namespace Fox {
 					water.dropSize = j.value("dropSize", water.dropSize);
 					water.dropStrength = j.value("dropStrength", water.dropStrength);
 					water.splashOnClick = j.value("splashOnClick", water.splashOnClick);
+					water.current = j.value("current", water.current);
+					water.inflow = j.value("inflow", water.inflow);
+					water.outflow = j.value("outflow", water.outflow);
+					water.inflowRise = j.value("inflowRise", water.inflowRise);
+					water.outflowDrop = j.value("outflowDrop", water.outflowDrop);
+					water.flowRadius = j.value("flowRadius", water.flowRadius);
 					water.foam = j.value("foam", water.foam);
 					water.foamLifetime = j.value("foamLifetime", water.foamLifetime);
 					water.spray = j.value("spray", water.spray);

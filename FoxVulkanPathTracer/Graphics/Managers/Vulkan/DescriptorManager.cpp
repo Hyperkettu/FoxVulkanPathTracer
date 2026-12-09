@@ -63,10 +63,11 @@ namespace Fox {
 						descriptorSetBuilders[Fox::Graphics::Managers::Vulkan::Descriptor::BINDLESS_TEXTURES] = std::move(bindlessTextureArrayDescriptorSet);
 					}
 					{
-						// Tone mapping pass: binding 0 = the HDR image produced by the path tracer.
+						// Tone mapping pass: binding 0 = the HDR image produced by the path tracer, 1 = the bloom (PostProcessor).
 						auto toneMappingDescriptorSets = std::make_unique<Fox::Graphics::Vulkan::DescriptorSetBuilder>(device);
 						toneMappingDescriptorSets
 							->AddBinding(0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VkShaderStageFlagBits::VK_SHADER_STAGE_FRAGMENT_BIT)
+							.AddBinding(1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VkShaderStageFlagBits::VK_SHADER_STAGE_FRAGMENT_BIT)
 							.SetMaxSets(1)
 							.Build();
 

@@ -1,5 +1,7 @@
 #include "FoxRenderer.h"
 
+#include <filesystem>
+
 // Static member definitions
 std::unique_ptr<Fox::Graphics::Managers::Vulkan::TextureManager> Fox::Core::Singleton<Fox::Graphics::Managers::Vulkan::TextureManager>::instance = nullptr;
 std::once_flag Fox::Core::Singleton<Fox::Graphics::Managers::Vulkan::TextureManager>::initFlag;
@@ -33,10 +35,12 @@ namespace Fox {
 
 					Resize(extent);
 
-					const std::string environmentMapPath = "Textures/environment_map.hdr";
+					uploadQueue = graphicsQueue;
+					uploadPool = commandPool;
+					environmentMapPath = "Textures/environment_map.hdr";
 
 					ENVIRONMENT_MAP_TEXTURE_INDEX = AddBindlessTexture(
-						Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromFile(device, physicalDevice, commandPool, graphicsQueue, environmentMapPath));
+						Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromFile(device, physicalDevice, commandPool, graphicsQueue, environmentMapPath, true, false));
 
 					BuildEnvironmentSamplingTable(environmentMapPath, graphicsQueue, commandPool);
 
@@ -130,6 +134,30 @@ namespace Fox {
 					// Read by every light sample of every bounce: keep it in video memory
 					environmentSamplingTable = Fox::Graphics::Vulkan::ShaderStorageBuffer<Fox::Graphics::Vulkan::EnvironmentCell>::CreateDeviceLocal(
 						device, physicalDevice, commandPool, queue, "Environment Sampling Table", cells);
+				}
+
+				bool TextureManager::SetEnvironmentMap(const std::string& path, std::string& error) {
+					if (path == environmentMapPath) {
+						return true;
+					}
+					std::error_code missing;
+					if (path.empty() || !std::filesystem::is_regular_file(path, missing)) {
+						error = "No such environment map: " + path;
+						return false;
+					}
+					try {
+						auto texture = Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromFile(device, physicalDevice, uploadPool, uploadQueue, path, true, false);
+						// The table first: when it throws, the map shown stays as it was
+						BuildEnvironmentSamplingTable(path, uploadQueue, uploadPool);
+						bindlessTextureArray[ENVIRONMENT_MAP_TEXTURE_INDEX] = std::move(texture);
+					}
+					catch (const std::exception& e) {
+						error = e.what();
+						return false;
+					}
+					environmentMapPath = path;
+					UpdateEnvironment();
+					return true;
 				}
 
 				void TextureManager::Resize(VkExtent2D extent) {

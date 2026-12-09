@@ -180,6 +180,9 @@ namespace Fox {
                     CullingGrid cullingGrid;
                     MouseCursor cursor;
                     TimeOfDay timeOfDay;
+                    // The sky: an equirectangular HDR image lighting the scene from every direction, and how bright it is
+                    std::string environmentMap = "Textures/environment_map.hdr";
+                    float environmentIntensity = 1.0f;
                 };
 
                 // The sun a new scene starts with (an entity with a directional LightComponent)

@@ -152,6 +152,18 @@ static const float RAY_MAX_DISTANCE = 1e4f;
 // Ray helpers
 // ------------------------------------------------------------------------------------------------
 
+// The current ray's cone (texture level of detail, see TextureFootprint): its width where it starts (metres) and how
+// fast it widens (radians). A camera ray starts as a point widening by a pixel's angle; each hit carries the width on,
+// and rough surfaces spread it further (what a blurred reflection or a diffuse bounce sees needs less detail).
+static float gConeWidth = 0.0f;
+static float gConeSpread = 0.0f;
+
+// The angle one pixel spans
+float PixelSpreadAngle()
+{
+    return 2.0f * camera.tanHalfFov / max(camera.resolution.y, 1.0f);
+}
+
 // reorder: the rays of neighbouring threads go in unrelated directions (bounces after a diffuse or
 // rough hit). With shader execution reordering (FOX_SER, the raygen_ser variant, chosen when the
 // GPU supports it) the threads are first regrouped by what they hit, so the closest hit shader and
@@ -167,6 +179,8 @@ HitPayload TraceSurface(float3 origin, float3 direction, bool reorder = false, u
 
     HitPayload payload;
     payload.hitT = -1.0f;
+    payload.coneWidth = gConeWidth;
+    payload.coneSpread = gConeSpread;
 
 #if FOX_SER
     if (reorder) {
@@ -325,6 +339,8 @@ HitPayload RasterizedHit(uint2 pixel, float3 direction)
 {
     HitPayload payload;
     payload.hitT = -1.0f;
+    payload.coneWidth = 0.0f; // A camera ray
+    payload.coneSpread = PixelSpreadAngle();
     uint2 visible = gVisibility[pixel];
     if (visible.x == 0)
         return payload; // Nothing drawn: sky
@@ -357,7 +373,8 @@ HitPayload RasterizedHit(uint2 pixel, float3 direction)
     float hitT = max(dot(position - camera.camPos, direction), 0.0f);
 
     float3x3 objectToWorld = float3x3(instance.rows[0].xyz, instance.rows[1].xyz, instance.rows[2].xyz);
-    DescribeSurface(payload, info.submesh, primitive, barycentrics, objectToWorld, Inverse(objectToWorld), position, info.tlasInstance, hitT);
+    DescribeSurface(payload, info.submesh, primitive, barycentrics, objectToWorld, Inverse(objectToWorld), position, info.tlasInstance, hitT,
+        direction);
     return payload;
 }
 
@@ -602,6 +619,8 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
     int volumeBounce = 0;
     const bool media = VolumesOn();
     bool screenTraceable = false; // The hybrid path tracer: this ray leaves the first hit by reflection
+    gConeWidth = 0.0f; // From the camera
+    gConeSpread = PixelSpreadAngle();
     for (int segment = 0; segment <= MAX_BOUNCES + MAX_DELTA_EVENTS + MAX_VOLUME_BOUNCES; segment++)
     {
         // The first bounce: from the previous frame's image, where the screen shows what it hits
@@ -753,6 +772,11 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
         if (!scatter.isDelta)
             bounce++;
 
+        // The cone goes on from here, wider after a rough surface
+        gConeWidth += gConeSpread * hit.hitT;
+        if (!scatter.isDelta)
+            gConeSpread += 2.0f * hit.roughness * hit.roughness;
+
         origin = OffsetRayOrigin(position, geometricNormal, scatter.L);
         direction = scatter.L;
         screenTraceable = segment == 0 && hasFirstHit && camera.screenTraces != 0 && !media
@@ -828,6 +852,7 @@ PrimarySurface FindPrimarySurface(float3 origin, float3 direction, HitPayload fi
         float3 V = -direction;
         ApplyDecals(hit, position);
         pathLength += hit.hitT;
+        gConeWidth += gConeSpread * hit.hitT; // What it looks through or at in a mirror: as far again
         tint *= exp(-mediumAbsorption * hit.hitT);
 
         float3 geometricNormal, N;
@@ -920,6 +945,8 @@ void main()
 
     // Traced once (or, in the hybrid path tracer, read from the visibility buffer), used for both the G-buffer and
     // the paths through the same sub-pixel position
+    gConeWidth = 0.0f;
+    gConeSpread = PixelSpreadAngle();
     HitPayload primaryHit = camera.hybrid != 0 ? RasterizedHit(pixel, primaryDirection)
                                                : TraceSurface(camera.camPos, primaryDirection, false, INSTANCE_MASK_ALL);
 

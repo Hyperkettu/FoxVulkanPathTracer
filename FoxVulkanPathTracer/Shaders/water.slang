@@ -60,8 +60,16 @@ struct Constants
     uint frameIndex;
     float windSpeed;     // m/s
     float windAngle;     // Radians, where it blows to
+    float inflowX;       // A current: the surface held at inflowLevel (world y) around the inflow (metres from the
+    float inflowZ;       // corner) and at outflowLevel around the outflow, within flowRadius (0: no current)
+    float inflowLevel;
+    float outflowX;
+    float outflowZ;
+    float outflowLevel;
+    float flowRadius;
     float pad0;
     float pad1;
+    float pad2;
 };
 
 [[vk::push_constant]] ConstantBuffer<Constants> constants;
@@ -295,6 +303,21 @@ void main(uint3 id : SV_DispatchThreadID)
     }
     if (h > WET)
         h += constants.depthCorrection;
+
+    // A current: the inflow is topped up to its level and the outflow drained to its own, easing in over the radius
+    // (only where the bed is below the level: the ends are in the river, not on its banks)
+    if (constants.flowRadius > 0.0f)
+    {
+        float2 p = float2((i + 0.5f) * dx, (j + 0.5f) * dx);
+        float bed = gBed[id.x];
+        float ease = saturate(constants.dt * 4.0f);
+        float inflow = saturate(1.5f - 1.5f * length(p - float2(constants.inflowX, constants.inflowZ)) / constants.flowRadius);
+        if (inflow > 0.0f && constants.inflowLevel > bed)
+            h = lerp(h, constants.inflowLevel - bed, inflow * ease);
+        float outflow = saturate(1.5f - 1.5f * length(p - float2(constants.outflowX, constants.outflowZ)) / constants.flowRadius);
+        if (outflow > 0.0f && h > WET)
+            h = lerp(h, max(constants.outflowLevel - bed, 0.0f), outflow * ease);
+    }
     gDepthOut[id.x] = max(h, 0.0f);
 
 #elif PASS == 3
@@ -321,7 +344,8 @@ void main(uint3 id : SV_DispatchThreadID)
     vertex.normal = float4(normal, 0.0f);
     vertex.uv = float2((i + 0.5f) / W, (j + 0.5f) / D);
     vertex.padding = float2(wet ? gFoamIn[id.x] : 0.0f, 0.0f); // Foam, for the closest hit shader
-    vertex.tangent = float4(0.0f, 0.0f, 0.0f, 0.0f);
+    // The current (m/s, x and z), for the shading's flowing ripples (water has no normal map to need a tangent)
+    vertex.tangent = wet ? float4(CellVelocity(i, j), 0.0f, 0.0f) : float4(0.0f, 0.0f, 0.0f, 0.0f);
 
     uint index = constants.firstVertex + id.x;
     gPrevious[constants.firstPrevious + id.x] = float4(gVertices[index].position.xyz, 1.0f);

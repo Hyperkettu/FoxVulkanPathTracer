@@ -55,6 +55,10 @@ namespace Fox {
                     int normalTextureIndex = -1;
                     float normalScale = 1.0f;
 
+                    // Ambient occlusion (red channel); often the same image as the metallic-roughness one (ORM)
+                    int occlusionTextureIndex = -1;
+                    float occlusionStrength = 1.0f;
+
                     float transmissionFactor = 0.0f; // KHR_materials_transmission
                     float specularFactor = 1.0f;     // KHR_materials_specular
                     float ior = 1.5f;                // KHR_materials_ior
@@ -65,6 +69,8 @@ namespace Fox {
                     // KHR_texture_transform of the base colour texture, applied to all textures of the material
                     float uvScale[2] = { 1.0f, 1.0f };
                     float uvRotation = 0.0f;
+                    // The material's extras: "uvScroll": [u, v], UV per second (scrolling textures)
+                    float uvScroll[2] = { 0.0f, 0.0f };
 
                     int lightIndex = -1; // Index into the light list if this surface is also sampled as a light
                 };

@@ -19,5 +19,5 @@ void main(inout HitPayload payload, BuiltInTriangleIntersectionAttributes attrib
 
     DescribeSurface(payload, InstanceID() + GeometryIndex(), PrimitiveIndex(), barycentrics,
         (float3x3)ObjectToWorld3x4(), (float3x3)WorldToObject3x4(),
-        WorldRayOrigin() + WorldRayDirection() * RayTCurrent(), InstanceIndex(), RayTCurrent());
+        WorldRayOrigin() + WorldRayDirection() * RayTCurrent(), InstanceIndex(), RayTCurrent(), WorldRayDirection());
 }

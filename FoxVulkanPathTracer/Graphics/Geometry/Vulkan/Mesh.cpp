@@ -137,10 +137,15 @@ namespace Fox {
                         mat.metallicRoughnessTexture = textureMap[source.metallicRoughnessTextureIndex];
                         mat.normalTexture = textureMap[source.normalTextureIndex];
                         mat.emissiveTexture = textureMap[source.emissiveTextureIndex];
+                        mat.occlusionTexture = textureMap[source.occlusionTextureIndex];
+                        mat.occlusionStrength = source.occlusionStrength;
 
                         mat.uvScale[0] = source.uvScale[0];
                         mat.uvScale[1] = source.uvScale[1];
                         mat.uvRotation = source.uvRotation;
+                        // Scrolled in tiled UV, like the offset it gives
+                        mat.uvScroll[0] = source.uvScroll[0] * source.uvScale[0];
+                        mat.uvScroll[1] = source.uvScroll[1] * source.uvScale[1];
 
                         mat.lightIndex = lightMap[source.lightIndex];
 

@@ -23,9 +23,11 @@ namespace Fox {
 				float originZ, maxSpeed, depthCorrection, frameDt;
 				float foamAmount, foamLifetime, sprayAmount, dropletSize;
 				uint32_t particleCount, particleFirstVertex, particleFirstPrevious, frameIndex;
-				float windSpeed, windAngle, pad0, pad1;
+				float windSpeed, windAngle, inflowX, inflowZ;
+				float inflowLevel, outflowX, outflowZ, outflowLevel;
+				float flowRadius, pad0, pad1, pad2;
 			};
-			static_assert(sizeof(Constants) == 128, "Constants must match water.slang");
+			static_assert(sizeof(Constants) == 160, "Constants must match water.slang");
 
 			uint32_t Groups(uint32_t threads) {
 				return (threads + GROUP_SIZE - 1) / GROUP_SIZE;
@@ -193,6 +195,11 @@ namespace Fox {
 				volume *= static_cast<double>(grid.cellSize) * grid.cellSize;
 				const float wetArea = wet * grid.cellSize * grid.cellSize;
 				correction = wetArea > 0.0f ? static_cast<float>((initialVolume - volume) / wetArea) : 0.0f;
+				if (flowing) {
+					// Water comes and goes: the volume is what the current makes it (kept from here when it stops)
+					initialVolume = volume;
+					correction = 0.0f;
+				}
 				static const bool debug = SDL_getenv("FOX_WATER_DEBUG") != nullptr;
 				if (debug) {
 					std::cout << "Water: depth " << low << " .. " << high << ", volume " << volume << " of " << initialVolume << " m3, "
@@ -291,6 +298,14 @@ namespace Fox {
 			constants.frameIndex = frame;
 			constants.windSpeed = parameters.windSpeed;
 			constants.windAngle = parameters.windAngle;
+			constants.inflowX = parameters.inflow.x;
+			constants.inflowZ = parameters.inflow.y;
+			constants.inflowLevel = parameters.inflowLevel;
+			constants.outflowX = parameters.outflow.x;
+			constants.outflowZ = parameters.outflow.y;
+			constants.outflowLevel = parameters.outflowLevel;
+			constants.flowRadius = parameters.flowRadius;
+			flowing = parameters.flowRadius > 0.0f;
 
 			const uint32_t cells = grid.width * grid.depth;
 			const uint32_t faces = (grid.width + 1) * grid.depth + grid.width * (grid.depth + 1);

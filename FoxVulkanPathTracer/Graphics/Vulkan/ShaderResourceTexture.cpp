@@ -16,7 +16,8 @@ namespace Fox {
                 VkCommandPool commandPool,
                 VkQueue graphicsQueue,
                 const std::string& filename,
-                bool srgb)
+                bool srgb,
+                bool mipmaps)
             {
                 int width = 0, height = 0, channels = 0;
 
@@ -36,7 +37,7 @@ namespace Fox {
 
                     return LoadFromPixelData(device, physicalDevice, commandPool, graphicsQueue,
                         halfPixels.data(), static_cast<uint32_t>(width), static_cast<uint32_t>(height),
-                        VK_FORMAT_R16G16B16A16_SFLOAT, 4 * sizeof(uint16_t));
+                        VK_FORMAT_R16G16B16A16_SFLOAT, 4 * sizeof(uint16_t), mipmaps);
                 }
 
                 stbi_uc* pixels = stbi_load(filename.c_str(), &width, &height, &channels, STBI_rgb_alpha);
@@ -45,7 +46,7 @@ namespace Fox {
 
                 auto texture = LoadFromPixelData(device, physicalDevice, commandPool, graphicsQueue,
                     pixels, static_cast<uint32_t>(width), static_cast<uint32_t>(height),
-                    srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, 4);
+                    srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, 4, mipmaps);
 
                 stbi_image_free(pixels);
 
@@ -58,15 +59,26 @@ namespace Fox {
                 VkCommandPool commandPool,
                 VkQueue graphicsQueue,
                 const void* pixels, uint32_t width, uint32_t height,
-                VkFormat format, uint32_t bytesPerPixel)
+                VkFormat format, uint32_t bytesPerPixel, bool mipmaps)
             {
+                // A mip chain, made on the GPU by linear blits: where the format can be blitted and filtered
+                if (mipmaps) {
+                    VkFormatProperties properties{};
+                    vkGetPhysicalDeviceFormatProperties(physicalDevice, format, &properties);
+                    const VkFormatFeatureFlags needed = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_BLIT_DST_BIT
+                        | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+                    mipmaps = (properties.optimalTilingFeatures & needed) == needed;
+                }
+                const uint32_t levels = mipmaps ? MipLevelsFor(width, height) : 1u;
+
                 auto texture = std::make_unique<ShaderResourceTexture>(
                     device,
                     physicalDevice,
                     VkExtent3D{ width, height, 1 },
                     format,
-                    VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-                    VK_IMAGE_ASPECT_COLOR_BIT);
+                    VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | (levels > 1 ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0u),
+                    VK_IMAGE_ASPECT_COLOR_BIT,
+                    levels);
 
                 texture->width = width;
                 texture->height = height;
@@ -79,12 +91,15 @@ namespace Fox {
 
                 void* stagingBufferData = stagingBuffer.Map();
                 memcpy(stagingBufferData, pixels, static_cast<size_t>(imageSize));
+                if (levels > 1 && format == VK_FORMAT_R8G8B8A8_SRGB) {
+                    FillUnderTransparency(static_cast<uint8_t*>(stagingBufferData), width, height);
+                }
                 stagingBuffer.Unmap();
 
                 VkImageSubresourceRange subresource{};
                 subresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
                 subresource.baseMipLevel = 0;
-                subresource.levelCount = 1;
+                subresource.levelCount = levels;
                 subresource.baseArrayLayer = 0;
                 subresource.layerCount = 1;
 
@@ -113,17 +128,103 @@ namespace Fox {
                         stagingBuffer.Get(),
                         texture->image,
                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-                        region)
-                    .TransitionImageLayout(texture->image,
+                        region);
+                if (levels > 1) {
+                    RecordMipChain(cmdList.Get(), texture->image, width, height, levels, samplingStages);
+                }
+                else {
+                    cmdList.TransitionImageLayout(texture->image,
                         VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
                         subresource,
                         VK_PIPELINE_STAGE_TRANSFER_BIT,
-                        samplingStages)
-                    .End()
-                    .SubmitAndWait(graphicsQueue);
+                        samplingStages);
+                }
+                cmdList.End().SubmitAndWait(graphicsQueue);
 
                 return texture;
+            }
+
+            void ShaderResourceTexture::FillUnderTransparency(uint8_t* rgba, uint32_t width, uint32_t height) {
+                // The smaller levels average texels, the clear ones too: whatever colour a cut-out texture (leaves)
+                // holds under its clear texels would tint them (often black or a leftover colour). Filled with the
+                // average of the visible texels, they blend in instead.
+                const size_t count = static_cast<size_t>(width) * height;
+                uint64_t sum[3] = {}, visible = 0, clear = 0;
+                for (size_t i = 0; i < count; i++) {
+                    const uint8_t* p = rgba + i * 4;
+                    if (p[3] >= 128) {
+                        sum[0] += p[0]; sum[1] += p[1]; sum[2] += p[2];
+                        visible++;
+                    }
+                    else if (p[3] < 8) {
+                        clear++;
+                    }
+                }
+                if (visible == 0 || clear == 0) {
+                    return;
+                }
+                const uint8_t fill[3] = { static_cast<uint8_t>(sum[0] / visible), static_cast<uint8_t>(sum[1] / visible),
+                    static_cast<uint8_t>(sum[2] / visible) };
+                for (size_t i = 0; i < count; i++) {
+                    uint8_t* p = rgba + i * 4;
+                    if (p[3] < 8) {
+                        p[0] = fill[0]; p[1] = fill[1]; p[2] = fill[2];
+                    }
+                }
+            }
+
+            uint32_t ShaderResourceTexture::MipLevelsFor(uint32_t width, uint32_t height) {
+                uint32_t levels = 1;
+                for (uint32_t size = std::max(width, height); size > 1; size >>= 1) {
+                    levels++;
+                }
+                return levels;
+            }
+
+            void ShaderResourceTexture::RecordMipChain(VkCommandBuffer cmd, VkImage image, uint32_t width, uint32_t height, uint32_t levels,
+                VkPipelineStageFlags dstStages)
+            {
+                VkImageMemoryBarrier barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+                barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+                barrier.image = image;
+                barrier.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+
+                int32_t w = static_cast<int32_t>(width), h = static_cast<int32_t>(height);
+                for (uint32_t level = 1; level < levels; level++) {
+                    // The level above, just written: now the source
+                    barrier.subresourceRange.baseMipLevel = level - 1;
+                    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                    barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                    barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+
+                    const int32_t halfW = std::max(w / 2, 1), halfH = std::max(h / 2, 1);
+                    VkImageBlit blit{};
+                    blit.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, level - 1, 0, 1 };
+                    blit.srcOffsets[1] = { w, h, 1 };
+                    blit.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1 };
+                    blit.dstOffsets[1] = { halfW, halfH, 1 };
+                    vkCmdBlitImage(cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+
+                    // Done as a source: ready for the shaders
+                    barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+                    barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                    barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+                    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, dstStages, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+                    w = halfW;
+                    h = halfH;
+                }
+                // The last level was only written
+                barrier.subresourceRange.baseMipLevel = levels - 1;
+                barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+                barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+                barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+                barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+                vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, dstStages, 0, 0, nullptr, 0, nullptr, 1, &barrier);
             }
 
         } // namespace Vulkan

@@ -65,6 +65,11 @@ struct HitPayload
     uint instanceIndex;      // Acceleration structure instance that was hit (an object, see RayTracingScene)
     float3 skinnedMotion;    // Deforming (skinned) surfaces: previous minus current position, world space
     float occlusion;         // Ambient occlusion texture: 1 = open, 0 = fully occluded
+
+    // In: the ray's cone (Akenine-Moller's ray cones), for how much texture detail a hit can show: its width at the
+    // ray's origin (metres) and how fast it widens (radians). Both 0: the finest level
+    float coneWidth;
+    float coneSpread;
 };
 
 // Mirrors Fox::Graphics::Vulkan::Submesh (Vertex.h)
@@ -112,6 +117,9 @@ struct Material
     float occlusionStrength;
     float alphaCutoff;        // > 0: alpha tested (leaves), surfaces where base colour alpha < this are holes
     int layerMaterial;        // >= 0: terrain, its first layer material (see terrain.slang); -2: water (see water_waves.slang)
+
+    float2 uvOffset;          // Scrolling textures: where uvScroll has slid them by now (set every frame)
+    float2 uvScroll;          // Texture repeats per second (read on the CPU)
 };
 
 // Mirrors Fox::Graphics::Vulkan::Vertex (Vertex.h)
@@ -135,7 +143,56 @@ float4 SampleTexture(int index, float2 uv)
     return gTextures[NonUniformResourceIndex(index)].SampleLevel(uv, 0.0f);
 }
 
-// KHR_texture_transform: scale, then rotate (no offset)
+// --- Texture level of detail: a pixel's footprint where its ray cone meets a surface ---
+// Two vectors on the surface (world space) spanning what one pixel sees there: across the view (the cone's width)
+// and along it (stretched by how slanted the surface is). Texture samples take their UV gradients from them, so the
+// sampler picks the mip level and filters anisotropically as a rasterizer's would: distant and slanted textures are
+// filtered instead of aliasing into grain and shimmer.
+struct TextureFootprint
+{
+    float3 across;
+    float3 along;
+};
+
+// width: the cone's width at the hit; direction: the ray's; normal: the surface's (world)
+TextureFootprint MakeFootprint(float width, float3 direction, float3 normal)
+{
+    TextureFootprint f;
+    float3 across = cross(normal, direction);
+    if (dot(across, across) < 1e-10f)
+        across = abs(normal.y) < 0.9f ? cross(normal, float3(0.0f, 1.0f, 0.0f)) : cross(normal, float3(1.0f, 0.0f, 0.0f));
+    across = normalize(across);
+    float3 along = normalize(cross(across, normal));
+    float slant = max(abs(dot(normal, direction)), 0.06f); // At most ~16x longer than wide (the sampler's limit)
+    f.across = across * width;
+    f.along = along * (width / slant);
+    return f;
+}
+
+// A vector in a triangle's plane in UV: the triangle's edges e1, e2 (world) map to duv1, duv2
+float2 PlaneToUV(float3 v, float3 e1, float3 e2, float2 duv1, float2 duv2)
+{
+    float g11 = dot(e1, e1), g12 = dot(e1, e2), g22 = dot(e2, e2);
+    float det = g11 * g22 - g12 * g12;
+    if (abs(det) < 1e-20f)
+        return float2(0.0f, 0.0f);
+    float b1 = dot(v, e1), b2 = dot(v, e2);
+    float s = (g22 * b1 - g12 * b2) / det;
+    float t = (g11 * b2 - g12 * b1) / det;
+    return s * duv1 + t * duv2;
+}
+
+// A level finer than the footprint asks for: the denoiser (DLSS) gathers the jittered samples of many frames into a
+// pixel, which then sees the detail of several samples (the bias DLSS recommends for rasterized textures)
+static const float TEXTURE_LOD_SCALE = 0.5f; // 2^-1
+
+// Sampled with UV gradients (the footprint's): the mip level and anisotropic filtering they call for
+float4 SampleTextureGrad(int index, float2 uv, float2 gradientAcross, float2 gradientAlong)
+{
+    return gTextures[NonUniformResourceIndex(index)].SampleGrad(uv, gradientAcross * TEXTURE_LOD_SCALE, gradientAlong * TEXTURE_LOD_SCALE);
+}
+
+// KHR_texture_transform: scale, then rotate, then the scroll's offset
 float2 TransformUV(float2 uv, Material material)
 {
     uv *= material.uvScale;
@@ -147,7 +204,7 @@ float2 TransformUV(float2 uv, Material material)
         uv = float2(c * uv.x + s * uv.y, -s * uv.x + c * uv.y);
     }
 
-    return uv;
+    return uv + material.uvOffset;
 }
 
 

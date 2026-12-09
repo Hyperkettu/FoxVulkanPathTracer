@@ -850,6 +850,19 @@ namespace Fox {
 				ImGui::Checkbox("Splash where clicked", &water.splashOnClick);
 				ImGui::SetItemTooltip("In edit mode, a click on the water splashes it (instead of selecting)");
 
+				ImGui::SeparatorText("Current");
+				ImGui::Checkbox("Flows (river)", &water.current);
+				ImGui::SetItemTooltip("Water is held above the level where it flows in and below it where it flows out, so it runs from one end to the other along its bed");
+				if (water.current) {
+					ImGui::DragFloat2("Inflow (x, z)", &water.inflow.x, 0.1f, 0.0f, 0.0f, "%.1f m");
+					ImGui::SetItemTooltip("Where the water comes in: metres from the water's centre. Put it in the riverbed");
+					ImGui::DragFloat2("Outflow (x, z)", &water.outflow.x, 0.1f, 0.0f, 0.0f, "%.1f m");
+					ImGui::SliderFloat("Rise at inflow (m)", &water.inflowRise, 0.0f, 1.0f, "%.2f");
+					ImGui::SliderFloat("Drop at outflow (m)", &water.outflowDrop, 0.0f, 1.0f, "%.2f");
+					ImGui::SetItemTooltip("The fall from end to end drives the current: more is faster");
+					ImGui::SliderFloat("End radius (m)", &water.flowRadius, 0.25f, 10.0f, "%.2f");
+				}
+
 				ImGui::SeparatorText("Foam and spray");
 				ImGui::SliderFloat("Foam", &water.foam, 0.0f, 3.0f, "%.2f");
 				ImGui::SetItemTooltip("How much foam breaking and churning water makes: steep wave faces, converging flow, the shore, fast water, splashes");

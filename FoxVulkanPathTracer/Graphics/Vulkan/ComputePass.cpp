@@ -6,12 +6,16 @@ namespace Fox {
 
 		namespace Vulkan {
 
-			ComputePass::ComputePass(VkDevice device, const std::string& shaderPath, uint32_t storageImageCount, uint32_t setCount, uint32_t pushConstantSize)
-				: device(device), storageImageCount(storageImageCount), pushConstantSize(pushConstantSize)
+			ComputePass::ComputePass(VkDevice device, const std::string& shaderPath, uint32_t storageImageCount, uint32_t setCount, uint32_t pushConstantSize,
+				uint32_t sampledImageCount)
+				: device(device), storageImageCount(storageImageCount), sampledImageCount(sampledImageCount), pushConstantSize(pushConstantSize)
 			{
 				descriptors = std::make_unique<DescriptorSetBuilder>(device);
 				for (uint32_t binding = 0; binding < storageImageCount; binding++) {
 					descriptors->AddBinding(binding, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, VK_SHADER_STAGE_COMPUTE_BIT);
+				}
+				for (uint32_t i = 0; i < sampledImageCount; i++) {
+					descriptors->AddBinding(storageImageCount + i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_COMPUTE_BIT);
 				}
 				descriptors->SetMaxSets(setCount).Build();
 
@@ -63,16 +67,27 @@ namespace Fox {
 			}
 
 			void ComputePass::BindImages(uint32_t setIndex, const std::vector<VkImageView>& views) {
+				BindImages(setIndex, views, {}, VK_NULL_HANDLE);
+			}
+
+			void ComputePass::BindImages(uint32_t setIndex, const std::vector<VkImageView>& views, const std::vector<VkImageView>& sampledViews,
+				VkSampler sampler, VkImageLayout layout) {
+				if (sampledViews.size() != sampledImageCount) {
+					throw std::runtime_error("ComputePass::BindImages: sampled view count does not match the shader's binding count.");
+				}
 				if (views.size() != storageImageCount) {
 					throw std::runtime_error("ComputePass::BindImages: view count does not match the shader's binding count.");
 				}
 
 				DescriptorSet& set = sets[setIndex];
 				set.ClearWrites();
-				set.Reserve(storageImageCount); // The set keeps pointers into its info arrays, they must not reallocate
+				set.Reserve(storageImageCount + sampledImageCount); // The set keeps pointers into its info arrays, they must not reallocate
 
 				for (uint32_t binding = 0; binding < storageImageCount; binding++) {
 					set.SetStorageImage(binding, views[binding]);
+				}
+				for (uint32_t i = 0; i < sampledImageCount; i++) {
+					set.SetCombinedImageSampler(storageImageCount + i, sampledViews[i], sampler, layout);
 				}
 
 				set.Update();

@@ -209,7 +209,7 @@ namespace Fox {
 				Fox::Platform::Splash::SetStatus("Creating the ray tracing pipelines");
 				Managers::PipelineManager::Get().Initialize(device, physicalDevice, capabilities, shaderExecutionReordering);
 
-				postProcessor = std::make_unique<PostProcessor>(device);
+				postProcessor = std::make_unique<PostProcessor>(deviceContext);
 				overlay = std::make_unique<OverlayRenderer>(device, physicalDevice,
 					Managers::RenderPassManager::Get().GetPass(Managers::RenderPass::DEFAULT)->Get(), config.MAX_FRAMES_IN_FLIGHT);
 				BindGBuffer();
@@ -440,6 +440,8 @@ namespace Fox {
 				coreFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 				coreFeatures.pNext = &vulkan11Features;
 				coreFeatures.features.multiDrawIndirect = VK_TRUE;
+				// Textures are filtered anisotropically (ShaderResourceTexture)
+				coreFeatures.features.samplerAnisotropy = VK_TRUE;
 				// The software rasterizer: 64-bit atomic max on a buffer (depth and payload)
 				coreFeatures.features.shaderInt64 = VK_TRUE;
 				vulkan12Features.shaderBufferInt64Atomics = VK_TRUE;
@@ -1767,6 +1769,39 @@ if (!gbuffer) {
 					RefreshTextureDescriptors();
 					textureVersion = raytracingScene->GetTextureLibrary().GetVersion();
 				}
+
+				// The scene's sky: another environment map (a scene loaded, or picked in the editor), or its brightness
+				auto& textureManager = Managers::TextureManager::Get();
+				const auto& environment = raytracingScene->GetEnvironment();
+				if (environment.environmentMap != textureManager.GetEnvironmentMapPath() && environment.environmentMap != failedEnvironmentMap) {
+					vkDeviceWaitIdle(device);
+					std::string error;
+					if (textureManager.SetEnvironmentMap(environment.environmentMap, error)) {
+						failedEnvironmentMap.clear();
+						RefreshTextureDescriptors();
+						// The sampling table is a new buffer
+						for (auto& frameResource : frameResources) {
+							auto& set = frameResource->perFrameDescriptorSet;
+							set->ClearWrites();
+							set->Reserve(1);
+							set->SetStorageBuffer(12, textureManager.environmentSamplingTable->GetBufferUnique());
+							set->Update();
+						}
+						ResetHistory();
+						std::cout << "Environment map: " << environment.environmentMap << "\n";
+					}
+					else {
+						failedEnvironmentMap = environment.environmentMap; // Not tried again every frame
+						std::cout << "Environment map not loaded: " << error << "\n";
+					}
+				}
+				if (environment.environmentIntensity != Managers::TextureManager::ENVIRONMENT_MAP_INTENSITY) {
+					Managers::TextureManager::ENVIRONMENT_MAP_INTENSITY = std::max(0.0f, environment.environmentIntensity);
+					textureManager.UpdateEnvironment();
+					if (!dragging) {
+						ResetHistory();
+					}
+				}
 			}
 
 			void VulkanRHI::RefreshTextureDescriptors() {
@@ -2305,12 +2340,13 @@ if (!gbuffer) {
 
 				case SDL_SCANCODE_9:
 				case SDL_SCANCODE_0:
-					TextureManager::ENVIRONMENT_MAP_INTENSITY = std::max(0.0f, TextureManager::ENVIRONMENT_MAP_INTENSITY + (key == SDL_SCANCODE_0 ? 0.1f : -0.1f));
-					TextureManager::Get().UpdateEnvironment();
-					std::cout << "Environment map intensity: " << TextureManager::ENVIRONMENT_MAP_INTENSITY << "\n";
-					// The lighting changed: accumulated frames are stale
-					ResetHistory();
+				{
+					// The scene's own setting (saved with it); ApplySceneChanges passes it on
+					float& intensity = raytracingScene->GetEnvironment().environmentIntensity;
+					intensity = std::max(0.0f, intensity + (key == SDL_SCANCODE_0 ? 0.1f : -0.1f));
+					std::cout << "Environment map intensity: " << intensity << "\n";
 					break;
+				}
 
 				default:
 					break;

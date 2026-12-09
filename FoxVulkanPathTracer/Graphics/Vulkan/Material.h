@@ -59,6 +59,12 @@ namespace Fox {
 				// blended by the weights of the blend map in baseColorTexture (see Shaders/terrain.slang). -1 = not terrain.
 				int layerMaterial = -1;
 
+				// Scrolling textures (flowing water, lava, conveyor belts): every texture slides by uvScroll (texture
+				// repeats per second, after uvScale and uvRotation). The scene sets uvOffset from it every frame.
+				float uvOffset[2] = { 0.0f, 0.0f };
+				float uvScroll[2] = { 0.0f, 0.0f };
+				bool IsScrolling() const { return uvScroll[0] != 0.0f || uvScroll[1] != 0.0f; }
+
 				// Negative: soft (smoke, flames), each point there with the probability of its alpha (Shaders/common.slang)
 				bool IsAlphaTested() const { return alphaCutoff != 0.0f; }
 				bool IsAlphaSoft() const { return alphaCutoff < 0.0f; }
@@ -66,7 +72,7 @@ namespace Fox {
 				bool IsThinGlass() const { return transmission > 0.5f && ior <= 0.0f; }
 			};
 
-			static_assert(sizeof(Material) == 112, "Material layout must match common.slang");
+			static_assert(sizeof(Material) == 128, "Material layout must match common.slang");
 		}
 	}
 }

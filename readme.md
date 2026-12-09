@@ -21,13 +21,20 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
 * **Path Tracing** Iterative, unbiased path tracer with multiple importance sampling, Russian roulette and soft shadows.
 * **Physically Based Shading** Layered glTF metallic-roughness BSDF: GGX microfacet specular (visible-normal importance sampling,
   height-correlated Smith, multiple-scattering energy compensation) over an energy-conserving diffuse layer, plus thin glass.
-  Supports base colour, metallic-roughness, normal and emissive textures and `KHR_texture_transform`,
-  `KHR_materials_transmission`, `KHR_materials_specular`, `KHR_materials_emissive_strength`, `KHR_materials_ior`,
+  Supports base colour, metallic-roughness, normal, occlusion (also packed with metallic-roughness as one ORM image) and emissive textures and `KHR_texture_transform`, scrolling
+  textures (a material's `"uvScroll": [u, v]` extra, UV per second: flowing water, lava), `KHR_materials_transmission`, `KHR_materials_specular`, `KHR_materials_emissive_strength`, `KHR_materials_ior`,
   `KHR_materials_volume`.
+* **Texture filtering** Textures load with full mip chains (made on the GPU) and are filtered anisotropically. Each ray
+  carries a ray cone: a camera ray widens by a pixel's angle, rough bounces widen it further, and where it hits, its
+  footprint on the surface becomes the UV gradients of the texture samples (triplanar terrain layers included). Distant
+  and slanted ground is filtered instead of breaking into grain and shimmer, and reflections and bounce light read
+  coarser levels. The level is one finer than the footprint, since DLSS gathers several jittered samples into a
+  pixel. Cut-out textures (leaves) get the average visible colour under their clear texels, so their smaller levels
+  keep the leaf colour. Alpha tests still read the full-size level, so the cut-outs match the opacity micromaps.
 * **Refraction** Solid glass bends light where it enters and leaves, with exact dielectric Fresnel reflection, total
   internal reflection, rough (frosted) glass through GGX microfacets and coloured absorption inside (Beer–Lambert).
   The default scene (`Scenes/default.json`) has a glass ball in the foreground.
-* **Lighting** Importance-sampled HDR environment map, emissive quads as area lights, and light components: a sun with soft shadows, point, spot and area lights.
+* **Lighting** Importance-sampled HDR environment map (each scene picks its own), emissive quads as area lights, and light components: a sun with soft shadows, point, spot and area lights.
 * **Emissive surfaces** Every surface that glows lights its surroundings:
   * glTF models: `emissiveFactor` × `KHR_materials_emissive_strength` × the emissive map;
   * spheres: Inspector > **Emission**, **Emission strength** and **Emissive map**, or the **Lamp (glowing)** preset; saved with the scene.
@@ -44,6 +51,10 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
 * **Image grade** The Environment window's **Image** section sets exposure (stops, before the tone curve), then brightness,
   contrast (about mid grey) and saturation (against the luma) on the tone mapped image (`Shaders/tonemapping_frag.slang`).
   All four are saved with the scene (`"environment": { "image": { ... } }`), and **Reset image** brings back the neutral grade.
+* **Bloom** Bright light glows into its surroundings: lamps, crystals, the portal, sunlight on water. The image is halved
+  seven times and blurred back up (`Shaders/bloom.slang`, the filters of Call of Duty: Advanced Warfare), a lone bright
+  pixel of path tracing noise averaged away first so it cannot make a blotch. The **Bloom** slider in the Image section
+  says how much of the light is spread (0: off and free; 0.03 subtle, 0.2 dreamy); saved with the scene (`image.bloom`).
 * **GPU Profiler** Window > **GPU Profiler** (or F1 "gpu profiler") shows:
   * the GPU's busy time and the CPU frame time as graphs of the last 240 frames;
   * each pass's averaged GPU time from timestamp queries (skin, LOD select, clusters, instances, TLAS, trace, denoise, tonemap);
@@ -110,7 +121,7 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   * **Using them:** a **Material** component gives a model (every slot, or one per slot) or a sphere node materials in place of its own. Drag a material from the Content Browser onto an object in the view or the Hierarchy to add one. Edits show live.
   * **Scripts and MCP:** `Entity.Material.SetScalar("Wear", 0.5f)`, `Materials.SetColor("Water", "Tint", ...)`; MCP tools to create, edit, assign and tune materials.
 * **Particle effects** (Window > **Particle Editor**, see [Particle effects](#particle-effects)): **Create > Effects > <category> > <effect>**, or a **Particles** component on any entity.
-  * **Built-in effects:** fire, campfire, bonfire, torch, candle, embers, explosion, smoke, steam, dust puff, dust motes, ash, snow, rain, falling leaves, magic, magic orbs, portal, healing aura, fireworks, confetti, fountain, bubbles and sparks. Several are made of more than one emitter (a campfire is its flames, smoke and embers).
+  * **Built-in effects:** fire, campfire, bonfire, torch, candle, embers, explosion, smoke, steam, dust puff, dust motes, ash, snow, rain, falling leaves, magic, magic orbs, portal, healing aura, fireworks, confetti, fountain, bubbles, waterfall splash and sparks. Several are made of more than one emitter (a campfire is its flames, smoke and embers; a waterfall splash is its drops, fine spray, mist and foam spreading over the pool).
   * **Volumetric fire:** flames are a path traced emissive volume (a turbulent, flickering teardrop with licking tongues, glowing along each ray by a blackbody ramp), with flame sprites from a flipbook over it, smoke and embers.
   * **Custom emitters:** modules for emission (rate, bursts, cycles), shape, velocity, forces (gravity, drag, curl noise turbulence, vortex, attraction, wind), size and colour over life (curve and gradient editors), rendering (lit, glow, heat, liquid; billboard, stretched, flat, tumbling; flipbooks; soft alpha), collision and lights.
   * **Scripts and MCP:** `Entity.Particles.Burst(100)`, `Entity.Particles.Set("rate", 300f)`, `Effects.Spawn("Explosion", position)`; MCP tools to list, place, read, change, play, make and save effects.
@@ -420,6 +431,7 @@ Materials made of nodes, like Unreal's material editor: **Window > Material Edit
   * **Math:** add, subtract, multiply, divide, lerp, one minus, power, clamp, remap, min, max, abs.
   * **Utility:** desaturate, make / break colour, normal from height, blend normals.
   * **Surfaces:** Path Traced PBR, Glass, Tinted Glass, Frosted Glass, Water, Metal, Plastic, Emissive, Blend.
+  * **Material Output:** **UV scroll** slides every texture of the material over the surface (UV per second along u and v): flowing water, lava, conveyor belts. The scene moves it on every frame.
   * **Pins:** an unlinked input uses the value typed into the node, so base colour, roughness, metallic and the rest are constants or textures alike. Float, colour and vector pins convert into each other.
 * **Templates:** PBR, textured PBR, glass, tinted glass, frosted glass, water (noise made into wave normals), brushed steel, gold, plastic, emissive, diamond and ice.
 * **How it renders:** the path tracer has one material model, so a graph is compiled into it, not into a shader.
@@ -709,6 +721,14 @@ a third of a cell, so a frame takes a few. The grid's edges are walls. Rain drop
 mode (with **Splash where clicked** on) add dips with a ring around them, which the water carries away as waves. The
 volume is read back every second and what rounding took is put back, so the water level holds.
 
+**Current** (a river): with **Flows** on, the water is held **Rise** above its level around the **Inflow** and **Drop**
+below it around the **Outflow** (points in the riverbed, metres from the water's centre). The fall between them drives
+a real current along the bed, as fast as the slope and the bed's friction allow, round every bend. Water then comes
+and goes, so the volume is not held. The shading shows the current: ripples 20 cm to 3 m long, and thin streaks of
+bubbles drawn out along the flow, the more the faster it runs, both carried downstream. They are moved along the flow
+in two phases half a cycle apart, each fading out before it would stretch (a flow map). They show the motion from
+afar, where the wind's ripples are too fine to.
+
 **Look**: water is a dielectric with an index of refraction of 1.333. The path tracer reflects and refracts it by
 Fresnel and absorbs light along each path through it (**Colour in depth** after **Clarity** metres: shallow water
 looks clear, deep water blue-green), and the sun lights the bed through it. The wind's ripples finer than the
@@ -725,6 +745,7 @@ into roughness instead of flickering. The surface keeps where it was a frame ago
 | Wind, Wind towards, Gusts | The wind: its stress drives the flow, its gusts ruffle the surface, its ripples shade it |
 | Rain, Drop size, Drop strength | Raindrops per square metre and second |
 | Viscosity, Bed friction | How quickly motion smooths out, and how much the bed slows it (shallow water more) |
+| Flows, Inflow, Outflow, Rise, Drop, End radius | A current from the inflow to the outflow, driven by the fall between them |
 | Foam, Foam lifetime | How much foam breaking water makes; seconds for it to fade to a third |
 | Spray, Droplet size, Droplets in flight | How many droplets are thrown up, their radius, and room for them at once (0: none) |
 
@@ -747,6 +768,17 @@ depth range, volume and steps every second.
 Limits: a vertical wave front cannot break (the equations have one height per point: breaking shows as foam and spray
 instead), spray does not collide with objects, and light refracted through the surface is not focused into caustics on
 the bed.
+
+### Sky
+
+Each scene has its own environment map: the equirectangular HDR image around it that lights it from every direction.
+Pick it in the **Environment** window under **Sky** (every `.hdr` file under `Textures` is listed) and set its brightness
+there (keys `9` and `0` change it too). Both are saved with the scene (`environment.environmentMap` and
+`environment.environmentIntensity`) and switch when another scene opens. `Textures/environment_map.hdr` is the default;
+`Textures/sky/enchanted_twilight.hdr` is a violet twilight with stars, a moon and a gold glow on the horizon.
+
+`Scenes/enchanted_forest.json` uses it: a valley of blossoming trees, a glowing river with stone bridges and
+waterfalls, crystals, lanterns along the paths and a portal shrine on a cliff, lit by moonlight, fireflies and the portal.
 
 ### Time of day
 
