@@ -49,6 +49,8 @@ namespace Fox {
 					config.name = j.value("name", config.name);
 					config.scene = j.value("scene", config.scene);
 					config.fullscreen = j.value("fullscreen", config.fullscreen);
+					config.version = j.value("version", config.version);
+					config.splash = j.value("splash", config.splash);
 				}
 				catch (const std::exception& e) {
 					std::cout << GAME_CONFIG_FILE << ": " << e.what() << "\n";

@@ -1145,7 +1145,7 @@ namespace Fox {
 				add("publish_game", "Publish game",
 					"Makes the open scene, as it is now, into a game that runs without the editor (File > Publish Game): a folder with "
 					"the executable, its libraries and the assets the game uses (or all of them), and optionally a Windows installer "
-					"(Inno Setup 6) beside it. Replies when it is done, with what went in, what was left out and files the game names "
+					"(Inno Setup 6) beside it, with a splash image and icon of its own if given. Replies when it is done, with what went in, what was left out and files the game names "
 					"that are missing.",
 					Schema({ { "name", Prop("string", "The game's name (its executable's and folder's)") },
 						{ "folder", Prop("string", "Where it goes, from the project's folder, outside it (default ../Published/<name>)") },
@@ -1153,7 +1153,9 @@ namespace Fox {
 						{ "only_used_assets", Prop("boolean", "Only the assets the game uses (default true); false: every asset file") },
 						{ "installer", Prop("boolean", "Also a setup program (default false)") },
 						{ "version", Prop("string", "The installer's version (default 1.0.0)") },
-						{ "publisher", Prop("string", "The installer's publisher") } }, { "name" }),
+						{ "publisher", Prop("string", "The installer's publisher") },
+						{ "splash", Prop("string", "The splash screen's image (PNG, JPG...; from the project's folder or a full path; default: the Fox Engine logo)") },
+						{ "icon", Prop("string", "The game's icon: an .ico, or an image made into one (default: the Fox Engine icon)") } }, { "name" }),
 					false, [this](const json& args, Mcp::Reply reply) {
 						Fox::Editor::GamePublisher::Options options;
 						options.name = args.value("name", std::string("Game"));
@@ -1168,6 +1170,8 @@ namespace Fox {
 						options.installer = args.value("installer", false);
 						options.version = args.value("version", std::string("1.0.0"));
 						options.publisher = args.value("publisher", std::string());
+						options.splash = args.value("splash", std::string());
+						options.icon = args.value("icon", std::string());
 						std::string error;
 						if (!publisher.Publish(PublishContext(), options, error)) return reply(Mcp::Result::Error(error));
 						McpWait wait;

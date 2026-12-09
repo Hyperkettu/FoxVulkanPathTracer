@@ -19,9 +19,21 @@ namespace Fox {
 				SDL_Quit();
 			}
 
+			namespace {
+				constexpr const char* DEFAULT_SPLASH = "Textures/Fox Engine Logo.png";
+			}
+
 			bool Application::Initialize() {
 				// The splash screen while everything loads; the main window shows once its first frame is drawn (Run)
-				Fox::Platform::Splash::Show("Textures/Fox Engine Logo.png");
+				// A published game's own splash image, name and version, when it has them
+				const Fox::Platform::GameConfig& game = Fox::Platform::GetGameConfig();
+				if (game.enabled) {
+					Fox::Platform::Splash::Show(game.splash.empty() ? std::string(DEFAULT_SPLASH) : game.splash, game.name,
+						game.version.empty() ? std::string(" ") : "v" + game.version);
+				}
+				else {
+					Fox::Platform::Splash::Show(DEFAULT_SPLASH);
+				}
 				Fox::Platform::Splash::SetStatus("Starting");
 
 				// Fullscreen stays fullscreen when another window takes the focus (SDL's default minimizes it: a click that

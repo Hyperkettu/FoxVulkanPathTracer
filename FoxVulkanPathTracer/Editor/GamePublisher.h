@@ -24,6 +24,10 @@ namespace Fox {
 		//               (a prefab's, a material's textures, a .gltf's buffers and images), what the scripts name in
 		//               their strings, and what the engine itself loads (the environment map, the splash image, the
 		//               default font, the particle sprites when there are particles). Or every file of the asset folders.
+		//   Splash      the splash screen's image shown while the game loads (default: the engine's logo), from the project
+		//               or anywhere (then copied into the game's Splash folder); the game's name and version under it.
+		//   Icon        the executable's own icon (its icon resources rewritten in the copy), so Explorer, the taskbar,
+		//               shortcuts, Windows' installed apps and the installer show it: an .ico, or any image made into one.
 		//   Installer   optionally a Windows setup program for the game (Inno Setup 6), beside the game's folder: it
 		//               installs for the user, adds Start menu (and desktop) shortcuts and an entry in Windows' installed
 		//               apps to uninstall it from, and offers the .NET runtime's download when the game has scripts.
@@ -47,7 +51,9 @@ namespace Fox {
 				int preset = -1;                    // Of Context::presets; -1: the editor's
 				bool onlyUsedAssets = true;         // false: every file of the asset folders
 				bool installer = false;             // Also a setup program (needs Inno Setup 6)
-				std::string version = "1.0.0";      // The installer's
+				std::string version = "1.0.0";      // The game's: on its splash screen, and the installer's
+				std::string splash;                 // The splash screen's image (from the project's folder, or a full path); "": the engine's
+				std::string icon;                   // The executable's icon: an .ico or an image (PNG, JPG...); "": the engine's
 				std::string publisher;              // The installer's (shown in Windows' installed apps)
 			};
 
@@ -90,6 +96,9 @@ namespace Fox {
 				std::vector<std::filesystem::path> temporary; // The start scene's files, saved for it into the project
 				std::string innoSetup;                        // ISCC.exe; empty: no installer
 				std::string installerScript;                  // The .iss
+				std::string executable;                       // The game's executable (in output)
+				std::vector<uint8_t> icon;                    // Its icon (an .ico file's bytes); empty: the engine's
+				std::filesystem::path iconFile;               // The icon written out for the installer (removed after)
 				std::filesystem::path installerFile;          // The setup program it makes
 				Status summary;                               // What the result tells (asset counts, missing files)
 			};
@@ -100,6 +109,8 @@ namespace Fox {
 			char folder[512] = {};
 			char version[32] = "1.0.0";
 			char publisherName[64] = {};
+			char splash[512] = {};
+			char icon[512] = {};
 			bool fullscreen = true;
 			bool onlyUsedAssets = true;
 			bool installer = false;

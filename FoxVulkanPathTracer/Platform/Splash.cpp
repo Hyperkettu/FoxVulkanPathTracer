@@ -37,6 +37,8 @@ namespace Fox {
 					std::thread thread;
 					std::mutex mutex;
 					std::string status = "Starting";
+					std::string title = "Fox Engine";
+					std::string version;             // At the status line's right end
 					int dpi = 96;                    // The screen's (sizes in pixels are at 96 DPI, scaled by it)
 					std::atomic<HWND> window{ nullptr };
 					std::atomic<bool> open{ false };
@@ -131,7 +133,7 @@ namespace Fox {
 					HGDIOBJ oldFont = SelectObject(dc, s.font);
 					RECT line{ margin, s.imageHeight + MulDiv(8, s.dpi, 96), width - margin, s.imageHeight + MulDiv(32, s.dpi, 96) };
 					// The engine's version at the line's right end, what is loading before it
-					const char* version = "v" FOX_ENGINE_VERSION_STRING;
+					const char* version = s.version.c_str();
 					SIZE versionSize{};
 					GetTextExtentPoint32A(dc, version, static_cast<int>(std::strlen(version)), &versionSize);
 					DrawTextA(dc, version, -1, &line, DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
@@ -206,7 +208,9 @@ namespace Fox {
 					windowClass.lpfnWndProc = WindowProc;
 					windowClass.hInstance = instance;
 					windowClass.hCursor = LoadCursor(nullptr, IDC_APPSTARTING);
-					windowClass.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+					// The executable's icon (a published game's own: GamePublisher writes it into the executable)
+					windowClass.hIcon = LoadIcon(instance, MAKEINTRESOURCE(1));
+					if (!windowClass.hIcon) windowClass.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
 					windowClass.lpszClassName = "FoxEngineSplash";
 					RegisterClassA(&windowClass);
 
@@ -245,7 +249,7 @@ namespace Fox {
 					// Never activated (WS_EX_NOACTIVATE), clicks through it to what is under it (WS_EX_TRANSPARENT, a layered
 					// window's): the focus stays with what had it, then goes to the main window
 					HWND hwnd = CreateWindowExA(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_APPWINDOW | WS_EX_NOACTIVATE,
-						windowClass.lpszClassName, "Fox Engine",
+						windowClass.lpszClassName, s.title.c_str(),
 						WS_POPUP, (screenWidth - width) / 2, (screenHeight - height) / 2, width, height, nullptr, nullptr, instance, nullptr);
 					if (!hwnd) {
 						DeleteObject(s.font);
@@ -272,11 +276,13 @@ namespace Fox {
 				}
 			}
 
-			void Show(const std::string& imageFile) {
+			void Show(const std::string& imageFile, const std::string& title, const std::string& version) {
 				State& s = Get();
 				if (s.open) {
 					return;
 				}
+				s.title = title.empty() ? std::string("Fox Engine") : title;
+				s.version = version.empty() ? std::string("v" FOX_ENGINE_VERSION_STRING) : version;
 				int channels = 0;
 				stbi_uc* data = stbi_load(imageFile.c_str(), &s.sourceWidth, &s.sourceHeight, &channels, 4);
 				if (data) {
@@ -318,7 +324,7 @@ namespace Fox {
 				s.open = false;
 			}
 #else
-			void Show(const std::string&) {}
+			void Show(const std::string&, const std::string&, const std::string&) {}
 			void SetStatus(const std::string&) {}
 			void Close() {}
 #endif

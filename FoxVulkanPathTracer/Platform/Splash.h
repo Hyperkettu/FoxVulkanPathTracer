@@ -11,8 +11,10 @@ namespace Fox {
 		// stays hidden until its first frame is ready). Windows only; elsewhere these do nothing.
 		namespace Splash {
 
-			// Opens it with this image (a file path, relative to the working directory). Does nothing if it is open.
-			void Show(const std::string& imageFile);
+			// Opens it with this image (a file path, relative to the working directory; any size and proportions: the
+			// window takes its shape). title: the window's (the taskbar shows it); version: the text at the status line's
+			// right end ("": the engine's version). Does nothing if it is open.
+			void Show(const std::string& imageFile, const std::string& title = "Fox Engine", const std::string& version = "");
 
 			// The line under the logo ("Loading Models/cabin.glb"). Any thread.
 			void SetStatus(const std::string& status);

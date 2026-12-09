@@ -997,7 +997,15 @@ Saving while it plays saves the scene as it was when play started; loading a sce
 * **Name** names the game's window and its executable (`My Game.exe`).
 * **Folder** is where it goes, outside the project (default `../Published/<name>`, ignored by git). A game published
   there before is replaced; a folder with other files in it is refused.
+* **Version** is shown on its splash screen and goes into its installer.
 * **Fullscreen** and **Render preset** are how it starts; it keeps the editor's render pipeline.
+* **Splash image** is shown while the game loads, in place of the Fox Engine logo, with the game's name (as the
+  window's title) and version: a PNG, JPG, BMP or TGA of any size and shape (the splash window takes its proportions).
+  One from the project goes in with the assets; one from elsewhere (a full path) is copied into the game's `Splash/`.
+* **Icon** becomes the game's own: it is written into the published executable's icon resources, so Explorer, the
+  taskbar, the game's window and splash, shortcuts, Windows' installed apps and the installer all show it. An `.ico`
+  goes in as it is; an image (PNG...) is made into one in the sizes Windows uses (256 down to 16 pixels), padded to a
+  square with transparency.
 * **Only the assets the game uses** (on by default) copies just the files the level refers to, rather than every
   file of the asset folders. The start scene is read for the paths it holds (models, textures, terrain layers and
   heights, animations, sounds, prefabs, materials, particle effects, decals, cloth and tree textures), and so is every
@@ -1008,7 +1016,7 @@ Saving while it plays saves the scene as it was when play started; loading a sce
   loads assets by paths built at run time.
 * **Make an installer** also makes `<name> Setup <version>.exe` beside the game's folder, with
   [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`; the option is greyed out,
-  with **Look again**, until it is installed). **Version** and **Publisher** go into it. It installs for the current
+  with **Look again**, until it is installed). **Version** and **Publisher** go into it, and the game's icon is the setup program's. It installs for the current
   user without asking for administrator rights (`%LOCALAPPDATA%\Programs\<name>`), adds Start menu and optional
   desktop shortcuts and an uninstaller, offers to start the game when done, and, for a game with scripts, warns when
   the .NET runtime is missing. Each game gets an install id from its name, so a new version installs over the old one.
@@ -1020,7 +1028,7 @@ their `.blend` sources), scripts as `.cs`, compiled shaders, settings, the start
 with its terrain files) and `Game.json`. The copying runs on a thread of its own with a progress bar. `my_yard` makes
 a 70-asset-file game (286 MB) with 36 files left out, and a 289 MB installer.
 
-**From MCP:** `publish_game {name, folder, fullscreen, only_used_assets, installer, version, publisher}` publishes the
+**From MCP:** `publish_game {name, folder, fullscreen, only_used_assets, installer, version, publisher, splash, icon}` publishes the
 open scene the same way and answers when done, with the asset counts, the files left out, missing files and the
 installer's path.
 

@@ -3,6 +3,7 @@
 #include "FoxVulkanPathTracer/Editor/GamePublisher.h"
 #include "FoxVulkanPathTracer/Platform/GameConfig.h"
 #include "FoxVulkanPathTracer/Core/TinyGLTF/json.hpp"
+#include "FoxVulkanPathTracer/Core/TinyGLTF/stb_image_write.h"
 
 #include <algorithm>
 #include <cstring>
@@ -59,6 +60,231 @@ namespace Fox {
 				std::snprintf(text, sizeof(text), "%.1f MB", static_cast<double>(bytes) / (1024.0 * 1024.0));
 				return text;
 			}
+
+			// --- The game's icon ---
+
+			void AppendU16(std::vector<uint8_t>& out, uint32_t value) {
+				out.push_back(static_cast<uint8_t>(value & 0xff));
+				out.push_back(static_cast<uint8_t>((value >> 8) & 0xff));
+			}
+			void AppendU32(std::vector<uint8_t>& out, uint32_t value) {
+				AppendU16(out, value & 0xffff);
+				AppendU16(out, value >> 16);
+			}
+			uint32_t ReadU16(const uint8_t* p) { return p[0] | (p[1] << 8); }
+			uint32_t ReadU32(const uint8_t* p) { return ReadU16(p) | (ReadU16(p + 2) << 16); }
+
+			// One image of an .ico: its directory entry's fields and its data (PNG or a DIB)
+			struct IconImage {
+				uint8_t width = 0, height = 0, colors = 0; // 0: 256
+				uint16_t planes = 1, bitCount = 32;
+				std::vector<uint8_t> data;
+			};
+
+			// The images of an .ico file (false: not one)
+			bool ReadIco(const std::vector<uint8_t>& file, std::vector<IconImage>& images) {
+				images.clear();
+				if (file.size() < 6 || ReadU16(&file[0]) != 0 || ReadU16(&file[2]) != 1) return false;
+				const uint32_t count = ReadU16(&file[4]);
+				if (count == 0 || file.size() < 6 + count * 16) return false;
+				for (uint32_t i = 0; i < count; i++) {
+					const uint8_t* entry = &file[6 + i * 16];
+					const uint32_t bytes = ReadU32(entry + 8), offset = ReadU32(entry + 12);
+					if (bytes == 0 || offset > file.size() || bytes > file.size() - offset) return false;
+					IconImage image;
+					image.width = entry[0];
+					image.height = entry[1];
+					image.colors = entry[2];
+					image.planes = static_cast<uint16_t>(ReadU16(entry + 4));
+					image.bitCount = static_cast<uint16_t>(ReadU16(entry + 6));
+					image.data.assign(file.begin() + offset, file.begin() + offset + bytes);
+					images.push_back(std::move(image));
+				}
+				return true;
+			}
+
+			// A square RGBA image scaled to size x size: each pixel the average of the source pixels under it (weighted by
+			// their alpha, so transparent pixels do not darken the edges)
+			std::vector<uint8_t> ScaleSquare(const std::vector<uint8_t>& source, int sourceSize, int size) {
+				std::vector<uint8_t> out(static_cast<size_t>(size) * size * 4);
+				const double step = static_cast<double>(sourceSize) / size;
+				for (int y = 0; y < size; y++) {
+					const int y0 = static_cast<int>(y * step), y1 = std::max(y0 + 1, static_cast<int>((y + 1) * step));
+					for (int x = 0; x < size; x++) {
+						const int x0 = static_cast<int>(x * step), x1 = std::max(x0 + 1, static_cast<int>((x + 1) * step));
+						double sum[4] = {};
+						int count = 0;
+						for (int sy = y0; sy < std::min(y1, sourceSize); sy++) {
+							for (int sx = x0; sx < std::min(x1, sourceSize); sx++) {
+								const uint8_t* p = &source[(static_cast<size_t>(sy) * sourceSize + sx) * 4];
+								const double a = p[3] / 255.0;
+								sum[0] += p[0] * a; sum[1] += p[1] * a; sum[2] += p[2] * a; sum[3] += p[3];
+								count++;
+							}
+						}
+						uint8_t* d = &out[(static_cast<size_t>(y) * size + x) * 4];
+						const double alpha = count ? sum[3] / count : 0.0;
+						const double weight = alpha > 0.0 ? alpha / 255.0 * count : 1.0;
+						for (int c = 0; c < 3; c++) d[c] = static_cast<uint8_t>(std::clamp(sum[c] / weight + 0.5, 0.0, 255.0));
+						d[3] = static_cast<uint8_t>(std::clamp(alpha + 0.5, 0.0, 255.0));
+					}
+				}
+				return out;
+			}
+
+			// The game's icon as an .ico file's bytes: an .ico as it is, or an image (PNG, JPG, BMP, TGA...) made into one
+			// in the sizes Windows shows (256 down to 16 pixels, each a PNG), padded to a square with transparency
+			bool MakeIcon(const fs::path& file, std::vector<uint8_t>& ico, std::string& failure) {
+				std::ifstream in(file, std::ios::binary);
+				std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+				if (bytes.empty()) {
+					failure = "Cannot read the icon " + file.string() + ".";
+					return false;
+				}
+				std::vector<IconImage> images;
+				if (Lower(file.extension().string()) == ".ico") {
+					if (!ReadIco(bytes, images)) {
+						failure = file.string() + " is not an icon file (.ico).";
+						return false;
+					}
+					ico = std::move(bytes);
+					return true;
+				}
+				int width = 0, height = 0, channels = 0;
+				stbi_uc* pixels = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &width, &height, &channels, 4);
+				if (!pixels) {
+					failure = "The icon " + file.string() + " is not an image the engine reads (an .ico, PNG, JPG, BMP or TGA).";
+					return false;
+				}
+				// Centred on a transparent square
+				const int side = std::max(width, height);
+				std::vector<uint8_t> square(static_cast<size_t>(side) * side * 4, 0);
+				const int left = (side - width) / 2, top = (side - height) / 2;
+				for (int y = 0; y < height; y++) {
+					std::memcpy(&square[(static_cast<size_t>(y + top) * side + left) * 4], pixels + static_cast<size_t>(y) * width * 4, static_cast<size_t>(width) * 4);
+				}
+				stbi_image_free(pixels);
+
+				for (int size : { 256, 128, 64, 48, 32, 24, 16 }) {
+					const std::vector<uint8_t> scaled = ScaleSquare(square, side, size);
+					IconImage image;
+					image.width = image.height = static_cast<uint8_t>(size == 256 ? 0 : size);
+					stbi_write_png_to_func([](void* context, void* data, int length) {
+						auto* out = static_cast<std::vector<uint8_t>*>(context);
+						out->insert(out->end(), static_cast<uint8_t*>(data), static_cast<uint8_t*>(data) + length);
+					}, &image.data, size, size, 4, scaled.data(), size * 4);
+					if (image.data.empty()) {
+						failure = "Cannot make the icon from " + file.string() + ".";
+						return false;
+					}
+					images.push_back(std::move(image));
+				}
+				ico.clear();
+				AppendU16(ico, 0);
+				AppendU16(ico, 1);
+				AppendU16(ico, static_cast<uint32_t>(images.size()));
+				uint32_t offset = static_cast<uint32_t>(6 + images.size() * 16);
+				for (const IconImage& image : images) {
+					ico.push_back(image.width);
+					ico.push_back(image.height);
+					ico.push_back(image.colors);
+					ico.push_back(0);
+					AppendU16(ico, image.planes);
+					AppendU16(ico, image.bitCount);
+					AppendU32(ico, static_cast<uint32_t>(image.data.size()));
+					AppendU32(ico, offset);
+					offset += static_cast<uint32_t>(image.data.size());
+				}
+				for (const IconImage& image : images) ico.insert(ico.end(), image.data.begin(), image.data.end());
+				return true;
+			}
+
+#ifdef _WIN32
+			// Gives an executable another icon: its icon resources (the engine's, from FoxVulkanPathTracer.rc) replaced by
+			// those of an .ico, so Explorer, the taskbar, shortcuts and the windows (SDL's and the splash's take the
+			// executable's first icon) show it
+			bool SetExecutableIcon(const fs::path& executable, const std::vector<uint8_t>& ico, std::string& failure) {
+				std::vector<IconImage> images;
+				if (!ReadIco(ico, images)) {
+					failure = "The icon is not an icon file.";
+					return false;
+				}
+				// The icon resources there now, to remove: names (numbers, or text) and languages
+				struct Resource { LPCWSTR type; std::wstring name; WORD id = 0; WORD language = 0; };
+				struct Found { LPCWSTR type; std::vector<Resource> list; };
+				Found found;
+				if (HMODULE module = LoadLibraryExW(executable.c_str(), nullptr, LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE)) {
+					for (LPCWSTR type : { RT_GROUP_ICON, RT_ICON }) {
+						found.type = type;
+						EnumResourceNamesW(module, type, [](HMODULE module, LPCWSTR type, LPWSTR name, LONG_PTR parameter) -> BOOL {
+							auto* found = reinterpret_cast<Found*>(parameter);
+							Resource resource;
+							resource.type = found->type;
+							if (IS_INTRESOURCE(name)) resource.id = static_cast<WORD>(reinterpret_cast<ULONG_PTR>(name));
+							else resource.name = name;
+							struct Context { Found* found; Resource resource; } context{ found, resource };
+							EnumResourceLanguagesW(module, type, name, [](HMODULE, LPCWSTR, LPCWSTR, WORD language, LONG_PTR parameter) -> BOOL {
+								auto* context = reinterpret_cast<Context*>(parameter);
+								Resource resource = context->resource;
+								resource.language = language;
+								context->found->list.push_back(resource);
+								return TRUE;
+							}, reinterpret_cast<LONG_PTR>(&context));
+							return TRUE;
+						}, reinterpret_cast<LONG_PTR>(&found));
+					}
+					FreeLibrary(module);
+				}
+				// The new ones in the language of the old group (the one the program loads), else neutral
+				WORD language = MAKELANGID(LANG_NEUTRAL, SUBLANG_NEUTRAL);
+				for (const Resource& resource : found.list) {
+					if (resource.type == RT_GROUP_ICON) {
+						language = resource.language;
+						break;
+					}
+				}
+
+				HANDLE update = BeginUpdateResourceW(executable.c_str(), FALSE);
+				if (!update) {
+					failure = "Cannot change the icon of " + executable.string() + " (error " + std::to_string(GetLastError()) + ").";
+					return false;
+				}
+				bool ok = true;
+				for (const Resource& resource : found.list) {
+					const LPCWSTR name = resource.name.empty() ? MAKEINTRESOURCEW(resource.id) : resource.name.c_str();
+					ok = ok && UpdateResourceW(update, resource.type, name, resource.language, nullptr, 0);
+				}
+				// Each image an RT_ICON (numbered from 1), and the group naming them: resource 1, the program's icon
+				std::vector<uint8_t> group;
+				AppendU16(group, 0);
+				AppendU16(group, 1);
+				AppendU16(group, static_cast<uint32_t>(images.size()));
+				for (size_t i = 0; i < images.size() && ok; i++) {
+					const IconImage& image = images[i];
+					ok = UpdateResourceW(update, RT_ICON, MAKEINTRESOURCEW(i + 1), language, const_cast<uint8_t*>(image.data.data()),
+						static_cast<DWORD>(image.data.size()));
+					group.push_back(image.width);
+					group.push_back(image.height);
+					group.push_back(image.colors);
+					group.push_back(0);
+					AppendU16(group, image.planes);
+					AppendU16(group, image.bitCount);
+					AppendU32(group, static_cast<uint32_t>(image.data.size()));
+					AppendU16(group, static_cast<uint32_t>(i + 1));
+				}
+				ok = ok && UpdateResourceW(update, RT_GROUP_ICON, MAKEINTRESOURCEW(1), language, group.data(), static_cast<DWORD>(group.size()));
+				if (!ok) {
+					failure = "Cannot change the icon of " + executable.string() + " (error " + std::to_string(GetLastError()) + ").";
+					EndUpdateResourceW(update, TRUE); // Discarded
+					return false;
+				}
+				if (!EndUpdateResourceW(update, FALSE)) {
+					failure = "Cannot write the icon into " + executable.string() + " (error " + std::to_string(GetLastError()) + ").";
+					return false;
+				}
+				return true;
+			}
+#endif
 
 			// The asset folders a game reads (the rest of what it needs, scripts, shaders and settings, goes whole)
 			const std::vector<std::string>& AssetFolderNames() {
@@ -503,7 +729,26 @@ namespace Fox {
 			ImGui::InputText("Name", name, sizeof(name));
 			ImGui::InputText("Folder", folder, sizeof(folder));
 			ImGui::SetItemTooltip("Where the game goes (from the project's folder). Published there before: replaced.");
+			ImGui::InputText("Version", version, sizeof(version));
+			ImGui::SetItemTooltip("Shown on the splash screen; an installer's newer version installs over an older one (numbers and dots, e.g. 1.2.0)");
 			ImGui::TextDisabled("Start scene: %s (saved as it is now)", context.scenePath.empty() ? "the open scene" : context.scenePath.c_str());
+
+			ImGui::SeparatorText("Splash screen and icon");
+			auto fileField = [](const char* label, char* text, size_t size, const char* tooltip, const char* empty) {
+				ImGui::InputText(label, text, size);
+				ImGui::SetItemTooltip("%s", tooltip);
+				std::error_code fileError;
+				if (text[0] == '\0') ImGui::TextDisabled("%s", empty);
+				else if (!fs::is_regular_file(fs::path(text), fileError)) ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.35f, 1.0f), "Not found: %s", text);
+			};
+			fileField("Splash image", splash, sizeof(splash),
+				"Shown while the game loads, with the game's name and version under it: a PNG, JPG, BMP or TGA of any size "
+				"(the splash takes its proportions, up to two fifths of the screen's width). From the project's folder "
+				"(Textures/...) or a full path.", "Empty: the Fox Engine logo");
+			fileField("Icon", icon, sizeof(icon),
+				"The game's icon, written into its executable: Explorer, the taskbar, the window, shortcuts, Windows' installed "
+				"apps and the installer show it. An .ico as it is, or an image (PNG...) made into one in the sizes Windows uses: "
+				"square, 256 x 256 or more, looks best (others are padded with transparency).", "Empty: the Fox Engine icon");
 
 			ImGui::SeparatorText("Start-up");
 			ImGui::Checkbox("Fullscreen", &fullscreen);
@@ -540,8 +785,6 @@ namespace Fox {
 				if (ImGui::SmallButton("Look again")) innoSetup = FindInnoSetup();
 			}
 			if (installer) {
-				ImGui::InputText("Version", version, sizeof(version));
-				ImGui::SetItemTooltip("A newer version installs over an older one (numbers and dots, e.g. 1.2.0)");
 				ImGui::InputText("Publisher", publisherName, sizeof(publisherName));
 				ImGui::SetItemTooltip("Shown in Windows' installed apps (optional)");
 			}
@@ -557,6 +800,8 @@ namespace Fox {
 				options.installer = installer;
 				options.version = version;
 				options.publisher = publisherName;
+				options.splash = splash;
+				options.icon = icon;
 				std::string error;
 				if (!Publish(context, options, error)) {
 					std::lock_guard<std::mutex> lock(mutex);
@@ -665,6 +910,41 @@ namespace Fox {
 				}
 			}
 
+			// The splash image: one of the project's goes in with the assets, one from elsewhere into the game's Splash folder
+			std::string splashAsset;  // As Game.json names it
+			fs::path splashOutside;   // A file from outside the project
+			if (!options.splash.empty()) {
+				const fs::path file(options.splash);
+				int imageWidth = 0, imageHeight = 0, imageChannels = 0;
+				if (!fs::is_regular_file(file, error)) {
+					failure = "The splash image " + options.splash + " is not there.";
+					return false;
+				}
+				if (!stbi_info(file.string().c_str(), &imageWidth, &imageHeight, &imageChannels)) {
+					failure = "The splash image " + options.splash + " is not an image the engine reads (PNG, JPG, BMP or TGA).";
+					return false;
+				}
+				const fs::path absolute = fs::weakly_canonical(fs::absolute(file), error);
+				const fs::path inProject = fs::relative(absolute, project, error);
+				if (!inProject.empty() && !inProject.is_absolute() && inProject.native()[0] != L'.') {
+					splashAsset = inProject.generic_string();
+				}
+				else {
+					splashOutside = absolute;
+					splashAsset = "Splash/" + absolute.filename().generic_string();
+				}
+			}
+			// The icon, made now: a file that is not one is found before anything is copied
+			std::vector<uint8_t> iconData;
+			if (!options.icon.empty()) {
+#ifdef _WIN32
+				if (!MakeIcon(fs::path(options.icon), iconData, failure)) return false;
+#else
+				failure = "Games get an icon of their own on Windows only.";
+				return false;
+#endif
+			}
+
 			// The scene as it is now, saved where the game finds it (paths in scene files are from the game's folder:
 			// saved into the project, copied with its other files, then taken out of the project again)
 			const std::string startScene = "Scenes/Start/" + fileName + ".json";
@@ -750,7 +1030,8 @@ namespace Fox {
 				collector.Run();
 				// The engine's own: the environment map, the splash image, the font text falls back to
 				collector.AddIfThere("Textures/environment_map.hdr");
-				collector.AddIfThere("Textures/Fox Engine Logo.png");
+				if (splashAsset.empty()) collector.AddIfThere("Textures/Fox Engine Logo.png");
+				else if (splashOutside.empty()) collector.AddIfThere(splashAsset);
 				const std::string font = Fox::Text::DefaultFont();
 				if (!font.empty()) collector.AddIfThere(font);
 				assets = collector.files;
@@ -785,11 +1066,15 @@ namespace Fox {
 				plan.summary.assetBytes += plan.jobs[before].bytes;
 			}
 
+			if (!splashOutside.empty()) add(splashOutside, splashAsset);
+
 			// The game's start-up, and its render settings
 			nlohmann::json game;
 			game["name"] = gameName;
 			game["scene"] = startScene;
 			game["fullscreen"] = options.fullscreen;
+			game["version"] = options.version.empty() ? std::string("1.0.0") : options.version;
+			if (!splashAsset.empty()) game["splash"] = splashAsset;
 			nlohmann::json render;
 			const int presetIndex = options.preset < 0 ? context.preset : options.preset;
 			render["preset"] = context.presets.empty() ? std::string("Auto") : context.presets[std::clamp(presetIndex, 0, static_cast<int>(context.presets.size()) - 1)];
@@ -797,6 +1082,8 @@ namespace Fox {
 			plan.output = output;
 			plan.gameConfig = game.dump(2);
 			plan.renderSettings = render.dump(2);
+			plan.executable = exeName;
+			plan.icon = std::move(iconData);
 
 			// Its installer, beside its folder
 			if (options.installer) {
@@ -808,8 +1095,15 @@ namespace Fox {
 				const std::string outputName = fileName + " Setup" + (versionName.empty() ? std::string() : " " + versionName);
 				plan.innoSetup = innoSetupPath;
 				plan.installerFile = output.parent_path() / (outputName + ".exe");
+				// The setup program's own icon: the game's (written out for Inno Setup), else the engine's
+				fs::path setupIcon = project / "FoxEngine.ico";
+				if (!plan.icon.empty()) {
+					plan.iconFile = fs::temp_directory_path(error) / ("FoxPublish-" + fileName + ".ico");
+					std::ofstream(plan.iconFile, std::ios::binary).write(reinterpret_cast<const char*>(plan.icon.data()), static_cast<std::streamsize>(plan.icon.size()));
+					setupIcon = plan.iconFile;
+				}
 				plan.installerScript = InstallerScript(gameName, fileName, exeName, versionText, options.publisher, output,
-					output.parent_path(), outputName, project / "FoxEngine.ico", !scripts.empty());
+					output.parent_path(), outputName, setupIcon, !scripts.empty());
 			}
 
 			{
@@ -849,6 +1143,11 @@ namespace Fox {
 				bytesDone += job.bytes;
 				filesDone++;
 			}
+#ifdef _WIN32
+			if (failure.empty() && !plan.icon.empty()) {
+				SetExecutableIcon(output / plan.executable, plan.icon, failure);
+			}
+#endif
 			if (failure.empty()) {
 				std::ofstream(output / Fox::Platform::GAME_CONFIG_FILE) << plan.gameConfig << "\n";
 				fs::create_directories(output / "Settings", error);
@@ -890,6 +1189,8 @@ namespace Fox {
 				failure = "Installers are made on Windows only.";
 #endif
 			}
+
+			if (!plan.iconFile.empty()) fs::remove(plan.iconFile, error);
 
 			{
 				std::lock_guard<std::mutex> lock(mutex);
