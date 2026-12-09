@@ -256,7 +256,7 @@ namespace Fox {
 					return it->second;
 				}
 			}
-			std::ifstream in(file, std::ios::binary);
+			std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(file)), std::ios::binary);
 			if (!in) {
 				throw std::runtime_error("cannot open " + file);
 			}

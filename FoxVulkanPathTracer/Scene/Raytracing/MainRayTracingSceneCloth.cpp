@@ -115,16 +115,17 @@ namespace Fox {
 						break;
 					}
 				}
-				for (const auto& entry : std::filesystem::directory_iterator(albedoPath.parent_path(), ignored)) {
-					std::string name = entry.path().filename().string();
-					std::string ext = entry.path().extension().string();
+				for (const std::string& sibling : Fox::Core::Project::ListFiles(albedoPath.parent_path().generic_string(), false)) { // The project's and the engine's
+					const std::filesystem::path entry = std::filesystem::path(sibling);
+					std::string name = entry.filename().string();
+					std::string ext = entry.extension().string();
 					std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 					std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-					if ((ext != ".png" && ext != ".jpg" && ext != ".jpeg") || entry.path().generic_string() == albedoPath.generic_string()
+					if ((ext != ".png" && ext != ".jpg" && ext != ".jpeg") || sibling == albedoPath.generic_string()
 						|| name.rfind(prefix, 0) != 0) {
 						continue;
 					}
-					const std::string path = entry.path().generic_string();
+					const std::string path = sibling;
 					if (name.find("normal") != std::string::npos) maps.normal = path;
 					else if (name.find("rough") != std::string::npos) maps.roughness = path;
 					else if (name.find("metal") != std::string::npos) maps.metallic = path;

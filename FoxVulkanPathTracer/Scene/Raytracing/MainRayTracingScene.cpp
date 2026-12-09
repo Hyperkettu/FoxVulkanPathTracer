@@ -49,7 +49,7 @@ namespace Fox {
 				std::string error;
 				const Fox::Platform::GameConfig& game = Fox::Platform::GetGameConfig();
 				const std::string sceneFile = game.enabled && !game.scene.empty() ? game.scene : std::string(DEFAULT_SCENE_FILE);
-				if (std::filesystem::exists(sceneFile)) {
+				if (Fox::Core::Project::Exists(sceneFile)) {
 					CameraPose camera;
 					if (!LoadFromFile(sceneFile, camera, error)) {
 						std::cout << "Scene: " << error << "\n";
@@ -1313,17 +1313,17 @@ namespace Fox {
 					const std::string albedo = emitter.texture.empty() ? "Textures/vahtera/vahtera_leaf.png" : emitter.texture;
 					Fox::Scene::SurfaceTextures maps;
 					maps.albedo = albedo;
-					std::error_code ignored;
-					const std::filesystem::path folder = std::filesystem::path(albedo).parent_path();
-					for (const auto& entry : std::filesystem::directory_iterator(folder, ignored)) {
-						std::string name = entry.path().filename().string();
-						std::string ext = entry.path().extension().string();
+					const std::string folder = std::filesystem::path(albedo).parent_path().generic_string();
+					for (const std::string& sibling : Fox::Core::Project::ListFiles(folder, false)) { // The project's and the engine's
+						const std::filesystem::path entry = std::filesystem::path(sibling);
+						std::string name = entry.filename().string();
+						std::string ext = entry.extension().string();
 						std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 						std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-						if ((ext != ".png" && ext != ".jpg" && ext != ".jpeg") || entry.path().generic_string() == std::filesystem::path(albedo).generic_string()) {
+						if ((ext != ".png" && ext != ".jpg" && ext != ".jpeg") || sibling == std::filesystem::path(albedo).generic_string()) {
 							continue;
 						}
-						const std::string path = entry.path().generic_string();
+						const std::string path = sibling;
 						if (name.find("normal") != std::string::npos) maps.normal = path;
 						else if (name.find("rough") != std::string::npos) maps.roughness = path;
 						else if (name.find("metal") != std::string::npos) maps.metallic = path;

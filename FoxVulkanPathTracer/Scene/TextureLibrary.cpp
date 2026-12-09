@@ -49,7 +49,7 @@ namespace Fox {
 
 		GrayImage LoadGray(const std::string& path) {
 			int width = 0, height = 0, channels = 0;
-			stbi_us* data = stbi_load_16(path.c_str(), &width, &height, &channels, 1);
+			stbi_us* data = stbi_load_16(Fox::Core::Project::Resolve(path).c_str(), &width, &height, &channels, 1);
 			if (!data) {
 				throw std::runtime_error("Failed to load " + path);
 			}
@@ -94,7 +94,7 @@ namespace Fox {
 			std::vector<std::string> colourFiles, greyFiles;
 			for (const std::string& file : colour) {
 				const bool loaded = textures.count(file + "|srgb") || textures.count(file + "|linear");
-				if (!file.empty() && !loaded && !decoded.count(file) && !stbi_is_hdr(file.c_str())
+				if (!file.empty() && !loaded && !decoded.count(file) && !stbi_is_hdr(Fox::Core::Project::Resolve(file).c_str())
 					&& std::find(colourFiles.begin(), colourFiles.end(), file) == colourFiles.end()) {
 					colourFiles.push_back(file);
 				}
@@ -112,7 +112,7 @@ namespace Fox {
 				if (i < colourFiles.size()) {
 					RgbaImage& image = colourImages[i];
 					int channels = 0;
-					stbi_uc* data = stbi_load(colourFiles[i].c_str(), &image.width, &image.height, &channels, 4);
+					stbi_uc* data = stbi_load(Fox::Core::Project::Resolve(colourFiles[i]).c_str(), &image.width, &image.height, &channels, 4);
 					if (data) {
 						image.pixels.assign(data, data + static_cast<size_t>(image.width) * image.height * 4);
 						stbi_image_free(data);
@@ -157,7 +157,7 @@ namespace Fox {
 			RgbaImage image;
 			if (mask.empty()) {
 				int channels = 0;
-				stbi_uc* data = fill.empty() ? nullptr : stbi_load(fill.c_str(), &image.width, &image.height, &channels, 4);
+				stbi_uc* data = fill.empty() ? nullptr : stbi_load(Fox::Core::Project::Resolve(fill).c_str(), &image.width, &image.height, &channels, 4);
 				if (!data) {
 					throw std::runtime_error("Cannot read " + fill);
 				}
@@ -189,7 +189,7 @@ namespace Fox {
 			int fillWidth = 1, fillHeight = 1, maskWidth = 0, maskHeight = 0, channels = 0;
 			std::vector<uint8_t> pixels(4, 255);
 			if (!fill.empty()) {
-				stbi_uc* data = stbi_load(fill.c_str(), &fillWidth, &fillHeight, &channels, 4);
+				stbi_uc* data = stbi_load(Fox::Core::Project::Resolve(fill).c_str(), &fillWidth, &fillHeight, &channels, 4);
 				if (!data) {
 					throw std::runtime_error("Cannot read " + fill);
 				}
@@ -197,7 +197,7 @@ namespace Fox {
 				stbi_image_free(data);
 			}
 			int maskChannels = 0;
-			stbi_uc* alpha = stbi_load(mask.c_str(), &maskWidth, &maskHeight, &maskChannels, 4);
+			stbi_uc* alpha = stbi_load(Fox::Core::Project::Resolve(mask).c_str(), &maskWidth, &maskHeight, &maskChannels, 4);
 			if (!alpha) {
 				throw std::runtime_error("Cannot read " + mask);
 			}
@@ -298,7 +298,7 @@ namespace Fox {
 			}
 
 			int width = 0, height = 0, channels = 0;
-			stbi_uc* rgba = stbi_load(file.c_str(), &width, &height, &channels, 4);
+			stbi_uc* rgba = stbi_load(Fox::Core::Project::Resolve(file).c_str(), &width, &height, &channels, 4);
 			if (!rgba) {
 				throw std::runtime_error("Failed to load " + file);
 			}
@@ -342,15 +342,11 @@ namespace Fox {
 
 		std::vector<std::string> TextureLibrary::ListImages(const std::string& folder) {
 			std::vector<std::string> files;
-			std::error_code error;
-			for (const auto& entry : std::filesystem::recursive_directory_iterator(folder, error)) {
-				if (!entry.is_regular_file()) {
-					continue;
-				}
-				std::string extension = entry.path().extension().string();
+			for (const std::string& file : Fox::Core::Project::ListFiles(folder, true)) { // The project's and the engine's
+				std::string extension = std::filesystem::path(file).extension().string();
 				std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 				if (extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".tga" || extension == ".bmp") {
-					files.push_back(entry.path().generic_string());
+					files.push_back(file);
 				}
 			}
 			std::sort(files.begin(), files.end());

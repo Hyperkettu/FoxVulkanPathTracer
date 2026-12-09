@@ -338,7 +338,7 @@ namespace Fox {
 					HeightField field;
 
 					int width = 0, height = 0, channels = 0;
-					stbi_us* pixels = stbi_load_16(heightMap.file.c_str(), &width, &height, &channels, 1);
+					stbi_us* pixels = stbi_load_16(Fox::Core::Project::Resolve(heightMap.file).c_str(), &width, &height, &channels, 1);
 					if (!pixels) {
 						std::cerr << "Displacement: could not load height map " << heightMap.file << "\n";
 						return field;

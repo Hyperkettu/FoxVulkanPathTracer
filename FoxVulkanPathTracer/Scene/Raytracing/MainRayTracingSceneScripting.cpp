@@ -123,7 +123,7 @@ namespace Fox {
 					if (lower == "destructible pillar") return Id(scene->AddDestructible(p, Preset::Pillar));
 					if (lower == "destructible crate") return Id(scene->AddDestructible(p, Preset::Crate));
 					if (lower == "glass pane") return Id(scene->AddDestructible(p, Preset::GlassPane));
-					if (std::filesystem::exists(kind)) return Id(scene->AddModel(kind, false, p));
+					if (Fox::Core::Project::Exists(kind)) return Id(scene->AddModel(kind, false, p));
 					std::cout << "Scripts: Spawn(\"" << kind << "\"): not a kind of thing (ball, box, sphere, smoke, glowing smoke, agent, empty, destructible wall / pillar / crate, glass pane) or a model file\n";
 					return 0;
 				}

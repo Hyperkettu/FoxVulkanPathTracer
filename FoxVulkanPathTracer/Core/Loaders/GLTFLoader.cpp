@@ -189,9 +189,10 @@ namespace Fox {
                 loader.SetImageLoader(KeepEncoded, &encoded);
 
                 const bool isBinary = filename.size() >= 4 && filename.compare(filename.size() - 4, 4, ".glb") == 0;
+                    const std::string file = Fox::Core::Project::Resolve(filename); // The project's, else the engine's
                     bool loaded = isBinary
-                        ? loader.LoadBinaryFromFile(&model, &err, &warn, filename)
-                        : loader.LoadASCIIFromFile(&model, &err, &warn, filename);
+                        ? loader.LoadBinaryFromFile(&model, &err, &warn, file)
+                        : loader.LoadASCIIFromFile(&model, &err, &warn, file);
                     if (loaded) {
                         loaded = DecodeImages(model, encoded, err, warn);
                     }

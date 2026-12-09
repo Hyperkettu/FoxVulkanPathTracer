@@ -9,7 +9,8 @@ namespace Fox {
 	namespace Editor {
 
 		// The Content Browser (Window menu, or Ctrl+Space): the files the scene is made from, under Models/,
-		// Materials/, Scenes/, Textures/ and Fonts/ of the working directory.
+		// Materials/, Scenes/, Textures/ and Fonts/ of the project, and in a project of its own also the engine's
+		// built-in ones (marked "engine"; Copy into Project makes one the project's own, to change it).
 		//
 		//   Models (.glb / .gltf)  double-click, or right-click > Add to Scene: a new entity in front of the camera.
 		//                          Drag one onto an entity in the Hierarchy to add it as that entity's child.
@@ -53,6 +54,7 @@ namespace Fox {
 				std::string name;
 				Kind kind = Kind::Other;
 				uintmax_t size = 0;
+				bool engine = false; // The engine's (the project has none of that path)
 			};
 
 			void Scan();

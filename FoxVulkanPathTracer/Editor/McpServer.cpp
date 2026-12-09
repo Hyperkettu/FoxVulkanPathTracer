@@ -11,6 +11,7 @@
 #include "FoxVulkanPathTracer/Editor/McpServer.h"
 #include "FoxVulkanPathTracer/Core/TinyGLTF/json.hpp"
 #include "FoxVulkanPathTracer/Core/Version.h"
+#include "FoxVulkanPathTracer/Core/Project.h"
 
 #include <algorithm>
 #include <ctime>
@@ -151,7 +152,7 @@ namespace Fox {
 		McpServer::Settings McpServer::LoadSettings() {
 			Settings settings;
 			try {
-				std::ifstream in(SETTINGS_FILE);
+				std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(SETTINGS_FILE)));
 				if (in) {
 					const json j = json::parse(in, nullptr, true, true);
 					settings.enabled = j.value("enabled", settings.enabled);

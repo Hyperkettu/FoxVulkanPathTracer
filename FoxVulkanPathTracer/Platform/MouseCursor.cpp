@@ -75,7 +75,7 @@ namespace Fox {
 
 		bool MouseCursor::Make(const Request& request) {
 			int width = 0, height = 0, channels = 0;
-			stbi_uc* pixels = stbi_load(request.image.c_str(), &width, &height, &channels, 4);
+			stbi_uc* pixels = stbi_load(Fox::Core::Project::Resolve(request.image).c_str(), &width, &height, &channels, 4);
 			if (!pixels) {
 				error = "Cannot load " + request.image + (stbi_failure_reason() ? std::string(": ") + stbi_failure_reason() : std::string());
 				return false;

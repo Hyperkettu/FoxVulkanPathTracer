@@ -169,6 +169,7 @@ namespace Fox {
 				if (publishOpen) {
 					publisher.Draw(&publishOpen, PublishContext(), uiScale);
 				}
+				projectWindow.Draw(uiScale);
 				if (shell.IsOpen(Window::Log)) {
 					shell.Place(Window::Log, uiScale);
 					Fox::Editor::Log::Draw(shell.OpenFlag(Window::Log));
@@ -622,6 +623,19 @@ namespace Fox {
 				shell.Add("File/Save Scene As...", [&] { sceneEditor.RequestSaveAs(); }, "", true, -1, "file path");
 				shell.Separator("File");
 				shell.Add("File/Publish Game...", [this] { publishOpen = true; }, "", true, -1, "export build standalone release ship game exe");
+				shell.Separator("File");
+				// Projects: a game's own folder (Core/Project.h); opening one starts the editor again on it
+				shell.Add("File/New Project...", [this] { projectWindow.ShowNew(); }, "", true, -1, "create game folder repository git");
+				shell.Add("File/Open Project...", [this] { projectWindow.ShowOpen(); }, "", true, -1, "switch game folder repository");
+				for (const std::filesystem::path& recent : Fox::Core::Project::Recent()) {
+					if (recent == Fox::Core::Project::ProjectRoot()) continue;
+					std::string label = recent == Fox::Core::Project::EngineRoot() ? std::string("Fox Engine (samples)") : recent.filename().string();
+					std::replace(label.begin(), label.end(), '/', '-');
+					shell.Add("File/Open Recent/" + label, [recent] {
+						std::string message;
+						if (!Fox::Editor::ProjectWindow::Switch(recent, message)) std::cout << "Project: " << message << "\n";
+					}, "", true, -1, recent.string());
+				}
 				shell.Separator("File");
 				shell.Add("File/Quit", [] {
 					SDL_Event quit{};

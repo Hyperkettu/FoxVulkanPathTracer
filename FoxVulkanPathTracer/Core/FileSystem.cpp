@@ -5,7 +5,8 @@ namespace Fox {
 	namespace Core {
 
 		std::vector<char> FileSystem::ReadBinaryFile(const std::string& fileName) {
-			std::ifstream file(fileName, std::ios::ate | std::ios::binary);
+			// The project's file, else the engine's (shaders: always the engine's, unless a project has its own)
+			std::ifstream file(std::filesystem::path(Project::Resolve(fileName)), std::ios::ate | std::ios::binary);
 
 			if (!file.is_open()) {
 				throw std::runtime_error("Failed to open file!");
@@ -21,7 +22,7 @@ namespace Fox {
 		}
 
 		std::string FileSystem::ReadFile(const std::string& fileName) {
-			std::ifstream file(fileName);
+			std::ifstream file(std::filesystem::path(Project::Resolve(fileName)));
 			std::string line;
 			std::stringstream stringStream;
 

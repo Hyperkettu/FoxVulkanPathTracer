@@ -320,9 +320,15 @@ namespace Fox {
 			// Follows what the start scene and the scripts name: every string in a scene, prefab, material or effect
 			// file (and every string literal of a script) that is the path of a file under an asset folder is one, and
 			// those files are read in turn. A .gltf's buffers and images are named relative to it.
+			// A file of the project, or else of the engine (paths as in the project: relative, forward slashes)
+			bool IsAssetFile(const std::string& path) {
+				std::error_code error;
+				return fs::is_regular_file(fs::path(Fox::Core::Project::Resolve(path)), error);
+			}
+
 			class AssetCollector {
 			public:
-				std::set<std::string> files;   // From the project's folder, forward slashes
+				std::set<std::string> files;   // As the game names them (the project's, else the engine's), forward slashes
 				std::set<std::string> missing; // Named, not there
 
 				void Add(const std::string& file) {
@@ -346,11 +352,8 @@ namespace Fox {
 						ScanFile(file);
 					}
 					// What the engine loads itself, for what the game has
-					std::error_code error;
 					if (particles) {
-						for (auto it = fs::recursive_directory_iterator("Textures/particles", error); !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
-							if (it->is_regular_file()) files.insert(it->path().lexically_normal().generic_string());
-						}
+						for (const std::string& file : Fox::Core::Project::ListFiles("Textures/particles", true)) files.insert(file);
 						AddIfThere("Textures/vahtera/vahtera_leaf.png"); // Falling leaves
 					}
 					if (box) {
@@ -359,8 +362,7 @@ namespace Fox {
 				}
 
 				void AddIfThere(const std::string& file) {
-					std::error_code error;
-					if (fs::is_regular_file(file, error)) files.insert(file);
+					if (IsAssetFile(file)) files.insert(file);
 				}
 
 			private:
@@ -395,10 +397,10 @@ namespace Fox {
 					if (path.empty()) return;
 					std::error_code error;
 					if (path.find('/') != std::string::npos && InAssetFolder(path)) {
-						if (fs::is_regular_file(path, error)) {
+						if (IsAssetFile(path)) {
 							if (!SourceOnly(path)) Add(path);
 						}
-						else if (!fs::is_directory(path, error) && fs::path(path).has_extension()) {
+						else if (!fs::is_directory(fs::path(Fox::Core::Project::Resolve(path)), error) && fs::path(path).has_extension()) {
 							missing.insert(path);
 						}
 						return;
@@ -408,7 +410,7 @@ namespace Fox {
 						if (Lower(path) == "box") box = true;
 						for (const std::string& candidate : { "Materials/" + path + ".foxmat", "Effects/" + path + ".foxfx",
 							"Prefabs/" + path + ".prefab.json", "Scenes/" + path + ".json" }) {
-							if (fs::is_regular_file(candidate, error)) Add(candidate);
+							if (IsAssetFile(candidate)) Add(candidate);
 						}
 					}
 				}
@@ -430,7 +432,7 @@ namespace Fox {
 
 				void ScanFile(const std::string& file) {
 					const std::string extension = Lower(fs::path(file).extension().string());
-					const std::string text = ReadText(file);
+					const std::string text = ReadText(fs::path(Fox::Core::Project::Resolve(file)));
 					if (extension == ".cs") {
 						// String literals (regular and verbatim)
 						static const std::regex literal(R"re(@?"((?:[^"\\\n]|\\.)*)")re");
@@ -473,8 +475,7 @@ namespace Fox {
 									}
 								}
 								const std::string path = (folder / decoded).lexically_normal().generic_string();
-								std::error_code error;
-								if (fs::is_regular_file(path, error)) files.insert(path);
+								if (IsAssetFile(path)) files.insert(path);
 								else missing.insert(path);
 							}
 						}
@@ -1008,22 +1009,26 @@ namespace Fox {
 				}
 			}
 			error.clear();
-			for (auto it = fs::recursive_directory_iterator("Shaders", error); !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
-				if (it->is_regular_file() && Lower(it->path().extension().string()) == ".spv") add(it->path().lexically_normal(), it->path().lexically_normal());
+			// The engine's compiled shaders
+			const fs::path shaders = Fox::Core::Project::EnginePath("Shaders");
+			for (auto it = fs::recursive_directory_iterator(shaders, error); !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
+				if (it->is_regular_file() && Lower(it->path().extension().string()) == ".spv") add(it->path(), fs::path("Shaders") / fs::relative(it->path(), shaders));
 			}
 			error.clear();
-			for (const auto& entry : fs::directory_iterator("Settings", error)) {
-				const std::string file = entry.path().filename().string();
+			// The project's settings, and the engine's where it has none
+			for (const std::string& setting : Fox::Core::Project::ListFiles("Settings", false)) {
+				const std::string file = fs::path(setting).filename().string();
 				// Render.json is the game's own (written below); Mcp.json is the editor's AI agent server
-				if (entry.is_regular_file() && Lower(entry.path().extension().string()) == ".json" && file != "Render.json" && file != "Mcp.json") {
-					add(entry.path().lexically_normal(), entry.path().lexically_normal());
+				if (Lower(fs::path(setting).extension().string()) == ".json" && file != "Render.json" && file != "Mcp.json") {
+					add(fs::path(Fox::Core::Project::Resolve(setting)), fs::path(setting));
 				}
 			}
-			error.clear();
 
 			// The assets: those it uses, or all of them
+			// (What the level names is followed either way: it may be the engine's built-in assets, which "all of them"
+			// does not mean)
 			std::set<std::string> assets;
-			if (options.onlyUsedAssets) {
+			{
 				AssetCollector collector;
 				collector.Add(startScene);
 				for (const std::string& script : scripts) collector.Scan(script);
@@ -1037,7 +1042,7 @@ namespace Fox {
 				assets = collector.files;
 				plan.summary.missing.assign(collector.missing.begin(), collector.missing.end());
 			}
-			else {
+			if (!options.onlyUsedAssets) {
 				assets.insert(startScene);
 				for (const auto& file : plan.temporary) assets.insert(file.lexically_normal().generic_string());
 			}
@@ -1061,7 +1066,7 @@ namespace Fox {
 			}
 			for (const std::string& asset : assets) {
 				const size_t before = plan.jobs.size();
-				add(asset, asset);
+				add(fs::path(Fox::Core::Project::Resolve(asset)), fs::path(asset)); // The project's, else the engine's
 				plan.summary.assetFiles++;
 				plan.summary.assetBytes += plan.jobs[before].bytes;
 			}
@@ -1096,7 +1101,7 @@ namespace Fox {
 				plan.innoSetup = innoSetupPath;
 				plan.installerFile = output.parent_path() / (outputName + ".exe");
 				// The setup program's own icon: the game's (written out for Inno Setup), else the engine's
-				fs::path setupIcon = project / "FoxEngine.ico";
+				fs::path setupIcon = Fox::Core::Project::EnginePath("FoxEngine.ico");
 				if (!plan.icon.empty()) {
 					plan.iconFile = fs::temp_directory_path(error) / ("FoxPublish-" + fileName + ".ico");
 					std::ofstream(plan.iconFile, std::ios::binary).write(reinterpret_cast<const char*>(plan.icon.data()), static_cast<std::streamsize>(plan.icon.size()));

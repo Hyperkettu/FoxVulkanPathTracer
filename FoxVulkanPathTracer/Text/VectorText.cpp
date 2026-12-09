@@ -28,7 +28,7 @@ namespace Fox {
 			if (auto it = loaded.find(file); it != loaded.end()) {
 				return it->second;
 			}
-			std::ifstream in(file, std::ios::binary);
+			std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(file)), std::ios::binary);
 			if (!in) {
 				return nullptr;
 			}
@@ -152,12 +152,11 @@ namespace Fox {
 
 		std::vector<std::string> ListFonts(const std::string& folder) {
 			std::vector<std::string> files;
-			std::error_code error;
-			for (const auto& entry : std::filesystem::recursive_directory_iterator(folder, error)) {
-				std::string extension = entry.path().extension().string();
+			for (const std::string& file : Fox::Core::Project::ListFiles(folder, true)) { // The project's and the engine's
+				std::string extension = std::filesystem::path(file).extension().string();
 				std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-				if (entry.is_regular_file() && (extension == ".ttf" || extension == ".otf")) {
-					files.push_back(entry.path().generic_string());
+				if (extension == ".ttf" || extension == ".otf") {
+					files.push_back(file);
 				}
 			}
 			std::sort(files.begin(), files.end());

@@ -1617,7 +1617,7 @@ namespace Fox {
 				StopPlay(false);
 				json file;
 				try {
-					std::ifstream in(path);
+					std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(path)));
 					if (!in) {
 						error = "Cannot read " + path;
 						return false;
@@ -1726,7 +1726,7 @@ namespace Fox {
 					return found->second;
 				}
 				try {
-					std::ifstream in(file);
+					std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(file)));
 					const json j = json::parse(in, nullptr, true, true);
 					auto asset = std::make_shared<PrefabAsset>();
 					asset->entities = j.value("entities", json::array()).dump();
@@ -2067,11 +2067,9 @@ namespace Fox {
 
 			std::vector<std::string> MainRayTracingScene::ListPrefabs() const {
 				std::vector<std::string> files;
-				std::error_code failed;
-				for (const auto& entry : std::filesystem::directory_iterator(PREFAB_FOLDER, failed)) {
-					const std::string name = entry.path().filename().string();
-					if (name.size() > 12 && name.substr(name.size() - 12) == ".prefab.json") {
-						files.push_back(std::string(PREFAB_FOLDER) + "/" + name);
+				for (const std::string& file : Fox::Core::Project::ListFiles(PREFAB_FOLDER, false)) { // The project's and the engine's
+					if (file.size() > 12 && file.substr(file.size() - 12) == ".prefab.json") {
+						files.push_back(file);
 					}
 				}
 				std::sort(files.begin(), files.end());

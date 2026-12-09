@@ -70,15 +70,18 @@ namespace Fox {
 		void ContentBrowser::Scan() {
 			entries.clear();
 			std::error_code error;
-			for (const auto& item : std::filesystem::directory_iterator(folder, error)) {
+			// The project's and the engine's
+			auto add = [&](const std::string& path, bool directory) {
 				Entry entry;
-				entry.path = item.path().generic_string();
-				entry.name = item.path().filename().string();
-				const bool directory = item.is_directory(error);
+				entry.path = path;
+				entry.name = std::filesystem::path(path).filename().string();
 				entry.kind = KindOf(entry.path, directory);
-				entry.size = directory ? 0 : item.file_size(error);
+				entry.engine = Fox::Core::Project::FromEngine(path);
+				entry.size = directory ? 0 : std::filesystem::file_size(std::filesystem::path(Fox::Core::Project::Resolve(path)), error);
 				entries.push_back(std::move(entry));
-			}
+			};
+			for (const std::string& path : Fox::Core::Project::ListFolders(folder)) add(path, true);
+			for (const std::string& path : Fox::Core::Project::ListFiles(folder, false)) add(path, false);
 			// Folders first, then by name
 			std::sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) {
 				if ((a.kind == Kind::Folder) != (b.kind == Kind::Folder)) {
@@ -90,14 +93,7 @@ namespace Fox {
 		}
 
 		void ContentBrowser::DrawFolderTree(const std::string& path, int depth) {
-			std::vector<std::string> children;
-			std::error_code error;
-			for (const auto& item : std::filesystem::directory_iterator(path, error)) {
-				if (item.is_directory(error)) {
-					children.push_back(item.path().generic_string());
-				}
-			}
-			std::sort(children.begin(), children.end());
+			const std::vector<std::string> children = Fox::Core::Project::ListFolders(path); // The project's and the engine's
 
 			ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_OpenOnDoubleClick | ImGuiTreeNodeFlags_SpanAvailWidth;
 			if (children.empty()) {
@@ -282,12 +278,21 @@ namespace Fox {
 							if (ImGui::MenuItem("Copy Path")) {
 								ImGui::SetClipboardText(entry.path.c_str());
 							}
+							// An engine's file: the project's own from now on (to change it, or to keep the project whole)
+							if (entry.engine && entry.kind != Kind::Folder && ImGui::MenuItem("Copy into Project")) {
+								std::error_code copyError;
+								const std::filesystem::path target = std::filesystem::path(entry.path);
+								std::filesystem::create_directories(target.parent_path(), copyError);
+								std::filesystem::copy_file(std::filesystem::path(Fox::Core::Project::Resolve(entry.path)), target, copyError);
+								std::cout << (copyError ? "Cannot copy " + entry.path + ": " + copyError.message() : "Copied " + entry.path + " into the project") << "\n";
+								scanned = false;
+							}
 							ImGui::EndPopup();
 						}
 						ImGui::PopID();
 
 						ImGui::TableSetColumnIndex(1);
-						ImGui::TextDisabled("%s", KindTag(entry.kind));
+						ImGui::TextDisabled("%s%s", KindTag(entry.kind), entry.engine ? " engine" : "");
 						ImGui::TableSetColumnIndex(2);
 						if (entry.kind != Kind::Folder) {
 							ImGui::TextDisabled("%s", SizeText(entry.size).c_str());

@@ -1672,11 +1672,9 @@ namespace Fox {
 					listed = ImGui::GetTime();
 					files.clear();
 					for (const char* folder : { "Animations", "Models" }) {
-						std::error_code error;
-						if (!std::filesystem::is_directory(folder, error)) continue;
-						for (auto it = std::filesystem::recursive_directory_iterator(folder, error); !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
-							if (it->is_regular_file(error) && it->path().extension() == ".foxanim") {
-								files.push_back(it->path().generic_string());
+						for (const std::string& file : Fox::Core::Project::ListFiles(folder, true)) { // The project's and the engine's
+							if (std::filesystem::path(file).extension() == ".foxanim") {
+								files.push_back(file);
 							}
 						}
 					}

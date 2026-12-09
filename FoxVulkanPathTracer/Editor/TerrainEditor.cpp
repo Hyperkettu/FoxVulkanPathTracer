@@ -14,10 +14,9 @@ namespace Fox {
 			// Folders holding a set of ground textures (an albedo.png), with forward slashes
 			std::vector<std::string> ListTextureFolders(const std::string& root) {
 				std::vector<std::string> result;
-				std::error_code error;
-				for (const auto& entry : std::filesystem::recursive_directory_iterator(root, error)) {
-					if (entry.is_regular_file() && entry.path().filename() == "albedo.png") {
-						result.push_back(entry.path().parent_path().generic_string());
+				for (const std::string& file : Fox::Core::Project::ListFiles(root, true)) { // The project's and the engine's
+					if (std::filesystem::path(file).filename() == "albedo.png") {
+						result.push_back(std::filesystem::path(file).parent_path().generic_string());
 					}
 				}
 				std::sort(result.begin(), result.end());

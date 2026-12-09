@@ -744,7 +744,7 @@ namespace Fox {
 			void VulkanRHI::LoadRenderSettings() {
 				presetLoaded = true;
 				try {
-					std::ifstream in("Settings/Render.json");
+					std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve("Settings/Render.json")));
 					if (in) {
 						const nlohmann::json j = nlohmann::json::parse(in, nullptr, true, true);
 						const std::string name = j.value("preset", std::string("Auto"));

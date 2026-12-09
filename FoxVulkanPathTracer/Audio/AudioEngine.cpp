@@ -12,6 +12,7 @@
 #include "miniaudio.h"
 
 #include "AudioEngine.h"
+#include "FoxVulkanPathTracer/Core/Project.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -54,7 +55,7 @@ namespace Fox {
 					return 0;
 				}
 				std::error_code failed;
-				const std::filesystem::path path(file);
+				const std::filesystem::path path = std::filesystem::path(Fox::Core::Project::Resolve(file)); // The project's, else the engine's
 				const std::uintmax_t size = std::filesystem::file_size(path, failed);
 				if (failed) {
 					std::cout << "Audio: no sound file " << file << "\n";

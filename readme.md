@@ -215,7 +215,8 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
 2. Build. The Slang shaders in `FoxVulkanPathTracer/Shaders` are compiled to SPIR-V as part of the build
    (`Shaders/compile_shaders_slang.bat` does the same by hand).
 3. Run from Visual Studio. Assets are loaded relative to the project directory (`FoxVulkanPathTracer/`),
-   which is the default debugger working directory. `SDL2.dll` is picked up from the Vulkan SDK's `Bin` folder on `PATH`.
+   which is the default debugger working directory (the engine's own folder, with the demo scenes; a game of its own
+   lives in a project folder of its own: see [Projects](#projects)). `SDL2.dll` is picked up from the Vulkan SDK's `Bin` folder on `PATH`.
 
 `Debug` builds enable the Vulkan validation layers and print warnings and errors to the console.
 
@@ -1027,6 +1028,37 @@ component's values. When it stops:
   they are not generated again.
 
 Saving while it plays saves the scene as it was when play started; loading a scene stops play without restoring.
+
+### Projects
+
+A game can live in a folder of its own, a **project**, which can be a git repository of its own: its scenes, models,
+textures, materials, effects, prefabs, sounds, animations, fonts, scripts and settings, and nothing of the engine
+(`Core/Project.cpp`).
+
+* **Two roots.** The engine's folder holds its compiled shaders and its built-in assets (the sky, particle sprites,
+  the default tree and terrain textures, fonts, the demo models). The project's folder is the working directory, so
+  every path in scenes and settings is relative to it, and everything the editor writes goes there (scenes, prefabs,
+  materials, scripts, settings, `Editor.log`). A file is opened from the project if it has one of that path, else from
+  the engine's folder: a project uses the built-in assets without copying them, and overrides one by having its own
+  file of the same path (a sprite, a setting, even a shader).
+* **The lists** (Content Browser, model, texture, sound, font, animation, prefab, material and effect pickers, MCP's
+  `list_files`) show the project's files and the engine's together. In the Content Browser the engine's are marked
+  `engine`; right-click > **Copy into Project** makes one the project's own, to change it or to keep the project whole.
+* **File > New Project...** makes one in a folder (made if needed): `FoxProject.json` (its name), the asset folders, a
+  `.gitignore` (the editor's log, the MCP settings, start scenes being published, script build output, Blender
+  backups) and `Scripts/Scripts.csproj` for IntelliSense in an IDE. It starts empty: ground and sun, until a scene is
+  saved as `Scenes/default.json`.
+* **File > Open Project...** (a folder, or one of the recent ones) and **File > Open Recent** open another: the editor
+  starts again on it, so save the scene first. The window's title names the project.
+* **Starting on one:** `FoxVulkanPathTracer.exe --project <folder>`, or start the editor in the project's folder (it
+  has a `FoxProject.json`). Otherwise the engine's folder is the project, as before. The engine's folder is found by
+  its compiled shaders: the folder started in, the executable's folder (installed), or the source folder from the
+  build output (`x64/Release`).
+* **Publishing** a project's scene takes the engine's shaders and whichever built-in assets the game uses, with the
+  project's own files (**Only the assets the game uses** off: all of the project's files, and the built-in ones it
+  uses).
+* **From MCP:** `create_project {folder, name, open}` makes one (and with `open` starts the editor on it: the
+  connection ends). `get_scene_info` gives `project_folder` and `engine_folder`.
 
 ### Publishing a game
 

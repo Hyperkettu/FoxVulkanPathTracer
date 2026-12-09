@@ -135,6 +135,9 @@
     <ClCompile Include="Core\FileSystem.cpp">
       <Filter>Private\Core</Filter>
     </ClCompile>
+    <ClCompile Include="Core\Project.cpp">
+      <Filter>Private\Core</Filter>
+    </ClCompile>
     <ClCompile Include="Graphics\Vulkan\Buffer.cpp">
       <Filter>Private\Graphics\Vulkan</Filter>
     </ClCompile>
@@ -390,6 +393,9 @@
       <Filter>Public\Input</Filter>
     </ClInclude>
     <ClInclude Include="Core\Connection.h">
+      <Filter>Public\Core</Filter>
+    </ClInclude>
+    <ClInclude Include="Core\Project.h">
       <Filter>Public\Core</Filter>
     </ClInclude>
     <ClInclude Include="Core\Parallel.h">

@@ -80,6 +80,8 @@ int main(int argc, char* argv[]) {
     //
     // No console window: the program is a Windows (GUI) one, so none is opened for it, and nothing is written to one.
     const Fox::Platform::GameConfig& game = Fox::Platform::GetGameConfig();
+    // The engine's folder and the project's (the working directory from here on: see Core/Project.h)
+    Fox::Core::Project::SetUp(game.enabled);
     if (game.enabled) {
         LogTo("Game.log", false);
     }
@@ -87,8 +89,18 @@ int main(int argc, char* argv[]) {
         LogTo("Editor.log", true);
     }
     std::cout << FOX_ENGINE_NAME " " FOX_ENGINE_VERSION_STRING "\n";
+    if (!game.enabled) {
+        if (!Fox::Core::Project::SetUpProblem().empty()) {
+            std::cout << "Project: " << Fox::Core::Project::SetUpProblem() << "; the engine's folder is the project\n";
+        }
+        std::cout << "Project: " << Fox::Core::Project::ProjectRoot().string() << " (engine: "
+            << Fox::Core::Project::EngineRoot().string() << ")\n";
+    }
 
-    Fox::Platform::Vulkan::Application app(game.enabled ? game.name : std::string(FOX_ENGINE_NAME), 1280, 840);
+    // The editor's window names the project it has open (one of its own)
+    const std::string title = game.enabled ? game.name
+        : Fox::Core::Project::IsSeparate() ? Fox::Core::Project::Name() + " - " FOX_ENGINE_NAME : std::string(FOX_ENGINE_NAME);
+    Fox::Platform::Vulkan::Application app(title, 1280, 840);
 
     try {
         if (!app.Initialize()) {

@@ -247,7 +247,7 @@ namespace Fox {
 					status = "Give the material a name";
 					statusIsError = true;
 				}
-				else if (std::filesystem::exists(path, ec) || library.Graph(path)) {
+				else if (std::filesystem::exists(path, ec) || Fox::Core::Project::Exists(path) || library.Graph(path)) {
 					status = path + " already exists";
 					statusIsError = true;
 				}

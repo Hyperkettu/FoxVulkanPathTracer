@@ -20,9 +20,10 @@ namespace Fox {
                 bool mipmaps)
             {
                 int width = 0, height = 0, channels = 0;
+                const std::string file = Fox::Core::Project::Resolve(filename); // The project's, else the engine's
 
-                if (stbi_is_hdr(filename.c_str())) {
-                    float* pixels = stbi_loadf(filename.c_str(), &width, &height, &channels, STBI_rgb_alpha);
+                if (stbi_is_hdr(file.c_str())) {
+                    float* pixels = stbi_loadf(file.c_str(), &width, &height, &channels, STBI_rgb_alpha);
                     if (!pixels)
                         throw std::runtime_error("Failed to load HDR image: " + filename);
 
@@ -40,7 +41,7 @@ namespace Fox {
                         VK_FORMAT_R16G16B16A16_SFLOAT, 4 * sizeof(uint16_t), mipmaps);
                 }
 
-                stbi_uc* pixels = stbi_load(filename.c_str(), &width, &height, &channels, STBI_rgb_alpha);
+                stbi_uc* pixels = stbi_load(file.c_str(), &width, &height, &channels, STBI_rgb_alpha);
                 if (!pixels)
                     throw std::runtime_error("Failed to load texture image: " + filename);
 

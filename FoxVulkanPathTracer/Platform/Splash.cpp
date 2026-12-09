@@ -284,7 +284,7 @@ namespace Fox {
 				s.title = title.empty() ? std::string("Fox Engine") : title;
 				s.version = version.empty() ? std::string("v" FOX_ENGINE_VERSION_STRING) : version;
 				int channels = 0;
-				stbi_uc* data = stbi_load(imageFile.c_str(), &s.sourceWidth, &s.sourceHeight, &channels, 4);
+				stbi_uc* data = stbi_load(Fox::Core::Project::Resolve(imageFile).c_str(), &s.sourceWidth, &s.sourceHeight, &channels, 4);
 				if (data) {
 					s.source.assign(data, data + static_cast<size_t>(s.sourceWidth) * s.sourceHeight * 4);
 					stbi_image_free(data);

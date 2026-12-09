@@ -310,6 +310,7 @@ namespace Fox {
 				bool gameStarted = false;   // A published game: play started (on its first frame)
 				bool publishOpen = false;   // File > Publish Game
 				Fox::Editor::GamePublisher publisher;
+				Fox::Editor::ProjectWindow projectWindow; // File > New / Open Project
 				// What the publisher needs of the editor: the scene, the view, the render presets and pipeline
 				Fox::Editor::GamePublisher::Context PublishContext();
 				bool uiPointer = false; // Outside edit mode with UI buttons on the screen: a free pointer (right mouse looks)

@@ -141,6 +141,7 @@
   <ItemGroup>
     <ClCompile Include="Core\Connection.cpp" />
     <ClCompile Include="Core\FileSystem.cpp" />
+    <ClCompile Include="Core\Project.cpp" />
     <ClCompile Include="Core\Loaders\GLTFLoader.cpp" />
     <ClCompile Include="Core\Signal.cpp" />
     <ClCompile Include="Core\Singleton.cpp" />
@@ -353,6 +354,7 @@
     <ClCompile Include="Platform\Splash.cpp" />
     <ClCompile Include="Editor\EditorTheme.cpp" />
     <ClCompile Include="Editor\GamePublisher.cpp" />
+    <ClCompile Include="Editor\ProjectWindow.cpp" />
     <ClCompile Include="Editor\LogWindow.cpp" />
     <ClCompile Include="Platform\GameConfig.cpp" />
     <ClCompile Include="Platform\Vulkan\Application.cpp" />
@@ -385,6 +387,7 @@
     <ClInclude Include="Core\FileSystem.h" />
     <ClInclude Include="Core\Loaders\GLTFLoader.h" />
     <ClInclude Include="Core\Parallel.h" />
+    <ClInclude Include="Core\Project.h" />
     <ClInclude Include="Core\Signal.h" />
     <ClInclude Include="Core\Singleton.h" />
     <ClInclude Include="Core\Version.h" />
@@ -511,6 +514,7 @@
     <ClInclude Include="Platform\Splash.h" />
     <ClInclude Include="Editor\EditorTheme.h" />
     <ClInclude Include="Editor\GamePublisher.h" />
+    <ClInclude Include="Editor\ProjectWindow.h" />
     <ClInclude Include="Editor\LogWindow.h" />
     <ClInclude Include="Platform\GameConfig.h" />
     <ClInclude Include="Platform\Vulkan\Application.h" />

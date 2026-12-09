@@ -28,7 +28,7 @@ namespace Fox {
 					if (auto it = imageCache.find(file); it != imageCache.end()) return it->second;
 					std::shared_ptr<Image> image;
 					int w = 0, h = 0, channels = 0;
-					if (stbi_uc* data = file.empty() ? nullptr : stbi_load(file.c_str(), &w, &h, &channels, 4)) {
+					if (stbi_uc* data = file.empty() ? nullptr : stbi_load(Fox::Core::Project::Resolve(file).c_str(), &w, &h, &channels, 4)) {
 						image = std::make_shared<Image>();
 						image->width = w;
 						image->height = h;

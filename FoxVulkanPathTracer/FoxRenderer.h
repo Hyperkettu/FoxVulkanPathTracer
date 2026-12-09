@@ -39,6 +39,7 @@
 #include "FoxVulkanPathTracer/Core/Connection.h"
 #include "FoxVulkanPathTracer/Core/Signal.h"
 #include "FoxVulkanPathTracer/Core/Parallel.h"
+#include "FoxVulkanPathTracer/Core/Project.h"
 
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Vertex.h"
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Material.h"
@@ -161,6 +162,7 @@
 #include "FoxVulkanPathTracer/Editor/ParticleEditor.h"
 #include "FoxVulkanPathTracer/Editor/TerrainEditor.h"
 #include "FoxVulkanPathTracer/Editor/GamePublisher.h"
+#include "FoxVulkanPathTracer/Editor/ProjectWindow.h"
 #include "FoxVulkanPathTracer/Editor/LogWindow.h"
 #include "FoxVulkanPathTracer/Editor/McpServer.h"
 

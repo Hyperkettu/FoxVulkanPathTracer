@@ -67,14 +67,15 @@ namespace Fox {
 		}
 
 		bool InputActions::Load(const std::string& path, std::string& error) {
-			if (!std::filesystem::exists(path)) {
+			// The project's, else the engine's (saved into the project when changed)
+			if (!Fox::Core::Project::Exists(path)) {
 				*this = Defaults();
 				std::string ignored;
 				Save(path, ignored);
 				return true;
 			}
 			try {
-				std::ifstream in(path);
+				std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(path)));
 				const nlohmann::json file = nlohmann::json::parse(in, nullptr, true, true);
 				InputActions loaded;
 				for (const auto& entry : file.value("actions", nlohmann::json::array())) {

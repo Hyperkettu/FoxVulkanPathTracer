@@ -528,12 +528,11 @@ namespace Fox {
 
 			std::vector<std::string> MainRayTracingScene::ListSounds() const {
 				std::vector<std::string> files;
-				std::error_code failed;
-				for (const auto& entry : std::filesystem::recursive_directory_iterator("Sounds", failed)) {
-					std::string extension = entry.path().extension().string();
+				for (const std::string& file : Fox::Core::Project::ListFiles("Sounds", true)) { // The project's and the engine's
+					std::string extension = std::filesystem::path(file).extension().string();
 					std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 					if (extension == ".mp3" || extension == ".wav" || extension == ".flac") {
-						files.push_back(entry.path().generic_string());
+						files.push_back(file);
 					}
 				}
 				std::sort(files.begin(), files.end());

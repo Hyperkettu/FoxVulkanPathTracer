@@ -271,6 +271,7 @@ namespace Fox {
 						json info = {
 							{ "scene_file", sceneEditor.GetPath().empty() ? json(nullptr) : json(sceneEditor.GetPath()) },
 							{ "project_folder", std::filesystem::current_path().generic_string() },
+							{ "engine_folder", Fox::Core::Project::EngineRoot().generic_string() }, // Built-in assets, read where the project has none
 							{ "entities", graph.GetRegistry().GetEntityCount() },
 							{ "playing", scene.IsPlaying() },
 							{ "edit_mode", editMode },
@@ -327,7 +328,7 @@ namespace Fox {
 						std::filesystem::path path;
 						std::string error;
 						if (!ProjectPath(file, path, error)) return reply(Mcp::Result::Error(error));
-						if (!std::filesystem::exists(path)) return reply(Mcp::Result::Error("No such file: " + file));
+						if (!std::filesystem::exists(path) && !Fox::Core::Project::Exists(file)) return reply(Mcp::Result::Error("No such file: " + file));
 						if (raytracingScene->IsPlaying()) TogglePlay();
 						sceneEditor.Open(*raytracingScene, gizmo, file);
 						bool isError = false;
@@ -656,7 +657,7 @@ namespace Fox {
 						std::filesystem::path path;
 						std::string error;
 						if (!ProjectPath(file, path, error)) return reply(Mcp::Result::Error(error));
-						if (!std::filesystem::exists(path)) return reply(Mcp::Result::Error("No such file: " + file));
+						if (!std::filesystem::exists(path) && !Fox::Core::Project::Exists(file)) return reply(Mcp::Result::Error("No such file: " + file));
 						Entity parent;
 						if (args.contains("parent") && !args["parent"].is_null() && !resolve(args, "parent", parent, reply)) return;
 						glm::vec3 position;
@@ -1077,26 +1078,21 @@ namespace Fox {
 							std::string error;
 							if (!ProjectPath(f, path, error)) return reply(Mcp::Result::Error(error));
 							std::error_code failed;
-							if (!fs::is_directory(path, failed)) {
+							const std::string relativeFolder = RelativeToProject(path);
+							if (!fs::is_directory(path, failed) && !fs::is_directory(Fox::Core::Project::EnginePath(relativeFolder), failed)) {
 								if (!folder.empty()) return reply(Mcp::Result::Error("No such folder: " + f));
 								continue;
 							}
+							// The project's files and the engine's built-in ones (the project's where both have one)
 							json files = json::array();
-							auto take = [&](const fs::directory_entry& entry) {
-								if (!entry.is_regular_file() || total >= 2000) return;
-								const std::string relative = RelativeToProject(entry.path());
-								if (!pattern.empty() && Lower(relative).find(pattern) == std::string::npos) return;
+							for (const std::string& relative : Fox::Core::Project::ListFiles(relativeFolder, recursive)) {
+								if (total >= 2000) break;
+								if (!pattern.empty() && Lower(relative).find(pattern) == std::string::npos) continue;
 								// Blender's backups and editor caches are noise
-								const std::string extension = Lower(entry.path().extension().string());
-								if (extension.rfind(".blend1", 0) == 0) return;
+								const std::string extension = Lower(fs::path(relative).extension().string());
+								if (extension.rfind(".blend1", 0) == 0) continue;
 								files.push_back(relative);
 								total++;
-							};
-							if (recursive) {
-								for (const auto& entry : fs::recursive_directory_iterator(path, fs::directory_options::skip_permission_denied, failed)) take(entry);
-							}
-							else {
-								for (const auto& entry : fs::directory_iterator(path, failed)) take(entry);
 							}
 							if (!files.empty()) result[f] = files;
 						}
@@ -1111,6 +1107,7 @@ namespace Fox {
 						std::string error;
 						if (!ProjectPath(args.value("path", ""), path, error)) return reply(Mcp::Result::Error(error));
 						std::ifstream in(path, std::ios::binary);
+						if (!in) in.open(std::filesystem::path(Fox::Core::Project::Resolve(RelativeToProject(path))), std::ios::binary); // The engine's
 						if (!in) return reply(Mcp::Result::Error("Cannot read " + args.value("path", "")));
 						std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
 						if (text.size() > (1u << 20)) return reply(Mcp::Result::Error("Larger than 1 MB"));
@@ -1138,6 +1135,29 @@ namespace Fox {
 						const std::string content = args.value("content", "");
 						out << content;
 						reply(Mcp::Result::Text("Wrote " + std::to_string(content.size()) + " bytes to " + RelativeToProject(path)));
+					});
+
+				// --- Projects ---
+
+				add("create_project", "Create project",
+					"Makes a new game project in a folder of its own (File > New Project): FoxProject.json, the asset folders, a "
+					".gitignore and Scripts/Scripts.csproj. A project's files are its own; the engine's built-in assets are used "
+					"wherever it has no file of that path. With open, the editor then starts again on it: this connection ends, and "
+					"the new editor takes MCP connections once it has loaded (save the scene first).",
+					Schema({ { "folder", Prop("string", "The project's folder: a full path, outside the engine's folder (made if needed)") },
+						{ "name", Prop("string", "The project's name (default: the folder's)") },
+						{ "open", Prop("boolean", "Open it now (default false)") } }, { "folder" }),
+					false, [replyJson](const json& args, Mcp::Reply reply) {
+						const std::filesystem::path folder(args.value("folder", ""));
+						std::string error;
+						if (!Fox::Core::Project::Create(folder, args.value("name", ""), error)) return reply(Mcp::Result::Error(error));
+						json result = { { "folder", std::filesystem::weakly_canonical(std::filesystem::absolute(folder)).generic_string() } };
+						if (args.value("open", false)) {
+							std::string message;
+							if (!Fox::Editor::ProjectWindow::Switch(folder, message)) return reply(Mcp::Result::Error(message));
+							result["opening"] = true;
+						}
+						replyJson(reply, result);
 					});
 
 				// --- Publishing ---

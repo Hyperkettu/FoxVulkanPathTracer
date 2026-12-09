@@ -10,15 +10,11 @@ namespace Fox {
 
 		std::vector<std::string> SceneEditor::ListModels(const std::string& folder) {
 			std::vector<std::string> files;
-			std::error_code error;
-			for (const auto& entry : std::filesystem::recursive_directory_iterator(folder, error)) {
-				if (!entry.is_regular_file()) {
-					continue;
-				}
-				std::string extension = entry.path().extension().string();
+			for (const std::string& file : Fox::Core::Project::ListFiles(folder, true)) { // The project's and the engine's
+				std::string extension = std::filesystem::path(file).extension().string();
 				std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
 				if (extension == ".glb" || extension == ".gltf") {
-					files.push_back(entry.path().generic_string());
+					files.push_back(file);
 				}
 			}
 			std::sort(files.begin(), files.end());
@@ -116,12 +112,11 @@ namespace Fox {
 				if (ImGui::GetTime() - listedAt > 2.0) {
 					listedAt = ImGui::GetTime();
 					maps.clear();
-					std::error_code error;
-					for (auto it = std::filesystem::recursive_directory_iterator("Textures", error); !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
-						std::string extension = it->path().extension().string();
+					for (const std::string& file : Fox::Core::Project::ListFiles("Textures", true)) { // The project's and the engine's
+						std::string extension = std::filesystem::path(file).extension().string();
 						std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-						if (it->is_regular_file() && extension == ".hdr") {
-							maps.push_back(it->path().generic_string());
+						if (extension == ".hdr") {
+							maps.push_back(file);
 						}
 					}
 					std::sort(maps.begin(), maps.end());

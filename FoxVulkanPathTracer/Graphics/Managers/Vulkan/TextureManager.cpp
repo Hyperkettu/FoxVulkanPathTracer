@@ -49,7 +49,7 @@ namespace Fox {
 
 				void TextureManager::BuildEnvironmentSamplingTable(const std::string& path, VkQueue queue, VkCommandPool commandPool) {
 					int width = 0, height = 0, channels = 0;
-					float* pixels = stbi_loadf(path.c_str(), &width, &height, &channels, STBI_rgb);
+					float* pixels = stbi_loadf(Fox::Core::Project::Resolve(path).c_str(), &width, &height, &channels, STBI_rgb);
 					if (!pixels) {
 						throw std::runtime_error("Failed to load environment map: " + path);
 					}
@@ -141,7 +141,7 @@ namespace Fox {
 						return true;
 					}
 					std::error_code missing;
-					if (path.empty() || !std::filesystem::is_regular_file(path, missing)) {
+					if (path.empty() || !std::filesystem::is_regular_file(std::filesystem::path(Fox::Core::Project::Resolve(path)), missing)) {
 						error = "No such environment map: " + path;
 						return false;
 					}

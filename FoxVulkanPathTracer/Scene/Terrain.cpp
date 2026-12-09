@@ -76,7 +76,7 @@ namespace Fox {
 		TerrainLayer TerrainLayer::FromFolder(const std::string& folder) {
 			auto file = [&](const char* name) {
 				const std::string path = folder + "/" + name;
-				return std::filesystem::exists(path) ? path : std::string();
+				return Fox::Core::Project::Exists(path) ? path : std::string();
 			};
 			TerrainLayer layer;
 			layer.name = std::filesystem::path(folder).filename().string();
@@ -101,13 +101,9 @@ namespace Fox {
 
 		std::vector<std::string> TerrainLayer::AvailableFolders() {
 			std::vector<std::string> folders;
-			std::error_code error;
-			for (const auto& entry : std::filesystem::directory_iterator(TERRAIN_TEXTURE_FOLDER, error)) {
-				if (entry.is_directory(error)) {
-					const std::string folder = std::string(TERRAIN_TEXTURE_FOLDER) + "/" + entry.path().filename().string();
-					if (IsCompleteFolder(folder)) {
-						folders.push_back(folder);
-					}
+			for (const std::string& folder : Fox::Core::Project::ListFolders(TERRAIN_TEXTURE_FOLDER)) { // The project's and the engine's
+				if (IsCompleteFolder(folder)) {
+					folders.push_back(folder);
 				}
 			}
 			std::sort(folders.begin(), folders.end());
@@ -587,7 +583,7 @@ namespace Fox {
 		}
 
 		bool Terrain::LoadHeights(const std::string& path, std::string& error) {
-			std::ifstream in(path, std::ios::binary);
+			std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(path)), std::ios::binary);
 			uint32_t magic = 0;
 			int32_t resolution = 0;
 			in.read(reinterpret_cast<char*>(&magic), sizeof(magic));
@@ -639,11 +635,11 @@ namespace Fox {
 			int size = 0;
 			for (size_t map = 0; map < maps && map < paths.size(); map++) {
 				std::error_code exists;
-				if (map > 0 && !std::filesystem::is_regular_file(paths[map], exists)) {
+				if (map > 0 && !std::filesystem::is_regular_file(std::filesystem::path(Fox::Core::Project::Resolve(paths[map])), exists)) {
 					continue; // Layers added since the scene was saved
 				}
 				int width = 0, height = 0, channels = 0;
-				stbi_uc* pixels = stbi_load(paths[map].c_str(), &width, &height, &channels, STBI_rgb_alpha);
+				stbi_uc* pixels = stbi_load(Fox::Core::Project::Resolve(paths[map]).c_str(), &width, &height, &channels, STBI_rgb_alpha);
 				if (!pixels) {
 					error = "Cannot read " + paths[map];
 					return false;

@@ -442,13 +442,9 @@ namespace Fox {
 
 			std::vector<std::string> ListFiles() {
 				std::vector<std::string> files;
-				std::error_code ec;
-				if (!std::filesystem::is_directory(FOLDER, ec)) {
-					return files;
-				}
-				for (auto it = std::filesystem::recursive_directory_iterator(FOLDER, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
-					if (it->is_regular_file(ec) && it->path().extension() == EXTENSION) {
-						files.push_back(it->path().generic_string());
+				for (const std::string& file : Fox::Core::Project::ListFiles(FOLDER, true)) { // The project's and the engine's
+					if (std::filesystem::path(file).extension() == EXTENSION) {
+						files.push_back(file);
 					}
 				}
 				std::sort(files.begin(), files.end());
@@ -531,7 +527,7 @@ namespace Fox {
 					}
 				}
 				const std::string path = PathOf(name);
-				std::ifstream in(path, std::ios::binary);
+				std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(path)), std::ios::binary);
 				if (!in) {
 					error = "no built-in effect or effect file '" + name + "' (" + path + ")";
 					return false;
