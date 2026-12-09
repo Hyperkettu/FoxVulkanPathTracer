@@ -6,7 +6,7 @@ namespace Fox {
 
 	namespace Editor {
 
-		const char* const SceneEditor::SPHERE_PRESETS[SceneEditor::SPHERE_PRESET_COUNT] = { "Glass", "Frosted glass", "Chrome", "Gold", "White plastic", "Lamp (glowing)" };
+		const char* const SceneEditor::SPHERE_PRESETS[SceneEditor::SPHERE_PRESET_COUNT] = { "Glass", "Frosted glass", "Chrome", "Gold", "White plastic", "Lamp (glowing)", "Mirror" };
 
 		std::vector<std::string> SceneEditor::ListModels(const std::string& folder) {
 			std::vector<std::string> files;
@@ -57,6 +57,11 @@ namespace Fox {
 				material.roughness = 0.6f;
 				material.emission = glm::vec3(1.0f, 0.8f, 0.55f);
 				material.emissionStrength = 20.0f;
+				break;
+			case 6: // Silvered: perfectly smooth, so the sun and lamps show in it
+				material.color = glm::vec3(0.93f, 0.93f, 0.92f);
+				material.roughness = 0.0f;
+				material.metallic = 1.0f;
 				break;
 			default:
 				material.color = glm::vec3(0.85f);

@@ -117,7 +117,7 @@ namespace Fox {
 				bool FromJson(const std::string& text, std::string& error);
 
 				// A new graph from a template: "pbr", "textured_pbr", "glass", "tinted_glass", "frosted_glass", "water",
-				// "metal", "gold", "plastic", "emissive", "diamond", "ice". False for an unknown name.
+				// "metal", "gold", "mirror", "plastic", "emissive", "diamond", "ice". False for an unknown name.
 				static bool FromTemplate(const std::string& name, MaterialGraph& graph);
 				static const std::vector<std::pair<std::string, std::string>>& Templates(); // name, title
 			};

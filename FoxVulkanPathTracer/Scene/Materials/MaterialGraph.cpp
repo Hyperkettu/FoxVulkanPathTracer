@@ -138,6 +138,12 @@ namespace Fox {
 						{ { "Tint", C, Rgb(1, 1, 1) }, { "Roughness", F, S(0.25f), "", 0, 1 }, { "Normal", C, Rgb(0, 0, 1) },
 						  { "Normal Strength", F, S(1.0f), "", 0, 4 } },
 						{ { "Material", M } }, { { "Metal", SettingKind::Choice, S(0), METALS } } },
+					{ "mirror", "Mirror", "Surfaces", "A silvered mirror: reflects a sharp image of its surroundings, the sun and lamps included",
+						{ { "Tint", C, Rgb(0.93f, 0.93f, 0.92f), "What the silvering reflects: a good mirror about 0.9, a coloured one tints the image" },
+						  { "Roughness", F, S(0.0f), "0: a perfect mirror (below 0.04 it is treated as one); higher: misted, the image blurs", 0, 1 },
+						  { "Normal", C, Rgb(0, 0, 1), "Tangent space normal: a warped (funhouse) mirror" },
+						  { "Normal Strength", F, S(1.0f), "", 0, 4 } },
+						{ { "Material", M } }, {} },
 					{ "plastic", "Plastic", "Surfaces", "A coloured dielectric",
 						{ { "Color", C, Rgb(0.7f, 0.1f, 0.1f) }, { "Roughness", F, S(0.35f), "", 0, 1 }, { "Specular", F, S(1.0f), "", 0, 1 },
 						  { "Normal", C, Rgb(0, 0, 1) } },
@@ -444,7 +450,7 @@ namespace Fox {
 				static const std::vector<std::pair<std::string, std::string>> templates = {
 					{ "pbr", "Path Traced PBR" }, { "textured_pbr", "Textured PBR" }, { "glass", "Glass" },
 					{ "tinted_glass", "Tinted Glass" }, { "frosted_glass", "Frosted Glass" }, { "water", "Water" },
-					{ "metal", "Metal (brushed steel)" }, { "gold", "Gold" }, { "plastic", "Plastic" }, { "emissive", "Emissive (light)" },
+					{ "metal", "Metal (brushed steel)" }, { "gold", "Gold" }, { "mirror", "Mirror" }, { "plastic", "Plastic" }, { "emissive", "Emissive (light)" },
 					{ "diamond", "Diamond" }, { "ice", "Ice" },
 				};
 				return templates;
@@ -500,6 +506,7 @@ namespace Fox {
 					const int metal = surface("metal");
 					set(metal, "Roughness", S(0.15f));
 				}
+				else if (name == "mirror") surface("mirror");
 				else if (name == "plastic") surface("plastic");
 				else if (name == "emissive") surface("emissive");
 				else if (name == "diamond") {

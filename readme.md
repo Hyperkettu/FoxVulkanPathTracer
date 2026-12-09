@@ -117,7 +117,7 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
     * **Scripts:** `Cursor.Set("Textures/cursors/hand.png", hotspotX, hotspotY)` changes it, `Cursor.Reset()` goes back to the scene's, `Cursor.Visible = false` hides the pointer (it still points and clicks), and `Cursor.Image` tells the one in use. All of it is undone when play stops.
 * **Time of day** (Environment window > **Time of day**, see [Time of day](#time-of-day)): the hour moves the sun along its real path. The sun turns golden low in the sky and red at the horizon, a dim blue moon lights the night, and the sky darkens after sunset through a warm dusk to a dark blue night. Time passes while the game plays; `Sky.Hour` and `Sky.IsNight` in scripts, and the `time_of_day` MCP tool.
 * **Node materials** (Window > **Material Editor**, see [Node materials](#node-materials)): Unreal-like material graphs. Every input of a surface is a constant until a texture, noise, a parameter or maths is linked into it.
-  * **Surfaces:** **Path Traced PBR** (base colour, opacity, metallic, roughness, specular, normal, emission, transmission, IOR, absorption, ambient occlusion), **Glass**, **Tinted Glass**, **Frosted Glass**, **Water**, **Metal** (measured gold, silver, copper, ...), **Plastic**, **Emissive** and **Blend**.
+  * **Surfaces:** **Path Traced PBR** (base colour, opacity, metallic, roughness, specular, normal, emission, transmission, IOR, absorption, ambient occlusion), **Glass**, **Tinted Glass**, **Frosted Glass**, **Water**, **Metal** (measured gold, silver, copper, ...), **Mirror** (silvered: a sharp image, the sun and lamps included; rougher is misted), **Plastic**, **Emissive** and **Blend**.
   * **Using them:** a **Material** component gives a model (every slot, or one per slot) or a sphere node materials in place of its own. Drag a material from the Content Browser onto an object in the view or the Hierarchy to add one. Edits show live.
   * **Scripts and MCP:** `Entity.Material.SetScalar("Wear", 0.5f)`, `Materials.SetColor("Water", "Tint", ...)`; MCP tools to create, edit, assign and tune materials.
 * **Particle effects** (Window > **Particle Editor**, see [Particle effects](#particle-effects)): **Create > Effects > <category> > <effect>**, or a **Particles** component on any entity.
@@ -430,10 +430,10 @@ Materials made of nodes, like Unreal's material editor: **Window > Material Edit
   * **Textures:** Texture Sample (colour, linear or normal map, tiling), Noise, Checker.
   * **Math:** add, subtract, multiply, divide, lerp, one minus, power, clamp, remap, min, max, abs.
   * **Utility:** desaturate, make / break colour, normal from height, blend normals.
-  * **Surfaces:** Path Traced PBR, Glass, Tinted Glass, Frosted Glass, Water, Metal, Plastic, Emissive, Blend.
+  * **Surfaces:** Path Traced PBR, Glass, Tinted Glass, Frosted Glass, Water, Metal, Mirror, Plastic, Emissive, Blend.
   * **Material Output:** **UV scroll** slides every texture of the material over the surface (UV per second along u and v): flowing water, lava, conveyor belts. The scene moves it on every frame.
   * **Pins:** an unlinked input uses the value typed into the node, so base colour, roughness, metallic and the rest are constants or textures alike. Float, colour and vector pins convert into each other.
-* **Templates:** PBR, textured PBR, glass, tinted glass, frosted glass, water (noise made into wave normals), brushed steel, gold, plastic, emissive, diamond and ice.
+* **Templates:** PBR, textured PBR, glass, tinted glass, frosted glass, water (noise made into wave normals), brushed steel, gold, mirror, plastic, emissive, diamond and ice.
 * **How it renders:** the path tracer has one material model, so a graph is compiled into it, not into a shader.
   * **Constants:** what does not vary over the surface (constants, parameters, maths on them) is folded into the material's factors.
   * **Baking:** what does vary (textures, noise, maths on them) is evaluated per texel on the CPU, on every core, and baked into textures: base colour with opacity, packed occlusion / roughness / metallic, normal, and emission.
@@ -1444,7 +1444,7 @@ without that file it starts empty, with only the ground and the sun. In edit mod
 | Where | What it does |
 | --- | --- |
 | **File** menu | New Scene, Open Scene (the Content Browser's `Scenes/`), Save Scene (`Ctrl+S`, with the current view), Save Scene As. Save to `Scenes/default.json` to change what the renderer starts with. The scene's file shows in the status bar |
-| **Create** menu | Empty entities, a model (the Content Browser's `Models/`, optionally with displacement from its normal maps), spheres with a glass, frosted glass, chrome, gold or plastic material, a tree, and lights. New entities stand on the ground 12 m in front of the camera |
+| **Create** menu | Empty entities, a model (the Content Browser's `Models/`, optionally with displacement from its normal maps), spheres with a glass, frosted glass, chrome, gold, plastic, glowing or mirror material, a tree, and lights. New entities stand on the ground 12 m in front of the camera |
 | **Environment** window | Ground (height, colour, roughness). The sun is an entity with a Light component |
 
 The format (`Scene/SceneFile.cpp`), every value optional, defaults filled in for what a file leaves out:

@@ -3241,7 +3241,9 @@ static bool ParseNumberProperty(double *ret, std::string *err, const json &o,
   }
 
   double doubleValue;
-  bool isDouble = GetDouble(GetValue(it), doubleValue);
+  // Any JSON number: exporters write whole numbers without a decimal point ("roughnessFactor": 0), which
+  // GetDouble rejects, leaving the default (1) in place of the value
+  bool isDouble = GetNumber(GetValue(it), doubleValue);
 
   if (!isDouble) {
     if (required) {

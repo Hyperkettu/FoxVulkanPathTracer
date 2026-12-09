@@ -1309,7 +1309,7 @@ namespace Fox {
 				add("list_materials", "List materials",
 					"The node material files (Materials/*.foxmat) and the templates create_material makes them from. Materials are graphs "
 					"of nodes (list_material_nodes) ending in a Material Output fed by a surface node (Path Traced PBR, Glass, Tinted "
-					"Glass, Frosted Glass, Water, Metal, Plastic, Emissive, Blend); entities get them through a Material component (assign_material).",
+					"Glass, Frosted Glass, Water, Metal, Mirror, Plastic, Emissive, Blend); entities get them through a Material component (assign_material).",
 					Schema(), true, [this, replyJson](const json&, Mcp::Reply reply) {
 						auto& library = raytracingScene->GetMaterialLibrary();
 						json files = json::array();
@@ -1390,7 +1390,7 @@ namespace Fox {
 
 				add("create_material", "Create material",
 					"Makes a material file from a template (list_materials shows them: pbr, textured_pbr, glass, tinted_glass, "
-					"frosted_glass, water, metal, gold, plastic, emissive, diamond, ice) and saves it. Edit it with edit_material.",
+					"frosted_glass, water, metal, gold, mirror, plastic, emissive, diamond, ice) and saves it. Edit it with edit_material.",
 					Schema({ { "name", Prop("string", "Its name (Materials/<name>.foxmat) or a path under Materials/") },
 						{ "template", Prop("string", "The template (default pbr)") },
 						{ "overwrite", Prop("boolean", "Replace a material of that name (default false)") } }, { "name" }),

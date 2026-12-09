@@ -1,0 +1,27 @@
+{
+	"version": 1,
+	"nodes": [
+		{
+			"id": 1,
+			"type": "output",
+			"x": 420.0,
+			"y": 0.0,
+			"values": {}
+		},
+		{
+			"id": 2,
+			"type": "mirror",
+			"x": 80.0,
+			"y": 0.0,
+			"values": {}
+		}
+	],
+	"links": [
+		{
+			"from": 2,
+			"out": "Material",
+			"to": 1,
+			"in": "Material"
+		}
+	]
+}

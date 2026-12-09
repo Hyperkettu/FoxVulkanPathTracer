@@ -98,7 +98,7 @@ namespace Fox {
 					Constant, Color, ScalarParameter, ColorParameter, TexCoord, Texture, Noise, Checker,
 					Add, Subtract, Multiply, Divide, Lerp, OneMinus, Power, Clamp, Remap, Min, Max, Abs,
 					Desaturate, MakeColor, BreakColor, NormalFromHeight, BlendNormals,
-					Pbr, Glass, TintedGlass, FrostedGlass, Water, Metal, Plastic, Emissive, Blend, Output, Unknown
+					Pbr, Glass, TintedGlass, FrostedGlass, Water, Metal, Mirror, Plastic, Emissive, Blend, Output, Unknown
 				};
 				Kind KindOf(const std::string& id) {
 					static const std::map<std::string, Kind> kinds = {
@@ -111,7 +111,7 @@ namespace Fox {
 						{ "break_color", Kind::BreakColor }, { "normal_from_height", Kind::NormalFromHeight },
 						{ "blend_normals", Kind::BlendNormals }, { "pbr", Kind::Pbr }, { "glass", Kind::Glass },
 						{ "tinted_glass", Kind::TintedGlass }, { "frosted_glass", Kind::FrostedGlass }, { "water", Kind::Water },
-						{ "metal", Kind::Metal }, { "plastic", Kind::Plastic }, { "emissive", Kind::Emissive }, { "blend", Kind::Blend },
+						{ "metal", Kind::Metal }, { "mirror", Kind::Mirror }, { "plastic", Kind::Plastic }, { "emissive", Kind::Emissive }, { "blend", Kind::Blend },
 						{ "output", Kind::Output },
 					};
 					auto it = kinds.find(id);
@@ -286,7 +286,7 @@ namespace Fox {
 						case Kind::Water:
 							set(Absorption, { 0, 1 }); set(Roughness, { 2 }); set(Ior, { 3 }); set(NormalCh, { 4, 5 });
 							break;
-						case Kind::Metal:
+						case Kind::Metal: case Kind::Mirror:
 							set(BaseColor, { 0 }); set(Roughness, { 1 }); set(NormalCh, { 2, 3 });
 							break;
 						case Kind::Plastic:
@@ -471,6 +471,14 @@ namespace Fox {
 							s.normal = StrengthNormal(InC(node, 2, uv), InF(node, 3, uv));
 							break;
 						}
+						case Kind::Mirror:
+							// The silver behind the glass: a metal reflection of the tint's colour. Smooth enough (below
+							// MIRROR_ROUGHNESS in bsdf.slang) it is a perfect mirror, which also shows the sun and lamps
+							s.base = InC(node, 0, uv);
+							s.metallic = 1.0f;
+							s.roughness = InF(node, 1, uv);
+							s.normal = StrengthNormal(InC(node, 2, uv), InF(node, 3, uv));
+							break;
 						case Kind::Plastic:
 							s.base = InC(node, 0, uv);
 							s.roughness = InF(node, 1, uv);
@@ -609,7 +617,7 @@ namespace Fox {
 				case Kind::Pbr: normalPin = 5; strengthPin = 6; break;
 				case Kind::Glass: case Kind::TintedGlass: case Kind::FrostedGlass: normalPin = 4; break;
 				case Kind::Water: normalPin = 4; strengthPin = 5; break;
-				case Kind::Metal: normalPin = 2; strengthPin = 3; break;
+				case Kind::Metal: case Kind::Mirror: normalPin = 2; strengthPin = 3; break;
 				case Kind::Plastic: normalPin = 3; break;
 				default: break;
 				}
