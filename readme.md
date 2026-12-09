@@ -793,6 +793,25 @@ there (keys `9` and `0` change it too). Both are saved with the scene (`environm
 `Scenes/enchanted_forest.json` uses it: a valley of blossoming trees, a glowing river with stone bridges and
 waterfalls, crystals, lanterns along the paths and a portal shrine on a cliff, lit by moonlight, fireflies and the portal.
 
+**The living portal:** the portal's vortex is alive (in the editor too). Its violet swirl spins into the centre while
+five cyan spiral ribbons in front of it turn the other way, and twelve crystals circle the rim. All the while it
+shape-shifts: it sinks into a deep funnel and bulges back out, rings ripple inwards over it, its rim pulls into a turning
+five-pointed star, its middle winds tighter and looser, and every few seconds the crystals are flung outwards and drawn
+back. It is the "Portal swirl" entity under "Portal": a rigged model (`Models/EnchantedForest/portal_vortex.glb`) whose
+looping Animator clip (`Animations/Portal/VortexSpin.foxanim`) turns its three layers, and whose Morph component's waves
+play its shape keys (Funnel, RippleA/B, StarA/B, Twist, Flare: change their periods and ranges in the Inspector).
+`Tools/make_portal_vortex.py` builds it (plain Python, run from `FoxVulkanPathTracer/`): it writes the vortex and its
+clip from the portal's own swirl texture and takes the old flat swirl out of `portal.glb`.
+
+**The spell duel:** press **O** while playing (when no other cutscene plays; skip the intro with Space first) for the
+"Spell duel" cutscene on the portal plaza. Repyh and Fake Repyh, two HyperFoxes, glare at each other (Angry). Repyh yells
+"You faker, I am the real Hyperfox." and Fake Repyh yells back "No, I am you idiot." (Yelling, subtitled, over the
+other's shoulder). Then Repyh says "I kill you!" and casts (CastingSpell). Magic gathers in his hand, a beam of violet
+sparks shoots at Fake Repyh's chest and bursts there, and Fake Repyh falls dead (Dying). The cutscene (Window >
+Cutscenes) holds the camera, the clips and the subtitles. `Scripts/SpellDuel.cs` on the "Spell duel" entity plays it on O
+and makes the spell's particles on the cutscene's Charge and Cast script events (colours, timing and effects are its
+fields).
+
 ### Time of day
 
 **Environment window > Time of day** (saved with the scene; `Scene/Raytracing/MainRayTracingSceneTimeOfDay.cpp`) lights
@@ -1305,7 +1324,9 @@ given times, such as footsteps.
   - **From Mixamo:** download FBX, import it into Blender and export a `.glb` with Animation on. Then run
     `glb_to_foxanim.py` on it, then this tool (the source rig is that same `.glb`).
   - **Example:** `Animations/HyperFox/Run.foxanim` is Mixamo's run on HyperFox
-    (`Animations/Source/running.glb`, `Animations/Mixamo/Run.foxanim`).
+    (`Animations/Source/running.glb`, `Animations/Mixamo/Run.foxanim`). Angry, Yelling, CastingSpell, Dying and
+    OpeningChest are converted the same way: Mixamo-rig clips in `Animations/Mixamo/`, retargeted ones in
+    `Animations/HyperFox/` (Dying, CastingSpell and OpeningChest play once, the others loop).
 
 Demo: `Scenes/animation-demo.json`. Four mannequins play Idle, Walk, Dance and Wave. On the one named Mannequin, keys 1-4 switch
 clips with a cross fade, Space pauses, F and G change the speed, and R returns to the rest pose

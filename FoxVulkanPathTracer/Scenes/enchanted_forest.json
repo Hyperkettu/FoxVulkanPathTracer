@@ -447,6 +447,304 @@
       "name": "Into the enchanted valley",
       "playOnStart": true,
       "skippable": true
+    },
+    {
+      "blockInput": true,
+      "camera": [
+        {
+          "cut": false,
+          "ease": "smooth",
+          "fov": 50,
+          "lookAt": "",
+          "path": "",
+          "position": [
+            26.6,
+            12.6,
+            -2.5
+          ],
+          "positionEntity": "",
+          "target": [
+            24.1,
+            9.9,
+            -12.0
+          ],
+          "time": 0.0
+        },
+        {
+          "cut": false,
+          "ease": "smooth",
+          "fov": 50,
+          "lookAt": "",
+          "path": "",
+          "position": [
+            25.3,
+            10.6,
+            -6.0
+          ],
+          "positionEntity": "",
+          "target": [
+            24.1,
+            9.9,
+            -12.0
+          ],
+          "time": 5.8
+        },
+        {
+          "cut": true,
+          "ease": "smooth",
+          "fov": 45,
+          "lookAt": "",
+          "path": "",
+          "position": [
+            28.96,
+            11.15,
+            -12.13
+          ],
+          "positionEntity": "",
+          "target": [
+            22.0,
+            10.1,
+            -11.5
+          ],
+          "time": 6.0
+        },
+        {
+          "cut": false,
+          "ease": "linear",
+          "fov": 45,
+          "lookAt": "",
+          "path": "",
+          "position": [
+            28.6,
+            11.0,
+            -12.05
+          ],
+          "positionEntity": "",
+          "target": [
+            22.0,
+            10.1,
+            -11.5
+          ],
+          "time": 9.4
+        },
+        {
+          "cut": true,
+          "ease": "smooth",
+          "fov": 45,
+          "lookAt": "",
+          "path": "",
+          "position": [
+            19.7,
+            11.15,
+            -9.93
+          ],
+          "positionEntity": "",
+          "target": [
+            26.2,
+            10.1,
+            -12.5
+          ],
+          "time": 9.5
+        },
+        {
+          "cut": false,
+          "ease": "linear",
+          "fov": 45,
+          "lookAt": "",
+          "path": "",
+          "position": [
+            20.1,
+            11.0,
+            -10.1
+          ],
+          "positionEntity": "",
+          "target": [
+            26.2,
+            10.1,
+            -12.5
+          ],
+          "time": 11.9
+        },
+        {
+          "cut": true,
+          "ease": "smooth",
+          "fov": 50,
+          "lookAt": "",
+          "path": "",
+          "position": [
+            24.2,
+            10.2,
+            -7.6
+          ],
+          "positionEntity": "",
+          "target": [
+            24.1,
+            9.9,
+            -12.0
+          ],
+          "time": 12.0
+        },
+        {
+          "cut": false,
+          "ease": "linear",
+          "fov": 50,
+          "lookAt": "",
+          "path": "",
+          "position": [
+            24.0,
+            10.1,
+            -8.2
+          ],
+          "positionEntity": "",
+          "target": [
+            24.1,
+            9.9,
+            -12.0
+          ],
+          "time": 14.6
+        },
+        {
+          "cut": true,
+          "ease": "smooth",
+          "fov": 45,
+          "lookAt": "",
+          "path": "",
+          "position": [
+            19.9,
+            10.25,
+            -12.54
+          ],
+          "positionEntity": "",
+          "target": [
+            26.2,
+            9.9,
+            -12.5
+          ],
+          "time": 14.7
+        },
+        {
+          "cut": false,
+          "ease": "smooth",
+          "fov": 45,
+          "lookAt": "",
+          "path": "",
+          "position": [
+            20.6,
+            10.6,
+            -13.3
+          ],
+          "positionEntity": "",
+          "target": [
+            24.6,
+            9.35,
+            -12.1
+          ],
+          "time": 19.5
+        }
+      ],
+      "duration": 20.5,
+      "events": [
+        {
+          "entity": "Repyh",
+          "fade": 0.3,
+          "loop": 1,
+          "name": "Angry",
+          "time": 0.0,
+          "type": "animation"
+        },
+        {
+          "entity": "Fake Repyh",
+          "fade": 0.3,
+          "loop": 1,
+          "name": "Angry",
+          "time": 0.2,
+          "type": "animation"
+        },
+        {
+          "entity": "Repyh",
+          "fade": 0.4,
+          "loop": 1,
+          "name": "Yelling",
+          "time": 6.0,
+          "type": "animation"
+        },
+        {
+          "entity": "Fake Repyh",
+          "fade": 0.4,
+          "loop": 1,
+          "name": "Yelling",
+          "time": 6.0,
+          "type": "animation"
+        },
+        {
+          "duration": 3.1,
+          "entity": "",
+          "name": "You faker, I am the real Hyperfox.",
+          "target": "Repyh",
+          "time": 6.3,
+          "type": "subtitle"
+        },
+        {
+          "duration": 2.2,
+          "entity": "",
+          "name": "No, I am you idiot.",
+          "target": "Fake Repyh",
+          "time": 9.7,
+          "type": "subtitle"
+        },
+        {
+          "duration": 1.6,
+          "entity": "",
+          "name": "I kill you!",
+          "target": "Repyh",
+          "time": 12.2,
+          "type": "subtitle"
+        },
+        {
+          "entity": "Repyh",
+          "fade": 0.3,
+          "loop": 0,
+          "name": "CastingSpell",
+          "time": 13.0,
+          "type": "animation"
+        },
+        {
+          "entity": "",
+          "name": "Charge",
+          "time": 13.5,
+          "type": "script"
+        },
+        {
+          "entity": "",
+          "name": "Cast",
+          "time": 14.05,
+          "type": "script"
+        },
+        {
+          "entity": "Fake Repyh",
+          "fade": 0.15,
+          "loop": 0,
+          "name": "Dying",
+          "time": 14.65,
+          "type": "animation"
+        },
+        {
+          "entity": "Repyh",
+          "fade": 0.6,
+          "loop": 1,
+          "name": "Idle",
+          "time": 17.5,
+          "type": "animation"
+        }
+      ],
+      "fadeIn": 0.6,
+      "fadeOut": 1.0,
+      "hideUI": true,
+      "letterbox": true,
+      "letterboxSize": 0.1,
+      "name": "Spell duel",
+      "playOnStart": false,
+      "skippable": true
     }
   ],
   "entities": [
@@ -7460,7 +7758,7 @@
         "transform": {
           "position": [
             24.062616,
-            5.3809341999999996,
+            5.3809342,
             58.087257
           ],
           "rotation": [
@@ -12298,6 +12596,255 @@
       },
       "name": "Foam",
       "parent": 301
+    },
+    {
+      "active": true,
+      "components": {
+        "animator": {
+          "clips": [
+            "Animations/HyperFox/Idle.foxanim",
+            "Animations/HyperFox/Angry.foxanim",
+            "Animations/HyperFox/Yelling.foxanim",
+            "Animations/HyperFox/CastingSpell.foxanim",
+            "Animations/HyperFox/Dying.foxanim"
+          ],
+          "enabled": true,
+          "fade": 0.25,
+          "playOnStart": true,
+          "previewInEditor": true,
+          "speed": 1.0,
+          "startClip": "Idle"
+        },
+        "mesh": {
+          "displacement": false,
+          "enabled": true,
+          "file": "Models/hyperfox.glb",
+          "type": "model"
+        },
+        "transform": {
+          "position": [
+            22.0,
+            9.15,
+            -11.5
+          ],
+          "rotation": [
+            0.0,
+            103.392,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Repyh",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "animator": {
+          "clips": [
+            "Animations/HyperFox/Idle.foxanim",
+            "Animations/HyperFox/Angry.foxanim",
+            "Animations/HyperFox/Yelling.foxanim",
+            "Animations/HyperFox/CastingSpell.foxanim",
+            "Animations/HyperFox/Dying.foxanim"
+          ],
+          "enabled": true,
+          "fade": 0.25,
+          "playOnStart": true,
+          "previewInEditor": true,
+          "speed": 1.0,
+          "startClip": "Idle"
+        },
+        "mesh": {
+          "displacement": false,
+          "enabled": true,
+          "file": "Models/hyperfox.glb",
+          "type": "model"
+        },
+        "transform": {
+          "position": [
+            26.2,
+            9.15,
+            -12.5
+          ],
+          "rotation": [
+            0.0,
+            -76.608,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Fake Repyh",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "script": {
+          "enabled": true,
+          "scripts": [
+            {
+              "class": "SpellDuel",
+              "fields": {}
+            }
+          ]
+        },
+        "transform": {
+          "position": [
+            24.1,
+            9.15,
+            -12.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Spell duel",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "animator": {
+          "clips": [
+            "Animations/Portal/VortexSpin.foxanim"
+          ],
+          "enabled": true,
+          "fade": 0.0,
+          "playOnStart": true,
+          "previewInEditor": true,
+          "speed": 1.0,
+          "startClip": "VortexSpin"
+        },
+        "mesh": {
+          "displacement": false,
+          "enabled": true,
+          "file": "Models/EnchantedForest/portal_vortex.glb",
+          "type": "model"
+        },
+        "morph": {
+          "enabled": true,
+          "inEditor": true,
+          "smoothing": 0.0,
+          "waves": [
+            {
+              "enabled": true,
+              "high": 1.0,
+              "jitter": 0.0,
+              "low": -0.45,
+              "period": 9.0,
+              "phase": 0.0,
+              "pulse": 0.25,
+              "shape": "sine",
+              "target": "Funnel"
+            },
+            {
+              "enabled": true,
+              "high": 1.0,
+              "jitter": 0.0,
+              "low": -1.0,
+              "period": 1.7,
+              "phase": 0.0,
+              "pulse": 0.25,
+              "shape": "sine",
+              "target": "RippleA"
+            },
+            {
+              "enabled": true,
+              "high": 1.0,
+              "jitter": 0.0,
+              "low": -1.0,
+              "period": 1.7,
+              "phase": 0.75,
+              "pulse": 0.25,
+              "shape": "sine",
+              "target": "RippleB"
+            },
+            {
+              "enabled": true,
+              "high": 1.0,
+              "jitter": 0.0,
+              "low": -1.0,
+              "period": 6.0,
+              "phase": 0.0,
+              "pulse": 0.25,
+              "shape": "sine",
+              "target": "StarA"
+            },
+            {
+              "enabled": true,
+              "high": 1.0,
+              "jitter": 0.0,
+              "low": -1.0,
+              "period": 6.0,
+              "phase": 0.75,
+              "pulse": 0.25,
+              "shape": "sine",
+              "target": "StarB"
+            },
+            {
+              "enabled": true,
+              "high": 1.0,
+              "jitter": 0.0,
+              "low": -0.6,
+              "period": 5.3,
+              "phase": 0.3,
+              "pulse": 0.25,
+              "shape": "sine",
+              "target": "Twist"
+            },
+            {
+              "enabled": true,
+              "high": 1.0,
+              "jitter": 0.0,
+              "low": 0.0,
+              "period": 4.5,
+              "phase": 0.0,
+              "pulse": 1.4,
+              "shape": "pulse",
+              "target": "Flare"
+            }
+          ],
+          "weights": []
+        },
+        "transform": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Portal swirl",
+      "parent": 15
     }
   ],
   "environment": {
