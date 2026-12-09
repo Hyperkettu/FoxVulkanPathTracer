@@ -121,6 +121,55 @@ namespace Fox {
                     }
                 }
 
+            namespace {
+                // An image of a file as stored in it (PNG, JPEG), before decoding
+                struct EncodedImage {
+                    std::vector<unsigned char> bytes;
+                    int requiredWidth = 0;
+                    int requiredHeight = 0;
+                };
+
+                // tinygltf's image callback: keeps the encoded bytes, by image index
+                bool KeepEncoded(tinygltf::Image*, const int index, std::string*, std::string*, int requiredWidth, int requiredHeight,
+                    const unsigned char* bytes, int size, void* userData) {
+                    auto& encoded = *static_cast<std::vector<EncodedImage>*>(userData);
+                    if (index < 0) {
+                        return false;
+                    }
+                    if (static_cast<size_t>(index) >= encoded.size()) {
+                        encoded.resize(static_cast<size_t>(index) + 1);
+                    }
+                    encoded[index].bytes.assign(bytes, bytes + std::max(size, 0));
+                    encoded[index].requiredWidth = requiredWidth;
+                    encoded[index].requiredHeight = requiredHeight;
+                    return true;
+                }
+
+                // Decodes the kept images in parallel, with tinygltf's own decoder. False with err set when one cannot
+                // be decoded (the load fails, as it did when tinygltf decoded them).
+                bool DecodeImages(tinygltf::Model& model, std::vector<EncodedImage>& encoded, std::string& err, std::string& warn) {
+                    const size_t count = std::min(encoded.size(), model.images.size());
+                    std::vector<std::string> errors(count), warnings(count);
+                    std::vector<char> decoded(count, 1);
+                    Fox::Core::ParallelFor(count, [&](size_t i) {
+                        EncodedImage& image = encoded[i];
+                        if (image.bytes.empty()) {
+                            return;
+                        }
+                        decoded[i] = tinygltf::LoadImageData(&model.images[i], static_cast<int>(i), &errors[i], &warnings[i],
+                            image.requiredWidth, image.requiredHeight, image.bytes.data(), static_cast<int>(image.bytes.size()), nullptr) ? 1 : 0;
+                        std::vector<unsigned char>().swap(image.bytes);
+                    });
+                    bool ok = true;
+                    for (size_t i = 0; i < count; i++) {
+                        warn += warnings[i];
+                        err += errors[i];
+                        ok = ok && decoded[i];
+                    }
+                    return ok;
+                }
+            }
+
             bool GLTFLoader::LoadGLTFBinaryFile(const std::string& filename,
                 std::vector<VertexData>& outVertices, std::vector<uint32_t>& outIndices,
                 std::vector<MaterialData>& outMaterials, std::vector<TextureData>& outTextures,
@@ -134,10 +183,18 @@ namespace Fox {
                 tinygltf::TinyGLTF loader;
                 std::string err, warn;
 
+                // The images are kept encoded while the file is parsed (tinygltf would decode them one by one),
+                // then decoded on all cores at once: decoding is most of the time a file takes
+                std::vector<EncodedImage> encoded;
+                loader.SetImageLoader(KeepEncoded, &encoded);
+
                 const bool isBinary = filename.size() >= 4 && filename.compare(filename.size() - 4, 4, ".glb") == 0;
-                    const bool loaded = isBinary
+                    bool loaded = isBinary
                         ? loader.LoadBinaryFromFile(&model, &err, &warn, filename)
                         : loader.LoadASCIIFromFile(&model, &err, &warn, filename);
+                    if (loaded) {
+                        loaded = DecodeImages(model, encoded, err, warn);
+                    }
 
                     if (!warn.empty()) std::cerr << "glTF warning (" << filename << "): " << warn << "\n";
                     if (!loaded) {

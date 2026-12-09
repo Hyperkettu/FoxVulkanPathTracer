@@ -992,6 +992,10 @@ namespace Fox {
                 std::map<std::string, std::unique_ptr<Fox::Graphics::Geometry::Vulkan::Mesh>> loadedModels;
                 std::map<std::string, float> modelBottoms; // GetModelBottom, by the same key
                 Fox::Graphics::Geometry::Vulkan::Mesh& LoadModel(const std::string& file, bool displacement);
+                // Loading a scene is mostly reading and decoding images. Before a rebuild places anything, the model
+                // files not loaded yet and the image files of the terrain and trees are read and decoded on all cores
+                // at once; the rebuild then only uploads them (LoadModel, the texture library).
+                void PrefetchAssets(const std::vector<Entity>& entities);
 
                 bool treesChanged = false;
                 std::unique_ptr<Fox::Scene::TextureLibrary> textureLibrary;

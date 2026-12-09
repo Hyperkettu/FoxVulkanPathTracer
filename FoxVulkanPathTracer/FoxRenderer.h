@@ -38,6 +38,7 @@
 #include "FoxVulkanPathTracer/Core/Singleton.h"
 #include "FoxVulkanPathTracer/Core/Connection.h"
 #include "FoxVulkanPathTracer/Core/Signal.h"
+#include "FoxVulkanPathTracer/Core/Parallel.h"
 
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Vertex.h"
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Material.h"

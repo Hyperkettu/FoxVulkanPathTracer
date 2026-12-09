@@ -18,6 +18,9 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
 
 * **Pipeline:** Engineered from the ground up to utilize hardware-accelerated ray tracing and modern memory management.
 * **glTF 2.0 Asset Loading:** Built-in parser supporting both binary (`.glb`) and text-based (`.gltf`) scenes.
+* **Parallel loading:** Most of a scene's load time is decoding images. Before a scene is built, the model files it
+  needs and the image files of its terrain and trees are read and decoded on all cores at once (`Core/Parallel.h`);
+  the build then only uploads them to the GPU.
 * **Path Tracing** Iterative, unbiased path tracer with multiple importance sampling, Russian roulette and soft shadows.
 * **Physically Based Shading** Layered glTF metallic-roughness BSDF: GGX microfacet specular (visible-normal importance sampling,
   height-correlated Smith, multiple-scattering energy compensation) over an energy-conserving diffuse layer, plus thin glass.

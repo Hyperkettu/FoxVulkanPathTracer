@@ -392,6 +392,9 @@
     <ClInclude Include="Core\Connection.h">
       <Filter>Public\Core</Filter>
     </ClInclude>
+    <ClInclude Include="Core\Parallel.h">
+      <Filter>Public\Core</Filter>
+    </ClInclude>
     <ClInclude Include="Core\Signal.h">
       <Filter>Public\Core</Filter>
     </ClInclude>

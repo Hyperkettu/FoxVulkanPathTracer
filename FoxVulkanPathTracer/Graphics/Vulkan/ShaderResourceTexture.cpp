@@ -89,11 +89,17 @@ namespace Fox {
                     VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
                     VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT);
 
+                // Filled on a copy in ordinary memory: the mapped staging memory is write-combined, and reading it
+                // back (as the fill does) takes seconds for a large texture
+                std::vector<uint8_t> filled;
+                if (levels > 1 && format == VK_FORMAT_R8G8B8A8_SRGB) {
+                    const uint8_t* source = static_cast<const uint8_t*>(pixels);
+                    filled.assign(source, source + static_cast<size_t>(imageSize));
+                    FillUnderTransparency(filled.data(), width, height);
+                    pixels = filled.data();
+                }
                 void* stagingBufferData = stagingBuffer.Map();
                 memcpy(stagingBufferData, pixels, static_cast<size_t>(imageSize));
-                if (levels > 1 && format == VK_FORMAT_R8G8B8A8_SRGB) {
-                    FillUnderTransparency(static_cast<uint8_t*>(stagingBufferData), width, height);
-                }
                 stagingBuffer.Unmap();
 
                 VkImageSubresourceRange subresource{};

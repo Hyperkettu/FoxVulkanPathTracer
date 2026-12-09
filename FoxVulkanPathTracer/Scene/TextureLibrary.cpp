@@ -74,11 +74,71 @@ namespace Fox {
 				return it->second;
 			}
 
-			auto texture = Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromFile(device, physicalDevice, commandPool, queue, file, srgb);
+			std::unique_ptr<Fox::Graphics::Vulkan::ShaderResourceTexture> texture;
+			if (auto it = decoded.find(file); it != decoded.end()) {
+				const RgbaImage& image = it->second;
+				texture = Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromPixelData(device, physicalDevice, commandPool, queue, image.pixels.data(),
+					static_cast<uint32_t>(image.width), static_cast<uint32_t>(image.height), srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, 4);
+			}
+			else {
+				texture = Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromFile(device, physicalDevice, commandPool, queue, file, srgb);
+			}
 			const int index = static_cast<int>(Fox::Graphics::Managers::Vulkan::TextureManager::Get().AddBindlessTexture(std::move(texture)));
 			textures[key] = index;
 			version++;
 			return index;
+		}
+
+		void TextureLibrary::Prefetch(const std::vector<std::string>& colour, const std::vector<std::string>& grey) {
+			// What is still to be read: each file once
+			std::vector<std::string> colourFiles, greyFiles;
+			for (const std::string& file : colour) {
+				const bool loaded = textures.count(file + "|srgb") || textures.count(file + "|linear");
+				if (!file.empty() && !loaded && !decoded.count(file) && !stbi_is_hdr(file.c_str())
+					&& std::find(colourFiles.begin(), colourFiles.end(), file) == colourFiles.end()) {
+					colourFiles.push_back(file);
+				}
+			}
+			for (const std::string& file : grey) {
+				if (!file.empty() && !grays.count(file) && std::find(greyFiles.begin(), greyFiles.end(), file) == greyFiles.end()) {
+					greyFiles.push_back(file);
+				}
+			}
+
+			std::vector<RgbaImage> colourImages(colourFiles.size());
+			std::vector<GrayImage> greyImages(greyFiles.size());
+			std::vector<char> read(colourFiles.size() + greyFiles.size(), 0);
+			Fox::Core::ParallelFor(read.size(), [&](size_t i) {
+				if (i < colourFiles.size()) {
+					RgbaImage& image = colourImages[i];
+					int channels = 0;
+					stbi_uc* data = stbi_load(colourFiles[i].c_str(), &image.width, &image.height, &channels, 4);
+					if (data) {
+						image.pixels.assign(data, data + static_cast<size_t>(image.width) * image.height * 4);
+						stbi_image_free(data);
+						read[i] = 1;
+					}
+				}
+				else {
+					const size_t g = i - colourFiles.size();
+					try {
+						greyImages[g] = LoadGray(greyFiles[g]);
+						read[i] = 1;
+					}
+					catch (const std::exception&) {
+					}
+				}
+			});
+			for (size_t i = 0; i < colourFiles.size(); i++) {
+				if (read[i]) {
+					decoded[colourFiles[i]] = std::move(colourImages[i]);
+				}
+			}
+			for (size_t g = 0; g < greyFiles.size(); g++) {
+				if (read[colourFiles.size() + g]) {
+					grays[greyFiles[g]] = std::move(greyImages[g]);
+				}
+			}
 		}
 
 		int TextureLibrary::CreateTexture(const std::vector<uint8_t>& rgba, int width, int height, bool srgb) {
@@ -225,12 +285,23 @@ namespace Fox {
 				return it->second.get();
 			}
 
+			auto mask = std::make_unique<Fox::Graphics::Vulkan::RayTracing::AlphaMask>();
+			if (auto it = decoded.find(file); it != decoded.end()) {
+				const RgbaImage& image = it->second;
+				mask->width = static_cast<uint32_t>(image.width);
+				mask->height = static_cast<uint32_t>(image.height);
+				mask->alpha.resize(static_cast<size_t>(image.width) * image.height);
+				for (size_t i = 0; i < mask->alpha.size(); i++) {
+					mask->alpha[i] = image.pixels[i * 4 + 3];
+				}
+				return (alphas[file] = std::move(mask)).get();
+			}
+
 			int width = 0, height = 0, channels = 0;
 			stbi_uc* rgba = stbi_load(file.c_str(), &width, &height, &channels, 4);
 			if (!rgba) {
 				throw std::runtime_error("Failed to load " + file);
 			}
-			auto mask = std::make_unique<Fox::Graphics::Vulkan::RayTracing::AlphaMask>();
 			mask->width = static_cast<uint32_t>(width);
 			mask->height = static_cast<uint32_t>(height);
 			mask->alpha.resize(static_cast<size_t>(width) * height);

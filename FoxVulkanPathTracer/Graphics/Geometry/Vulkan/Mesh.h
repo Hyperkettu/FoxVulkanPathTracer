@@ -37,6 +37,22 @@ namespace Fox {
 					// Loads a .glb / .gltf file. With displacement enabled, surfaces that have a height source are
 					// tessellated and displaced while loading (see Displacement.h).
 					void LoadFromGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement = {});
+					// LoadFromGLTF in two parts. ParseGLTF reads the file, decodes its images and displaces it: no GPU
+					// work, so files can be parsed on several threads at once. LoadFromParsed then uploads the textures
+					// (on the thread that owns the queue). ParseGLTF throws if the file cannot be loaded.
+					struct ParsedGLTF {
+						std::vector<Fox::Core::Loaders::GLTF::VertexData> vertices;
+						std::vector<uint32_t> indices;
+						std::vector<Fox::Core::Loaders::GLTF::MaterialData> materials;
+						std::vector<Fox::Core::Loaders::GLTF::TextureData> textures;
+						std::vector<Fox::Core::Loaders::GLTF::LightData> lights;
+						std::vector<Fox::Core::Loaders::GLTF::CameraData> cameras;
+						std::vector<Fox::Graphics::Vulkan::RayTracing::RayTracingInstance> instances;
+						std::vector<Fox::Core::Loaders::GLTF::SubmeshData> submeshes;
+						std::shared_ptr<Fox::Core::Loaders::GLTF::SkinData> skin;
+					};
+					static ParsedGLTF ParseGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement = {});
+					void LoadFromParsed(ParsedGLTF&& parsed);
 
 
 					void AddTriangle(const Fox::Graphics::Vulkan::Vertex& v0, const Fox::Graphics::Vulkan::Vertex& v1, const Fox::Graphics::Vulkan::Vertex& v2)

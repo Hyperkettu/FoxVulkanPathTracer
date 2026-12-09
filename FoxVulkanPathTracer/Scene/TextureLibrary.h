@@ -66,6 +66,12 @@ namespace Fox {
 			// mask image's alpha is below one half, the height is midlevel. nullptr for an empty name.
 			std::shared_ptr<const GrayImage> Height(const std::string& file, int factor, bool invert, const std::string& mask, float midlevel);
 
+			// Decodes image files on all cores ahead of their use, which then only uploads them. colour: files read
+			// as RGBA (Texture, Alpha); grey: files read as one channel (PackedOcclusionRoughnessMetallic, Height).
+			// Files already loaded or that cannot be read are skipped (their use loads and reports them as before).
+			// The decoded RGBA pictures are kept until DropPrefetched.
+			void Prefetch(const std::vector<std::string>& colour, const std::vector<std::string>& grey);
+			void DropPrefetched() { decoded.clear(); }
 			uint32_t GetVersion() const { return version; }
 
 			// Image files under folder (recursively), with forward slashes, sorted
@@ -85,6 +91,7 @@ namespace Fox {
 			std::map<std::string, std::unique_ptr<Fox::Graphics::Vulkan::RayTracing::AlphaMask>> alphas;
 			std::map<std::string, std::shared_ptr<const GrayImage>> heights;
 			std::map<std::string, GrayImage> grays; // Loaded files, by path
+			std::map<std::string, RgbaImage> decoded; // Prefetched colour files, by path
 			const GrayImage& Gray(const std::string& file);
 			void ComposeMasked(const std::string& fill, const std::string& mask, RgbaImage& image);
 		};

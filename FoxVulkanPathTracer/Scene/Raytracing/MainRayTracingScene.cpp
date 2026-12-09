@@ -1,7 +1,10 @@
 #include "FoxRenderer.h"
 
 #include <filesystem>
+#include <future>
+#include <optional>
 #include <random>
+#include <set>
 #include <unordered_set>
 #include <unordered_map>
 
@@ -66,20 +69,99 @@ namespace Fox {
 				}
 			}
 
-			Fox::Graphics::Geometry::Vulkan::Mesh& MainRayTracingScene::LoadModel(const std::string& file, bool displacement) {
-				const std::string key = file + (displacement ? "|displaced" : "");
-				if (auto it = loadedModels.find(key); it != loadedModels.end()) {
-					return *it->second;
+			namespace {
+				std::string ModelKey(const std::string& file, bool displacement) {
+					return file + (displacement ? "|displaced" : "");
 				}
 
 				// Displacement: glTF has no height maps, so the relief is reconstructed from the normal maps (see
 				// Graphics/Geometry/Displacement.h). Default budget: up to 4 M triangles per model.
-				Fox::Graphics::Geometry::DisplacementSettings settings;
-				settings.enabled = displacement;
+				Fox::Graphics::Geometry::DisplacementSettings ModelDisplacement(bool displacement) {
+					Fox::Graphics::Geometry::DisplacementSettings settings;
+					settings.enabled = displacement;
+					return settings;
+				}
+			}
+
+			Fox::Graphics::Geometry::Vulkan::Mesh& MainRayTracingScene::LoadModel(const std::string& file, bool displacement) {
+				const std::string key = ModelKey(file, displacement);
+				if (auto it = loadedModels.find(key); it != loadedModels.end()) {
+					return *it->second;
+				}
 
 				auto mesh = std::make_unique<Fox::Graphics::Geometry::Vulkan::Mesh>(device, physicalDevice, queue, queueFamily);
-				mesh->LoadFromGLTF(file, settings);
+				mesh->LoadFromGLTF(file, ModelDisplacement(displacement));
 				return *(loadedModels[key] = std::move(mesh));
+			}
+
+			void MainRayTracingScene::PrefetchAssets(const std::vector<Entity>& entities) {
+				auto& registry = graph.GetRegistry();
+
+				// Model files: of models and clutter, each once
+				std::vector<std::pair<std::string, bool>> models;
+				std::set<std::string> keys;
+				auto model = [&](const std::string& file, bool displacement) {
+					const std::string key = ModelKey(file, displacement);
+					if (!file.empty() && !loadedModels.count(key) && keys.insert(key).second) {
+						models.emplace_back(file, displacement);
+					}
+				};
+				// Image files: colour ones (read as RGBA) and grey ones (one channel), as the library reads them
+				std::vector<std::string> colour, grey;
+				auto surface = [&](const std::string& albedo, const std::string& normal, const std::vector<std::string>& greyFiles) {
+					colour.push_back(albedo);
+					colour.push_back(normal);
+					grey.insert(grey.end(), greyFiles.begin(), greyFiles.end());
+				};
+				for (Entity entity : entities) {
+					if (const MeshComponent* mesh = registry.TryGet<MeshComponent>(entity); mesh && mesh->type == MeshComponent::Type::Model) {
+						model(mesh->file, mesh->displacement);
+					}
+					if (const Fox::Scene::ClutterComponent* clutter = registry.TryGet<Fox::Scene::ClutterComponent>(entity); clutter && clutter->enabled) {
+						model(clutter->model, false);
+					}
+				}
+				if (environment.terrain && terrain.IsCreated()) {
+					for (const Fox::Scene::TerrainLayer& layer : terrain.settings.layers) {
+						surface(layer.albedo, layer.normal, { layer.occlusion, layer.roughness, layer.metallic });
+						colour.push_back(layer.height);
+					}
+				}
+				std::set<const Tree*> trees;
+				for (Entity entity : GetTreeEntities()) {
+					const Tree* tree = GetTree(entity);
+					if (tree && trees.insert(tree).second) {
+						for (const Fox::Scene::SurfaceTextures* textures : { &tree->look.bark, &tree->look.leaf }) {
+							surface(textures->albedo, textures->normal, { textures->occlusion, textures->roughness, textures->metallic, textures->displacement });
+						}
+					}
+				}
+				if (models.empty() && colour.empty() && grey.empty()) {
+					return;
+				}
+
+				// The images on one thread (which decodes them on all cores), the models on this one (the same); a
+				// file that fails is left for LoadModel, which reports it where it is used
+				auto images = std::async(std::launch::async, [&]() { textureLibrary->Prefetch(colour, grey); });
+				std::vector<std::optional<Fox::Graphics::Geometry::Vulkan::Mesh::ParsedGLTF>> parsed(models.size());
+				Fox::Core::ParallelFor(models.size(), [&](size_t i) {
+					try {
+						parsed[i] = Fox::Graphics::Geometry::Vulkan::Mesh::ParseGLTF(models[i].first, ModelDisplacement(models[i].second));
+					}
+					catch (const std::exception&) {
+					}
+				});
+				images.get();
+
+				// The GPU part, here: the models' textures are uploaded
+				for (size_t i = 0; i < models.size(); i++) {
+					if (parsed[i]) {
+						auto mesh = std::make_unique<Fox::Graphics::Geometry::Vulkan::Mesh>(device, physicalDevice, queue, queueFamily);
+						mesh->LoadFromParsed(std::move(*parsed[i]));
+						parsed[i].reset();
+						loadedModels[ModelKey(models[i].first, models[i].second)] = std::move(mesh);
+					}
+				}
 			}
 
 			bool MainRayTracingScene::RebuildScene(std::string& error) {
@@ -93,6 +175,7 @@ namespace Fox {
 
 				auto& registry = graph.GetRegistry();
 				const std::vector<Entity> entities = graph.DepthFirst();
+				PrefetchAssets(entities);
 				auto placed = [&](Entity entity, MeshComponent& mesh, const glm::mat4& world) {
 					mesh.object = GetObjectCount() - 1;
 					mesh.placed = true;
@@ -250,6 +333,7 @@ namespace Fox {
 				ForgetStalePlacements();
 				SyncMeshes();
 				objectsChanged = true;
+				textureLibrary->DropPrefetched(); // What was not used
 
 				error = problems;
 				return problems.empty();
