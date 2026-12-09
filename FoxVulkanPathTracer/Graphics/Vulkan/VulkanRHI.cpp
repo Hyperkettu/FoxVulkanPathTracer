@@ -1692,6 +1692,20 @@ if (!gbuffer) {
 					Fox::UI::DrawCutsceneOverlay(*raytracingScene, ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize);
 				}
 
+				// Flying the free camera while playing: said on the screen, edit mode or not
+				if (raytracingScene && raytracingScene->IsPlaying() && cameraEjected && !screenshotHidesEditor) {
+					// The mouse looks around by itself only while it is captured (else with its right button held)
+					const char* label = inputManager && inputManager->IsRelativeMode() && !editMode
+						? "Free camera   W A S D R F fly, mouse looks   |   F8: back to the game"
+						: "Free camera   W A S D R F fly, right mouse looks   |   F8: back to the game";
+					const ImVec2 size = ImGui::CalcTextSize(label);
+					const ImVec2 display = ImGui::GetIO().DisplaySize;
+					const ImVec2 at((display.x - size.x) * 0.5f, display.y - size.y - (editMode ? 64.0f : 24.0f) * uiScale);
+					ImDrawList* draw = ImGui::GetForegroundDrawList();
+					draw->AddRectFilled(ImVec2(at.x - 10.0f, at.y - 5.0f), ImVec2(at.x + size.x + 10.0f, at.y + size.y + 5.0f), IM_COL32(20, 24, 32, 200), 5.0f);
+					draw->AddText(at, IM_COL32(255, 210, 120, 255), label);
+				}
+
 				// (Not on the frame a screenshot without the editor is taken of)
 				if (editMode && !screenshotHidesEditor) {
 					BuildEditor();
@@ -2166,8 +2180,11 @@ if (!gbuffer) {
 				auto& input = raytracingScene->GetScriptInput();
 				std::memcpy(input.previousKeys, input.keys, sizeof(input.keys));
 				std::memcpy(input.previousButtons, input.buttons, sizeof(input.buttons));
-				const bool typing = userInterface && editMode && ImGui::GetIO().WantTextInput;
-				const bool overUi = userInterface && editMode && ImGui::GetIO().WantCaptureMouse;
+				// Flying the free camera (F8) the keyboard and mouse are the camera's: the game gets none of them, so the
+				// player stays put and a follow camera does not turn (keys an AI agent holds still go through)
+				const bool flying = raytracingScene->IsPlaying() && cameraEjected;
+				const bool typing = flying || (userInterface && editMode && ImGui::GetIO().WantTextInput);
+				const bool overUi = flying || (userInterface && editMode && ImGui::GetIO().WantCaptureMouse);
 				for (int code = 0; code < 512; code++) {
 					input.keys[code] = !typing && inputManager && inputManager->IsKeyDownOrTapped(static_cast<SDL_Scancode>(code)) ? 1 : 0;
 				}
@@ -2179,7 +2196,7 @@ if (!gbuffer) {
 					input.buttons[i] = !overUi && inputManager && inputManager->IsMouseDownOrTapped(buttons[i]) ? 1 : 0;
 				}
 				if (inputManager) inputManager->ClearTaps();
-				input.mouseDelta = scriptMouseDelta;
+				input.mouseDelta = flying ? glm::vec2(0.0f) : scriptMouseDelta;
 				input.mousePosition = MouseInDisplayPixels();
 				input.displaySize = glm::vec2(static_cast<float>(capabilities.currentExtent.width), static_cast<float>(capabilities.currentExtent.height));
 				scriptMouseDelta = glm::vec2(0.0f);

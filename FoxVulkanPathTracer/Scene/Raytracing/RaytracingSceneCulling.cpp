@@ -1,5 +1,5 @@
-// Grid culling (RayTracingScene::SetGridCulling): only what lies in the grid cells the camera's view passes through is
-// in the top level acceleration structure.
+// Grid culling (RayTracingScene::SetGridCulling): only what lies in the grid cells the camera's view passes through
+// (or, around a point, the cell a player stands in) is in the top level acceleration structure.
 //
 // The grid's cells are columns over the XZ plane, so the view's frustum (out to the view distance) is projected onto
 // the plane: the convex hull of the camera and the four far corners. A cell is seen when its rectangle overlaps that
@@ -197,6 +197,10 @@ namespace Fox {
 					cz = static_cast<int>(std::floor((z - origin.y) / cellSize.y));
 				};
 				int x0, z0, x1, z1;
+				if (settings.aroundPoint) {
+					// Only the point's own cell (none when it is off the grid: then only what reaches outside stays)
+					hullLo = hullHi = glm::vec2(view.point.x, view.point.z);
+				}
 				cellOf(hullLo.x, hullLo.y, x0, z0);
 				cellOf(hullHi.x, hullHi.y, x1, z1);
 				x0 = std::max(x0, 0);
@@ -206,7 +210,7 @@ namespace Fox {
 				for (int z = z0; z <= z1; z++) {
 					for (int x = x0; x <= x1; x++) {
 						const glm::vec2 lo = origin + glm::vec2(x, z) * cellSize;
-						if (RectOverlapsHull(lo, lo + cellSize, hull)) {
+						if (settings.aroundPoint || RectOverlapsHull(lo, lo + cellSize, hull)) {
 							seen[static_cast<size_t>(z) * columns + x] = 1;
 						}
 					}

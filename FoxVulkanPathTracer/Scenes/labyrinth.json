@@ -1,0 +1,7634 @@
+{
+ "version": 4,
+ "camera": {
+  "position": [
+   0.0,
+   78.0,
+   0.01
+  ],
+  "target": [
+   0.0,
+   0.0,
+   0.0
+  ]
+ },
+ "cameraPaths": [],
+ "activeCameraPath": 0,
+ "cutscenes": [],
+ "entities": [
+  {
+   "name": "Sun",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      30.0,
+      0.0
+     ],
+     "rotation": [
+      -55.0,
+      35.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "light": {
+     "type": "directional",
+     "enabled": true,
+     "color": [
+      1.0,
+      0.93,
+      0.82
+     ],
+     "intensity": 10.0,
+     "angularRadius": 0.6
+    }
+   }
+  },
+  {
+   "name": "Walls",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -26.0,
+      0.0,
+      -28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -26.0,
+      0.0,
+      -24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -26.0,
+      0.0,
+      -20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -28.0,
+      0.0,
+      -14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -28.0,
+      0.0,
+      -6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -26.0,
+      0.0,
+      4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -26.0,
+      0.0,
+      8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -28.0,
+      0.0,
+      10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -26.0,
+      0.0,
+      16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -26.0,
+      0.0,
+      20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -26.0,
+      0.0,
+      28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -24.0,
+      0.0,
+      -26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -24.0,
+      0.0,
+      -18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -24.0,
+      0.0,
+      -14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -24.0,
+      0.0,
+      -10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -22.0,
+      0.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -24.0,
+      0.0,
+      -6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -24.0,
+      0.0,
+      -2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -22.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -24.0,
+      0.0,
+      6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -22.0,
+      0.0,
+      12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -22.0,
+      0.0,
+      16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -24.0,
+      0.0,
+      22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -22.0,
+      0.0,
+      24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -18.0,
+      0.0,
+      -24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -20.0,
+      0.0,
+      -22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -18.0,
+      0.0,
+      -20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -18.0,
+      0.0,
+      -16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -20.0,
+      0.0,
+      -14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -18.0,
+      0.0,
+      -12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -18.0,
+      0.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -18.0,
+      0.0,
+      -4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -20.0,
+      0.0,
+      2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -20.0,
+      0.0,
+      6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -20.0,
+      0.0,
+      10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -20.0,
+      0.0,
+      18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -18.0,
+      0.0,
+      20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -18.0,
+      0.0,
+      24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -20.0,
+      0.0,
+      26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -16.0,
+      0.0,
+      -26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -16.0,
+      0.0,
+      -18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -14.0,
+      0.0,
+      -12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -14.0,
+      0.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -16.0,
+      0.0,
+      -2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -16.0,
+      0.0,
+      2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -14.0,
+      0.0,
+      4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -14.0,
+      0.0,
+      8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -16.0,
+      0.0,
+      10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -16.0,
+      0.0,
+      14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -16.0,
+      0.0,
+      18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -14.0,
+      0.0,
+      24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      -26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      -22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      -18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      -10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -10.0,
+      0.0,
+      -4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      -2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -10.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -10.0,
+      0.0,
+      4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -10.0,
+      0.0,
+      12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -10.0,
+      0.0,
+      28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -6.0,
+      0.0,
+      -28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -6.0,
+      0.0,
+      -24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      -22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      -18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -6.0,
+      0.0,
+      -16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      -14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      -10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -6.0,
+      0.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -6.0,
+      0.0,
+      4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -6.0,
+      0.0,
+      8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -6.0,
+      0.0,
+      16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -2.0,
+      0.0,
+      -28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -4.0,
+      0.0,
+      -22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -4.0,
+      0.0,
+      -18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -2.0,
+      0.0,
+      -12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -4.0,
+      0.0,
+      -10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -2.0,
+      0.0,
+      -4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -4.0,
+      0.0,
+      -2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -2.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -4.0,
+      0.0,
+      10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -4.0,
+      0.0,
+      14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -2.0,
+      0.0,
+      20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -4.0,
+      0.0,
+      22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -4.0,
+      0.0,
+      26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      2.0,
+      0.0,
+      -24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      -22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      -18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      -14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      -6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      2.0,
+      0.0,
+      4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      -26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      6.0,
+      0.0,
+      -20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      -18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      -14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      -10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      -6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      -2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      6.0,
+      0.0,
+      8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      6.0,
+      0.0,
+      12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      6.0,
+      0.0,
+      16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      6.0,
+      0.0,
+      24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      8.0,
+      0.0,
+      -26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      10.0,
+      0.0,
+      -20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      10.0,
+      0.0,
+      -16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      10.0,
+      0.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      8.0,
+      0.0,
+      -6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      8.0,
+      0.0,
+      -2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      10.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      10.0,
+      0.0,
+      4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      8.0,
+      0.0,
+      6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      10.0,
+      0.0,
+      12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      10.0,
+      0.0,
+      16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      10.0,
+      0.0,
+      20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      8.0,
+      0.0,
+      22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      10.0,
+      0.0,
+      24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      14.0,
+      0.0,
+      -24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      12.0,
+      0.0,
+      -14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      14.0,
+      0.0,
+      -12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      12.0,
+      0.0,
+      -6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      12.0,
+      0.0,
+      -2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      12.0,
+      0.0,
+      6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      14.0,
+      0.0,
+      8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      12.0,
+      0.0,
+      14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      12.0,
+      0.0,
+      26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      -26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      -22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      -18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      -14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      -10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      18.0,
+      0.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      18.0,
+      0.0,
+      -4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      -2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      18.0,
+      0.0,
+      4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      18.0,
+      0.0,
+      16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      18.0,
+      0.0,
+      24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      22.0,
+      0.0,
+      -28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      20.0,
+      0.0,
+      -22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      20.0,
+      0.0,
+      -18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      22.0,
+      0.0,
+      -16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      20.0,
+      0.0,
+      -10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      22.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      20.0,
+      0.0,
+      2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      22.0,
+      0.0,
+      8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      20.0,
+      0.0,
+      14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      22.0,
+      0.0,
+      20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      22.0,
+      0.0,
+      28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      26.0,
+      0.0,
+      -24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      24.0,
+      0.0,
+      -22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      24.0,
+      0.0,
+      -18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      26.0,
+      0.0,
+      -16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      26.0,
+      0.0,
+      -12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      26.0,
+      0.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      24.0,
+      0.0,
+      -6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      26.0,
+      0.0,
+      -4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      24.0,
+      0.0,
+      2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      26.0,
+      0.0,
+      4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      24.0,
+      0.0,
+      10.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      24.0,
+      0.0,
+      14.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      24.0,
+      0.0,
+      18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      26.0,
+      0.0,
+      24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      24.0,
+      0.0,
+      26.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      28.0,
+      0.0,
+      -22.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      28.0,
+      0.0,
+      6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      28.0,
+      0.0,
+      18.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -28.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      -28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      -28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -24.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -24.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      -24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      -24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -20.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -20.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      -20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      -20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -16.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -16.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      -16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      -16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -12.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      -12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      -12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -4.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -4.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      -4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      -4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      4.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      4.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      8.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      8.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      12.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      12.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      12.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      16.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      16.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      20.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      20.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      20.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      24.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      24.0,
+      0.0,
+      30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      24.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      28.0,
+      0.0,
+      -30.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      4.5,
+      2.6,
+      0.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      -30.0,
+      0.0,
+      28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": 1,
+   "components": {
+    "transform": {
+     "position": [
+      30.0,
+      0.0,
+      28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.5,
+      2.6,
+      4.5
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Player",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      -28.0,
+      0.0,
+      -28.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Mannequin.glb",
+     "enabled": true,
+     "displacement": false
+    },
+    "animator": {
+     "enabled": true,
+     "clips": [
+      "Animations/Mannequin/Walk.foxanim"
+     ],
+     "startClip": "Walk",
+     "playOnStart": true,
+     "previewInEditor": true,
+     "speed": 1.0,
+     "fade": 0.25
+    },
+    "script": {
+     "enabled": true,
+     "scripts": [
+      {
+       "class": "MazeWalker",
+       "fields": {
+        "path": "-28.00,-28.00;-28.00,-16.00;-20.00,-16.00;-20.00,-20.00;-24.00,-20.00;-24.00,-24.00;-20.00,-24.00;-20.00,-28.00;-8.00,-28.00;-8.00,-24.00;-16.00,-24.00;-16.00,-20.00;4.00,-20.00;4.00,-24.00;12.00,-24.00;12.00,-16.00;20.00,-16.00;20.00,-12.00;24.00,-12.00;24.00,-8.00;20.00,-8.00;20.00,0.00;12.00,0.00;12.00,4.00;16.00,4.00;16.00,8.00;20.00,8.00;20.00,12.00;28.00,12.00;28.00,16.00;20.00,16.00;20.00,24.00;24.00,24.00;24.00,20.00;28.00,20.00;28.00,28.00",
+        "speed": "1.6"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Top camera",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      78.0,
+      0.01
+     ],
+     "rotation": [
+      -89.9,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "camera": {
+     "enabled": true,
+     "fov": 50.0,
+     "priority": 0
+    }
+   }
+  },
+  {
+   "name": "Help",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "text": {
+     "space": "screen",
+     "style": "flat",
+     "text": "Grid culling, Player's cell mode: only the walls in the 3 x 3 cells round the player are in the scene.  Environment > Culling grid: try 4 m cells, then 40 m",
+     "size": 22,
+     "align": 1,
+     "color": [
+      1,
+      1,
+      1,
+      0.85
+     ],
+     "layout": {
+      "anchorMin": [
+       0.5,
+       1.0
+      ],
+      "anchorMax": [
+       0.5,
+       1.0
+      ],
+      "offset": [
+       0,
+       -40
+      ],
+      "size": [
+       64.0,
+       64.0
+      ],
+      "pivot": [
+       0.5,
+       0.5
+      ],
+      "rotation": 0.0,
+      "scale": [
+       1.0,
+       1.0
+      ],
+      "layer": 0
+     }
+    }
+   }
+  }
+ ],
+ "environment": {
+  "ground": true,
+  "groundHeight": 0.0,
+  "groundMaterial": {
+   "color": [
+    0.32,
+    0.36,
+    0.26
+   ],
+   "roughness": 0.9,
+   "metallic": 0.0
+  },
+  "cullingGrid": {
+   "enabled": true,
+   "mode": 1,
+   "player": "Player",
+   "show": true,
+   "originX": -34.0,
+   "originZ": -34.0,
+   "cellSizeX": 4.0,
+   "cellSizeZ": 4.0,
+   "columns": 17,
+   "rows": 17,
+   "viewDistance": 300.0,
+   "margin": 1,
+   "keepOutside": true
+  }
+ }
+}

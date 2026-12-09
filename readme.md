@@ -418,6 +418,17 @@ What makes it fast:
 The window title shows the GPU time per pass (trace, denoise, tone map). With vsync on (the default) the frame rate is
 capped at the display's refresh rate; press `V` to turn vsync off and see the real throughput.
 
+### Grid culling
+
+**Environment window > Culling grid** (saved with the scene; `Scene/Raytracing/RaytracingSceneCulling.cpp`) lays a grid of cells over the XZ plane. While **Cull by grid** is on, only the objects whose bounds overlap a cell in use are in the top level acceleration structure. The rest leave it in that frame: rays do not see them, and they cast no shadows and show in no reflections. Big scenes trace faster. **Cells in use** picks which cells count:
+
+* **Camera's view:** the cells the view passes through, out to the **View distance**, plus **Margin** cells round them.
+* **Player's cell:** the cell the **Player entity** (by name, default `Player`) stands in, on the XZ plane whatever its height, plus **Neighbours** cells on each side: 1 keeps the 3 x 3 cells round it, 2 the 5 x 5. If no entity has that name, the camera's cell is used. Small cells keep only the player's surroundings; large cells keep almost everything.
+
+**Show cells** draws the grid over the ground in edit mode (cells in use filled), and **Fit to scene** places the grid round every entity with a mesh at a chosen cell size.
+
+`Scenes/labyrinth.json` shows the Player's cell mode: a 15 x 15 maze of wall blocks (`Models/Labyrinth/wall_block.glb`), with a mannequin walking its route (`Scripts/MazeWalker.cs`) and a camera looking straight down. With 4 m cells (one corridor) only the walls next to the player are there, and they follow it as it walks. With 40 m cells the whole maze stays.
+
 ### Node materials
 
 Materials made of nodes, like Unreal's material editor: **Window > Material Editor**. A material is a file under `Materials/` (`.foxmat`, JSON): a graph whose **Material Output** is fed by a surface node. Code: `Scene/Materials/` (graph, compiler, library), `Editor/MaterialEditor`, `Scene/Raytracing/MainRayTracingSceneMaterials.cpp`.
@@ -973,8 +984,10 @@ Destroying while playing only hides; stopping play puts the scene back as it was
 the same way) is what the game looks through while it plays. It looks along its -Z axis, with its own field of view;
 of several, the enabled one with the highest **Priority** wins.
 
-* **Free camera** (`F8`, or the toolbar's camera button) lets go of it, to fly around the running game, and `F8` takes
-  it again.
+* **Free camera** (`F8`, **Play > Free Camera**, or the toolbar's camera button) lets go of it, to fly around the
+  running game with `W A S D R F` and the mouse, and `F8` takes it again. It starts where the game's camera was. While
+  it flies, the keyboard and mouse are the camera's: the game's scripts get none of them, so the player stays put. The
+  game itself keeps running, and a label on the screen says the camera is free.
 * Stopping returns the editor's view to where it was before play.
 * The selected camera shows where it looks.
 

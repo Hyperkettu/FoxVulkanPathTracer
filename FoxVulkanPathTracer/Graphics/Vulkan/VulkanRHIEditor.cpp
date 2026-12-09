@@ -206,7 +206,9 @@ namespace Fox {
 				}
 				std::string hint = graph.IsValid(selected) ? graph.GetName(selected) + "   |   " : std::string();
 				hint += Fox::Editor::TransformGizmo::ModeName(gizmo.GetMode());
-				hint += raytracingScene->IsPlaying() ? "   |   Playing: F5 stop  F6 pause  F7 step  F8 camera" : "   |   F5 play";
+				hint += !raytracingScene->IsPlaying() ? "   |   F5 play"
+					: cameraEjected ? "   |   Free camera: W A S D R F fly, right mouse looks  F8 back to the game  F5 stop"
+					: "   |   Playing: F5 stop  F6 pause  F7 step  F8 free camera";
 				if (graph.IsValid(selected) && graph.GetRegistry().Has<Fox::Scene::NavAgentComponent>(selected)) {
 					hint += "   |   Shift+click: send it there";
 				}
@@ -327,7 +329,7 @@ namespace Fox {
 						RunKeyCommand(SDL_SCANCODE_F8);
 					}
 					ImGui::EndDisabled();
-					ImGui::SetItemTooltip(hasCamera ? "F8: look through the game's camera, or fly freely"
+					ImGui::SetItemTooltip(hasCamera ? "F8: look through the game's camera, or fly freely (the game gets no keys or mouse then)"
 						: "No game camera: Create > Game Camera (an entity with a Camera component)");
 				}
 				ImGui::End();

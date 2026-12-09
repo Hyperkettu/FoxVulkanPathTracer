@@ -396,6 +396,8 @@ namespace Fox {
                 // build skips them, while every instance keeps its index (motion vectors, materials, the hybrid raster).
                 // Objects out of view then cast no shadows into it and show in no reflections: margin and viewDistance
                 // trade that against the cost of tracing.
+                // aroundPoint: in place of the view, the cell that CullView::point is in (xz-wise), and margin cells round it
+                // (a player's surroundings: 1 is the 3 x 3 cells centred on it)
                 struct CullGrid {
                     bool enabled = false;
                     glm::vec2 origin{ -256.0f, -256.0f }; // x, z of its corner (metres)
@@ -404,11 +406,13 @@ namespace Fox {
                     float viewDistance = 300.0f;          // How far along the view cells count as seen
                     int margin = 1;                       // Cells around the seen ones that count too
                     bool keepOutside = true;              // Objects reaching outside the grid stay in
+                    bool aroundPoint = false;             // The cell of CullView::point instead of the view
                 };
                 struct CullView {
                     glm::vec3 position{ 0.0f }, forward{ 0.0f, 0.0f, -1.0f }, up{ 0.0f, 1.0f, 0.0f };
                     float fovY = 1.0f;   // Radians
                     float aspect = 1.0f; // Width / height
+                    glm::vec3 point{ 0.0f }; // CullGrid::aroundPoint: the player's position
                 };
                 // Every frame, before RecordFrameUpdate: which cells are seen, and which instances leave the structure
                 void SetGridCulling(const CullGrid& grid, const CullView& view);

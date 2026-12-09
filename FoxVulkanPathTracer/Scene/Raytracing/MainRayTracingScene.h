@@ -108,9 +108,13 @@ namespace Fox {
                 };
 
                 // The culling grid (RayTracingScene::CullGrid, saved with the environment): cells over the XZ plane; while
-                // enabled, only objects in the cells the camera's view passes through are in the acceleration structure
+                // enabled, only objects in the cells in use are in the acceleration structure. Which cells: those the
+                // camera's view passes through (mode 0), or the cell the player stands in (mode 1, xz-wise: its height does
+                // not matter), each with margin cells round them
                 struct CullingGrid {
                     bool enabled = false;
+                    int mode = 0;                // 0: the camera's view; 1: the player's cell and its neighbours
+                    std::string player = "Player"; // Mode 1: the entity followed, by name (none such: the camera)
                     bool show = true;            // Its cells drawn over the ground in the editor (seen ones filled)
                     float originX = -256.0f;     // Its corner (metres)
                     float originZ = -256.0f;
@@ -518,6 +522,8 @@ namespace Fox {
                 void UpdateViewObjects(); // Also decides what the culling grid keeps in the acceleration structure
                 // The grid's cells around the scene's objects (entities with a mesh), cellSize metres each, plus a cell of room
                 void FitCullingGrid(float cellSize);
+                // Mode 1 of the culling grid: whether its player entity was found in the last frame (else the camera stood in)
+                bool IsCullingPlayerFound() const { return cullingPlayerFound; }
 
                 // Whether a placed mesh moved, appeared or disappeared since the last call (for the denoisers)
                 bool TakeObjectsChanged() {
@@ -728,6 +734,10 @@ namespace Fox {
                 bool ResolveIKTarget(Entity self, Fox::Scene::IKTarget& target, const glm::mat4& selfWorld, Fox::Animation::PoseEditor& editor,
                     glm::vec3& position, glm::quat* rotation);
                 Entity FindNamedEntity(const std::string& name, Entity& found, std::string& foundName) const;
+                // The culling grid's player (mode 1), looked up by name
+                Entity cullingPlayer;
+                std::string cullingPlayerName;
+                bool cullingPlayerFound = false;
                 // The ground under a point (physics bodies while playing, else the terrain): straight down from origin
                 bool CastIKGround(Entity self, const glm::vec3& origin, float length, glm::vec3& hit, glm::vec3& normal) const;
                 bool ikMovedEntities = false;                            // A held weapon was moved this frame

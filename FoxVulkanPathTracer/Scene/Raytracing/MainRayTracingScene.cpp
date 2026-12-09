@@ -2236,12 +2236,23 @@ namespace Fox {
 				grid.viewDistance = settings.viewDistance;
 				grid.margin = settings.margin;
 				grid.keepOutside = settings.keepOutside;
+				grid.aroundPoint = settings.mode == 1;
 				CullView cullView;
 				cullView.position = view.position;
 				cullView.forward = view.forward;
 				cullView.up = view.up;
 				cullView.fovY = view.fovY;
 				cullView.aspect = view.aspect;
+				// Mode 1: where the player stands (its entity's world position), else the camera
+				cullView.point = view.position;
+				cullingPlayerFound = false;
+				if (grid.enabled && grid.aroundPoint) {
+					const Entity player = FindNamedEntity(settings.player, cullingPlayer, cullingPlayerName);
+					if (graph.IsValid(player) && graph.HasTransform(player)) {
+						cullView.point = glm::vec3(graph.GetWorldMatrix(player)[3]);
+						cullingPlayerFound = true;
+					}
+				}
 				SetGridCulling(grid, cullView);
 			}
 

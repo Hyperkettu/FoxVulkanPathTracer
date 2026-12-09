@@ -239,11 +239,25 @@ namespace Fox {
 			if (ImGui::CollapsingHeader("Culling grid")) {
 				auto& grid = environment.cullingGrid;
 				ImGui::Checkbox("Cull by grid", &grid.enabled);
-				ImGui::SetItemTooltip("Only objects in the grid cells the camera's view passes through are in the acceleration structure:\n"
-					"faster tracing in big scenes; objects out of view cast no shadows and show in no reflections");
+				ImGui::SetItemTooltip("Only objects in the grid cells in use are in the acceleration structure:\n"
+					"faster tracing in big scenes; objects culled cast no shadows and show in no reflections");
 				ImGui::SameLine();
 				ImGui::Checkbox("Show cells", &grid.show);
 				ImGui::SetItemTooltip("Draws the grid over the ground in edit mode: seen cells green, margin cells yellow");
+				const char* modes[] = { "Camera's view", "Player's cell" };
+				ImGui::Combo("Cells in use", &grid.mode, modes, IM_ARRAYSIZE(modes));
+				ImGui::SetItemTooltip("Camera's view: the cells the view passes through, out to the view distance, and the margin round them.\n"
+					"Player's cell: the cell the player entity stands in (on the XZ plane, whatever its height) and its neighbours:\n"
+					"margin 1 keeps the 3 x 3 cells round it, 2 the 5 x 5. Smaller cells keep less of the world in.");
+				if (grid.mode == 1) {
+					char player[128];
+					std::snprintf(player, sizeof(player), "%s", grid.player.c_str());
+					if (ImGui::InputText("Player entity", player, sizeof(player))) grid.player = player;
+					ImGui::SetItemTooltip("The entity whose cell is used, by name (none such: the camera's position)");
+					if (grid.enabled && !scene.IsCullingPlayerFound()) {
+						ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.35f, 1.0f), "No entity called \"%s\": the camera's cell is used", grid.player.c_str());
+					}
+				}
 				ImGui::DragFloat2("Grid corner (x, z)", &grid.originX, 1.0f, -100000.0f, 100000.0f, "%.1f m");
 				float cellSize[2] = { grid.cellSizeX, grid.cellSizeZ };
 				if (ImGui::DragFloat2("Cell size (x, z)", cellSize, 0.25f, 0.5f, 10000.0f, "%.2f m")) {
@@ -257,10 +271,16 @@ namespace Fox {
 				}
 				ImGui::TextDisabled("Covers %.0f x %.0f m, from (%.0f, %.0f) to (%.0f, %.0f)", grid.cellSizeX * grid.columns, grid.cellSizeZ * grid.rows,
 					grid.originX, grid.originZ, grid.originX + grid.cellSizeX * grid.columns, grid.originZ + grid.cellSizeZ * grid.rows);
-				ImGui::DragFloat("View distance", &grid.viewDistance, 1.0f, 1.0f, 100000.0f, "%.0f m");
-				ImGui::SetItemTooltip("How far along the view cells count as seen (objects beyond: out)");
-				ImGui::SliderInt("Margin (cells)", &grid.margin, 0, 8);
-				ImGui::SetItemTooltip("Cells around the seen ones that stay in too: shadows and reflections from just out of view, no popping at the edges");
+				if (grid.mode == 0) {
+					ImGui::DragFloat("View distance", &grid.viewDistance, 1.0f, 1.0f, 100000.0f, "%.0f m");
+					ImGui::SetItemTooltip("How far along the view cells count as seen (objects beyond: out)");
+					ImGui::SliderInt("Margin (cells)", &grid.margin, 0, 8);
+					ImGui::SetItemTooltip("Cells around the seen ones that stay in too: shadows and reflections from just out of view, no popping at the edges");
+				}
+				else {
+					ImGui::SliderInt("Neighbours (cells)", &grid.margin, 0, 8);
+					ImGui::SetItemTooltip("Cells on each side of the player's that stay in: 0 its cell alone, 1 the 3 x 3 round it, 2 the 5 x 5");
+				}
 				ImGui::Checkbox("Keep objects reaching outside the grid", &grid.keepOutside);
 				static float fitCell = 32.0f;
 				ImGui::SetNextItemWidth(110.0f * uiScale);
