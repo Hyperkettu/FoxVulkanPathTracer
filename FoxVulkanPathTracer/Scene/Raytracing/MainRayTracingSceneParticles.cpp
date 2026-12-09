@@ -165,8 +165,222 @@ namespace Fox {
 						graph.GetRegistry().Add<Fox::Scene::ParticleComponent>(child, part.settings);
 					}
 				}
-				structureChanged = true;
-				return root;
+				return root; // Its emitters are placed by UpdateParticles: on spare surfaces, or with a rebuild
+			}
+
+			namespace {
+				// The spare particle surfaces each rebuild reserves (particles each), and spare lights
+				constexpr uint32_t PARTICLE_SLOT_SIZES[] = { 512, 512, 512, 512, 1024, 1024, 1024, 2048, 2048, 4096 };
+				constexpr size_t SPARE_PARTICLE_LIGHTS = 32;
+				constexpr uint32_t MAX_EXTRA_PARTICLE_SLOTS = 54; // Of 1024 particles each: 64 spares at most
+
+				Fox::Graphics::Vulkan::Light DarkLight() {
+					Fox::Graphics::Vulkan::Light light{};
+					light.type = 1; // Point
+					light.normal = glm::vec3(0.0f, -1.0f, 0.0f);
+					light.area = 0.1f;
+					return light;
+				}
+
+				std::vector<Fox::Graphics::Vulkan::Vertex> HiddenQuads(uint32_t count) {
+					std::vector<Fox::Graphics::Vulkan::Vertex> quads(static_cast<size_t>(count) * 4);
+					const float hidden = std::numeric_limits<float>::quiet_NaN();
+					for (Fox::Graphics::Vulkan::Vertex& v : quads) {
+						v = Fox::Graphics::Vulkan::Vertex{};
+						v.position[0] = v.position[1] = v.position[2] = hidden;
+						v.position[3] = 1.0f;
+					}
+					return quads;
+				}
+			}
+
+			void MainRayTracingScene::ReserveParticleSlots() {
+				particleSlots.clear();
+				spareParticleLights.clear();
+				// A stand-in look: alpha tested like every particle look, so the surface's structures suit any of them
+				// (its material is replaced when an emitter takes it)
+				Fox::Graphics::Vulkan::Material material;
+				material.layerMaterial = -3;
+				material.baseColor[0] = material.baseColor[1] = material.baseColor[2] = 0.0f;
+				material.baseColor[3] = 1.0f;
+				material.roughness = 1.0f;
+				material.metallic = 0.0f;
+				material.specularWeight = 0.0f;
+				material.alphaCutoff = -0.3f;
+				std::vector<uint32_t> sizes(std::begin(PARTICLE_SLOT_SIZES), std::end(PARTICLE_SLOT_SIZES));
+				sizes.insert(sizes.end(), extraParticleSlots, 1024u);
+				for (uint32_t capacity : sizes) {
+					std::vector<uint32_t> indices;
+					indices.reserve(static_cast<size_t>(capacity) * 6);
+					for (uint32_t i = 0; i < capacity; i++) {
+						const uint32_t b = i * 4;
+						indices.insert(indices.end(), { b, b + 1, b + 2, b, b + 2, b + 3 });
+					}
+					ParticleSlot slot;
+					slot.surface = AddSimulatedSurface(HiddenQuads(capacity), indices, material, "Particles (spare)");
+					slot.capacity = capacity;
+					SetObjectMask(GetSurfaceObject(slot.surface), INSTANCE_MASK_EFFECT); // Glows; casts no shadow
+					particleSlots.push_back(std::move(slot));
+				}
+				objectEntities.resize(GetObjectCount());
+				for (size_t i = 0; i < SPARE_PARTICLE_LIGHTS + 4 * extraParticleSlots; i++) {
+					spareParticleLights.push_back(RayTracingScene::AddLight(DarkLight()));
+				}
+			}
+
+			int MainRayTracingScene::ParticleSlotOf(size_t surface) const {
+				for (size_t i = 0; i < particleSlots.size(); i++) {
+					if (particleSlots[i].surface == surface) {
+						return static_cast<int>(i);
+					}
+				}
+				return -1;
+			}
+
+			bool MainRayTracingScene::OwnsParticleSurface(Entity entity, const Fox::Scene::ParticleComponent& emitter) const {
+				if (emitter.surface == SIZE_MAX || emitter.surface >= GetSurfaceCount()) {
+					return false;
+				}
+				const size_t object = GetSurfaceObject(emitter.surface);
+				return object < objectEntities.size() && objectEntities[object] == entity;
+			}
+
+			void MainRayTracingScene::ClearParticleSurface(size_t surface, uint32_t capacity) {
+				const std::vector<Fox::Graphics::Vulkan::Vertex> quads = HiddenQuads(capacity);
+				UpdateSurfaceVertices(surface, 0, quads.data(), static_cast<uint32_t>(quads.size()));
+				MarkSurfaceDeformed(surface, true);
+			}
+
+			void MainRayTracingScene::ReleaseParticles(Entity entity, Fox::Scene::ParticleComponent& emitter) {
+				if (OwnsParticleSurface(entity, emitter)) {
+					const int slot = ParticleSlotOf(emitter.surface);
+					ClearParticleSurface(emitter.surface, slot >= 0 ? particleSlots[slot].capacity : emitter.capacity);
+					// Its lights, dark, for the next emitter (a slot's are its emitter's)
+					auto handBack = [this](size_t light) {
+						SetLight(light, DarkLight());
+						spareParticleLights.push_back(light);
+					};
+					if (slot >= 0) {
+						for (size_t light : particleSlots[slot].lights) handBack(light);
+						particleSlots[slot].lights.clear();
+						particleSlots[slot].used = false;
+						particleSlots[slot].owner = Entity{};
+					}
+					else {
+						for (size_t light : emitter.lights) handBack(light);
+						for (size_t light : emitter.particleLightIndices) handBack(light);
+					}
+					// A surface of its own (from the rebuild) stays empty until the next one; a spare is free again
+					objectEntities[GetSurfaceObject(emitter.surface)] = Entity{};
+				}
+				emitter.surface = SIZE_MAX;
+				emitter.lights.clear();
+				emitter.particleLightIndices.clear();
+				for (Fox::Scene::Particle& p : emitter.particles) p.alive = false;
+				emitter.idle = true;
+			}
+
+			bool MainRayTracingScene::PlaceParticlesLive(Entity entity, Fox::Scene::ParticleComponent& emitter) {
+				using Effect = Fox::Scene::ParticleComponent::Effect;
+				const uint32_t wanted = std::clamp<uint32_t>(emitter.maxParticles, 1, 16384);
+				const bool owns = OwnsParticleSurface(entity, emitter);
+				const int ownSlot = owns ? ParticleSlotOf(emitter.surface) : -1;
+				const uint32_t ownCapacity = !owns ? 0 : ownSlot >= 0 ? particleSlots[ownSlot].capacity : emitter.capacity;
+
+				// Where: its own surface while it has room, else the smallest free spare that does
+				int slot = -1;
+				size_t surface = SIZE_MAX;
+				uint32_t capacity = 0;
+				if (owns && wanted <= ownCapacity) {
+					slot = ownSlot;
+					surface = emitter.surface;
+					capacity = ownCapacity;
+				}
+				else {
+					for (size_t i = 0; i < particleSlots.size(); i++) {
+						const ParticleSlot& candidate = particleSlots[i];
+						if (!candidate.used && candidate.capacity >= wanted && (slot < 0 || candidate.capacity < capacity)) {
+							slot = static_cast<int>(i);
+							capacity = candidate.capacity;
+						}
+					}
+					if (slot < 0) {
+						// None free (or none big enough): the rebuild places it, and reserves more spares from then on
+						if (wanted <= 4096) {
+							extraParticleSlots = std::min(MAX_EXTRA_PARTICLE_SLOTS, extraParticleSlots * 2 + 4);
+						}
+						return false;
+					}
+					surface = particleSlots[slot].surface;
+				}
+
+				// Its lights: one for fire and magic, one per orb of the first dozen; light emitting particles' after
+				const size_t ownLights = owns ? emitter.lights.size() + emitter.particleLightIndices.size() : 0;
+				size_t effectLights = 0, particleLights = 0;
+				if (emitter.effect != Effect::Leaves && emitter.light) {
+					effectLights = emitter.effect == Effect::Orbs ? std::min<size_t>(12, std::max<size_t>(1, wanted / 4)) : 1;
+				}
+				if (emitter.particleLights && emitter.effect != Effect::Orbs) {
+					particleLights = static_cast<size_t>(std::clamp(emitter.litParticles, 0, std::min(64, static_cast<int>(wanted))));
+				}
+				// Too few spare lights: it lights fewer of its particles (its own light first) until the next rebuild,
+				// which reserves more
+				const size_t lightsFree = spareParticleLights.size() + ownLights;
+				if (effectLights + particleLights > lightsFree) {
+					extraParticleSlots = std::min(MAX_EXTRA_PARTICLE_SLOTS, extraParticleSlots * 2 + 4);
+					effectLights = std::min(effectLights, lightsFree);
+					particleLights = lightsFree - effectLights;
+				}
+
+				Fox::Graphics::Vulkan::Material material;
+				std::string problem;
+				bool made = false;
+				try {
+					made = MakeParticleMaterial(emitter, material, problem);
+				}
+				catch (const std::exception& e) {
+					problem = e.what(); // An image that cannot be read (outside the rebuild nothing else would catch it)
+				}
+
+				// Off its old surface (and lights), onto the new one
+				if (owns) {
+					ReleaseParticles(entity, emitter);
+				}
+				emitter.placed = true;
+				emitter.placedEffect = emitter.effect;
+				emitter.placedMax = emitter.maxParticles;
+				emitter.placedTexture = emitter.texture;
+				emitter.placedLook = CustomParticleLook(emitter);
+				emitter.particles.assign(wanted, Fox::Scene::Particle{});
+				emitter.idle = false;
+				emitter.problem = problem;
+				if (!made) {
+					return true; // Not shown, as with the rebuild (the problem tells why)
+				}
+				ParticleSlot* taken = slot >= 0 ? &particleSlots[slot] : nullptr; // None: its own surface from the rebuild
+				if (taken) {
+					taken->used = true;
+					taken->owner = entity;
+				}
+				SetMaterial(GetSurfaceMaterial(surface), material);
+				ClearParticleSurface(surface, capacity);
+				// Glowing particles cast no shadow; leaves and shadow casting custom ones do (their surface kind's mask)
+				const bool shadows = emitter.effect == Effect::Leaves || (emitter.effect == Effect::Custom && emitter.castShadows);
+				SetObjectMask(GetSurfaceObject(surface), shadows ? 0u : INSTANCE_MASK_EFFECT);
+				objectEntities[GetSurfaceObject(surface)] = entity;
+				emitter.surface = surface;
+				emitter.capacity = capacity;
+				const glm::vec3 origin(graph.GetRegistry().Get<Fox::Scene::WorldTransformComponent>(entity).matrix[3]);
+				for (size_t i = 0; i < effectLights + particleLights; i++) {
+					const size_t light = spareParticleLights.back();
+					spareParticleLights.pop_back();
+					Fox::Graphics::Vulkan::Light dark = DarkLight();
+					dark.position = origin; // Lit by UpdateParticles
+					SetLight(light, dark);
+					if (taken) taken->lights.push_back(light);
+					(i < effectLights ? emitter.lights : emitter.particleLightIndices).push_back(light);
+				}
+				return true;
 			}
 
 			Fox::Scene::Particles::Effect MainRayTracingScene::GetParticleEffect(Entity entity) const {

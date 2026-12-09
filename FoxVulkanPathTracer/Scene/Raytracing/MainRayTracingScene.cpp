@@ -650,6 +650,10 @@ namespace Fox {
 						}
 					}
 					RemoveLightComponent(e);
+					if (Fox::Scene::ParticleComponent* particles = registry.TryGet<Fox::Scene::ParticleComponent>(e);
+						particles && particles->surface != SIZE_MAX && OwnsParticleSurface(e, *particles)) {
+						ReleaseParticles(e, *particles); // Its last particles would hang in the air until the next rebuild
+					}
 					if (Fox::Scene::WaterComponent* water = registry.TryGet<Fox::Scene::WaterComponent>(e); water && water->placed) {
 						SetObjectVisible(GetSurfaceObject(water->surface), false); // Out of sight until the rebuild takes it out
 						if (water->hasSpray) {
@@ -1208,14 +1212,109 @@ namespace Fox {
 				transform.position = position;
 				graph.SetWorldTransform(entity, transform);
 				graph.GetRegistry().Add<Fox::Scene::ParticleComponent>(entity, Fox::Scene::ParticleComponent::Preset(effect));
-				structureChanged = true;
-				return entity;
+				return entity; // Placed by UpdateParticles: on a spare surface, or with a rebuild
+			}
+
+			bool MainRayTracingScene::MakeParticleMaterial(const Fox::Scene::ParticleComponent& emitter, Fox::Graphics::Vulkan::Material& material,
+				std::string& problem) {
+				using Effect = Fox::Scene::ParticleComponent::Effect;
+				Fox::Scene::TextureLibrary& library = *textureLibrary;
+				material = Fox::Graphics::Vulkan::Material{};
+				material.layerMaterial = -3; // Particles: brightness and heat per vertex (Shaders/common.slang)
+				if (emitter.effect == Effect::Custom) {
+					return MakeCustomParticleMaterial(emitter, material, problem);
+				}
+				else if (emitter.effect == Effect::Leaves) {
+					// The albedo, and whatever other maps lie beside it (by their names)
+					const std::string albedo = emitter.texture.empty() ? "Textures/vahtera/vahtera_leaf.png" : emitter.texture;
+					Fox::Scene::SurfaceTextures maps;
+					maps.albedo = albedo;
+					std::error_code ignored;
+					const std::filesystem::path folder = std::filesystem::path(albedo).parent_path();
+					for (const auto& entry : std::filesystem::directory_iterator(folder, ignored)) {
+						std::string name = entry.path().filename().string();
+						std::string ext = entry.path().extension().string();
+						std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+						std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+						if ((ext != ".png" && ext != ".jpg" && ext != ".jpeg") || entry.path().generic_string() == std::filesystem::path(albedo).generic_string()) {
+							continue;
+						}
+						const std::string path = entry.path().generic_string();
+						if (name.find("normal") != std::string::npos) maps.normal = path;
+						else if (name.find("rough") != std::string::npos) maps.roughness = path;
+						else if (name.find("metal") != std::string::npos) maps.metallic = path;
+						else if (name.find("occlusion") != std::string::npos || name.find("_ao") != std::string::npos || name.find("ao.") == 0
+							|| name.find("ambient") != std::string::npos) maps.occlusion = path;
+					}
+					material.baseColor[0] = emitter.color.r;
+					material.baseColor[1] = emitter.color.g;
+					material.baseColor[2] = emitter.color.b;
+					material.roughness = 0.8f; // Leaves are matt: a glossy one lying flat would mirror the sky at grazing angles
+					material.baseColorTexture = library.Texture(maps.albedo, true);
+					if (material.baseColorTexture < 0) {
+						problem = "cannot read " + maps.albedo;
+						return false;
+					}
+					material.normalTexture = library.Texture(maps.normal, false);
+					const bool packed = !(maps.occlusion.empty() && maps.roughness.empty() && maps.metallic.empty());
+					if (packed) {
+						const int texture = library.PackedOcclusionRoughnessMetallic(maps.occlusion, maps.roughness, maps.metallic);
+						material.metallicRoughnessTexture = texture;
+						material.occlusionTexture = maps.occlusion.empty() ? -1 : texture;
+						material.roughness = 1.0f;
+					}
+					material.metallic = packed ? 1.0f : 0.0f;
+					material.alphaCutoff = 0.5f;
+					material.specularWeight = 0.25f;
+				}
+				else if (emitter.effect == Effect::Rain) {
+					// Water streaks: pale and glossy, faintly glowing so they read in dim light; no shadows
+					material.baseColor[0] = emitter.color.r;
+					material.baseColor[1] = emitter.color.g;
+					material.baseColor[2] = emitter.color.b;
+					const float glow = std::max(emitter.brightness, 0.0f);
+					material.emissive[0] = emitter.color.r * glow;
+					material.emissive[1] = emitter.color.g * glow;
+					material.emissive[2] = emitter.color.b * glow;
+					material.baseColorTexture = library.Texture("Textures/particles/streak.png", true);
+					material.emissiveTexture = material.baseColorTexture;
+					material.alphaCutoff = 0.35f;
+					material.roughness = 0.08f;
+					material.specularWeight = 1.0f;
+				}
+				else {
+					const bool fire = emitter.effect == Effect::Fire;
+					const bool orbs = emitter.effect == Effect::Orbs;
+					const bool sparks = emitter.effect == Effect::Sparks;
+					// Fire: tongues of flame from a flipbook (4 x 4, over each one's life)
+					const std::string sprite = fire ? "Textures/particles/flame_sheet.png" : orbs ? "Textures/particles/orb.png" : "Textures/particles/spark.png";
+					// Sparks: white hot first (the emissive colour), their own colour as they die (the second, baseColor)
+					// Fire with its volumetric flame: the sprites only lick around it
+					const glm::vec3 glow = (fire || sparks ? glm::vec3(1.0f) : emitter.color) * std::max(emitter.brightness, 0.0f)
+						* (fire && emitter.volumetric ? 0.45f : 1.0f);
+					material.baseColor[0] = material.baseColor[1] = material.baseColor[2] = fire ? 0.04f : 0.1f; // Soot, as it cools
+					if (orbs || sparks) {
+						// The second colour (Shaders/common.slang, PARTICLE_MATERIAL)
+						const glm::vec3 second = orbs ? emitter.color2 : emitter.color;
+						material.baseColor[0] = second.r;
+						material.baseColor[1] = second.g;
+						material.baseColor[2] = second.b;
+					}
+					material.emissive[0] = glow.r;
+					material.emissive[1] = glow.g;
+					material.emissive[2] = glow.b;
+					material.baseColorTexture = library.Texture(sprite, true);
+					material.emissiveTexture = material.baseColorTexture;
+					material.alphaCutoff = fire ? -0.3f : orbs ? 0.5f : 0.25f; // Fire: soft (its sprites blend)
+					material.roughness = 1.0f;
+					material.specularWeight = 0.0f;
+				}
+				return true;
 			}
 
 			void MainRayTracingScene::PlaceParticles(const std::vector<Entity>& entities, std::string& problems) {
 				using Effect = Fox::Scene::ParticleComponent::Effect;
 				auto& registry = graph.GetRegistry();
-				Fox::Scene::TextureLibrary& library = *textureLibrary;
 				for (Entity entity : entities) {
 					Fox::Scene::ParticleComponent* emitter = registry.TryGet<Fox::Scene::ParticleComponent>(entity);
 					if (!emitter) {
@@ -1231,6 +1330,7 @@ namespace Fox {
 					emitter->lights.clear();
 					emitter->particleLightIndices.clear();
 					emitter->particles.assign(std::clamp<uint32_t>(emitter->maxParticles, 1, 16384), Fox::Scene::Particle{});
+					emitter->capacity = static_cast<uint32_t>(emitter->particles.size());
 					emitter->problem.clear();
 					if (!emitter->enabled) {
 						continue;
@@ -1238,98 +1338,16 @@ namespace Fox {
 
 					// --- Its look ---
 					Fox::Graphics::Vulkan::Material material;
-					material.layerMaterial = -3; // Particles: brightness and heat per vertex (Shaders/common.slang)
-					if (emitter->effect == Effect::Custom) {
-						if (!MakeCustomParticleMaterial(*emitter, material, emitter->problem)) {
-							problems += std::string(problems.empty() ? "" : "; ") + graph.GetName(entity) + ": " + emitter->problem;
-							continue;
-						}
+					bool made = false;
+					try {
+						made = MakeParticleMaterial(*emitter, material, emitter->problem);
 					}
-					else if (emitter->effect == Effect::Leaves) {
-						// The albedo, and whatever other maps lie beside it (by their names)
-						const std::string albedo = emitter->texture.empty() ? "Textures/vahtera/vahtera_leaf.png" : emitter->texture;
-						Fox::Scene::SurfaceTextures maps;
-						maps.albedo = albedo;
-						std::error_code ignored;
-						const std::filesystem::path folder = std::filesystem::path(albedo).parent_path();
-						for (const auto& entry : std::filesystem::directory_iterator(folder, ignored)) {
-							std::string name = entry.path().filename().string();
-							std::string ext = entry.path().extension().string();
-							std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-							std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-							if ((ext != ".png" && ext != ".jpg" && ext != ".jpeg") || entry.path().generic_string() == std::filesystem::path(albedo).generic_string()) {
-								continue;
-							}
-							const std::string path = entry.path().generic_string();
-							if (name.find("normal") != std::string::npos) maps.normal = path;
-							else if (name.find("rough") != std::string::npos) maps.roughness = path;
-							else if (name.find("metal") != std::string::npos) maps.metallic = path;
-							else if (name.find("occlusion") != std::string::npos || name.find("_ao") != std::string::npos || name.find("ao.") == 0
-								|| name.find("ambient") != std::string::npos) maps.occlusion = path;
-						}
-						material.baseColor[0] = emitter->color.r;
-						material.baseColor[1] = emitter->color.g;
-						material.baseColor[2] = emitter->color.b;
-						material.roughness = 0.8f; // Leaves are matt: a glossy one lying flat would mirror the sky at grazing angles
-						material.baseColorTexture = library.Texture(maps.albedo, true);
-						if (material.baseColorTexture < 0) {
-							emitter->problem = "cannot read " + maps.albedo;
-							problems += std::string(problems.empty() ? "" : "; ") + graph.GetName(entity) + ": " + emitter->problem;
-							continue;
-						}
-						material.normalTexture = library.Texture(maps.normal, false);
-						const bool packed = !(maps.occlusion.empty() && maps.roughness.empty() && maps.metallic.empty());
-						if (packed) {
-							const int texture = library.PackedOcclusionRoughnessMetallic(maps.occlusion, maps.roughness, maps.metallic);
-							material.metallicRoughnessTexture = texture;
-							material.occlusionTexture = maps.occlusion.empty() ? -1 : texture;
-							material.roughness = 1.0f;
-						}
-						material.metallic = packed ? 1.0f : 0.0f;
-						material.alphaCutoff = 0.5f;
-						material.specularWeight = 0.25f;
+					catch (const std::exception& e) {
+						emitter->problem = e.what();
 					}
-					else if (emitter->effect == Effect::Rain) {
-						// Water streaks: pale and glossy, faintly glowing so they read in dim light; no shadows
-						material.baseColor[0] = emitter->color.r;
-						material.baseColor[1] = emitter->color.g;
-						material.baseColor[2] = emitter->color.b;
-						const float glow = std::max(emitter->brightness, 0.0f);
-						material.emissive[0] = emitter->color.r * glow;
-						material.emissive[1] = emitter->color.g * glow;
-						material.emissive[2] = emitter->color.b * glow;
-						material.baseColorTexture = library.Texture("Textures/particles/streak.png", true);
-						material.emissiveTexture = material.baseColorTexture;
-						material.alphaCutoff = 0.35f;
-						material.roughness = 0.08f;
-						material.specularWeight = 1.0f;
-					}
-					else {
-						const bool fire = emitter->effect == Effect::Fire;
-						const bool orbs = emitter->effect == Effect::Orbs;
-						const bool sparks = emitter->effect == Effect::Sparks;
-						// Fire: tongues of flame from a flipbook (4 x 4, over each one's life)
-						const std::string sprite = fire ? "Textures/particles/flame_sheet.png" : orbs ? "Textures/particles/orb.png" : "Textures/particles/spark.png";
-						// Sparks: white hot first (the emissive colour), their own colour as they die (the second, baseColor)
-						// Fire with its volumetric flame: the sprites only lick around it
-						const glm::vec3 glow = (fire || sparks ? glm::vec3(1.0f) : emitter->color) * std::max(emitter->brightness, 0.0f)
-							* (fire && emitter->volumetric ? 0.45f : 1.0f);
-						material.baseColor[0] = material.baseColor[1] = material.baseColor[2] = fire ? 0.04f : 0.1f; // Soot, as it cools
-						if (orbs || sparks) {
-							// The second colour (Shaders/common.slang, PARTICLE_MATERIAL)
-							const glm::vec3 second = orbs ? emitter->color2 : emitter->color;
-							material.baseColor[0] = second.r;
-							material.baseColor[1] = second.g;
-							material.baseColor[2] = second.b;
-						}
-						material.emissive[0] = glow.r;
-						material.emissive[1] = glow.g;
-						material.emissive[2] = glow.b;
-						material.baseColorTexture = library.Texture(sprite, true);
-						material.emissiveTexture = material.baseColorTexture;
-						material.alphaCutoff = fire ? -0.3f : orbs ? 0.5f : 0.25f; // Fire: soft (its sprites blend)
-						material.roughness = 1.0f;
-						material.specularWeight = 0.0f;
+					if (!made) {
+						problems += std::string(problems.empty() ? "" : "; ") + graph.GetName(entity) + ": " + emitter->problem;
+						continue;
 					}
 
 					// --- A quad per particle, out of sight (NaN: no triangle) until it is born ---
@@ -1379,6 +1397,7 @@ namespace Fox {
 						}
 					}
 				}
+				ReserveParticleSlots();
 			}
 
 			void MainRayTracingScene::UpdateParticles(float dt) {
@@ -1393,14 +1412,55 @@ namespace Fox {
 				const float target = std::min(rainNow, 1.0f);
 				const float rate = target > wetness ? 1.0f / 3.0f : 1.0f / 25.0f; // Soaks in seconds, dries in tens of them
 				wetness += (target - wetness) * std::min(dt * rate * 3.0f, 1.0f);
+				// Spare surfaces whose emitter is gone (its entity destroyed, its component removed): emptied and handed back
+				for (ParticleSlot& slot : particleSlots) {
+					if (!slot.used) {
+						continue;
+					}
+					const Fox::Scene::ParticleComponent* owner = graph.IsValid(slot.owner)
+						? graph.GetRegistry().TryGet<Fox::Scene::ParticleComponent>(slot.owner) : nullptr;
+					if (owner && owner->surface == slot.surface) {
+						continue;
+					}
+					ClearParticleSurface(slot.surface, slot.capacity);
+					for (size_t light : slot.lights) {
+						Fox::Graphics::Vulkan::Light dark{};
+						dark.type = 1;
+						dark.normal = glm::vec3(0.0f, -1.0f, 0.0f);
+						SetLight(light, dark);
+						spareParticleLights.push_back(light);
+					}
+					slot.lights.clear();
+					slot.used = false;
+					slot.owner = Entity{};
+					if (GetSurfaceObject(slot.surface) < objectEntities.size()) {
+						objectEntities[GetSurfaceObject(slot.surface)] = Entity{};
+					}
+				}
 				graph.GetRegistry().Each<Fox::Scene::ParticleComponent>([&](Entity entity, Fox::Scene::ParticleComponent& emitter) {
-					// What needs the rebuild: on or off, another effect, room for more, another texture
+					// A copy of another emitter (a duplicated entity) has its settings but not its surface and lights
+					if (emitter.surface != SIZE_MAX && !OwnsParticleSurface(entity, emitter)) {
+						emitter.surface = SIZE_MAX;
+						emitter.lights.clear();
+						emitter.particleLightIndices.clear();
+						emitter.placed = false;
+					}
+					// Switched off: out of sight at once, its surface and lights handed back
+					if (!emitter.enabled) {
+						if (emitter.surface != SIZE_MAX) {
+							ReleaseParticles(entity, emitter);
+						}
+						return;
+					}
+					// New, switched on, another effect or look, room for more, another texture: on a spare surface at
+					// once, or (none fits) with the rebuild
 					if (!emitter.placed || emitter.effect != emitter.placedEffect || emitter.maxParticles != emitter.placedMax
 						|| emitter.texture != emitter.placedTexture || CustomParticleLook(emitter) != emitter.placedLook
-						|| (emitter.enabled && emitter.surface == SIZE_MAX && emitter.problem.empty())
-						|| (!emitter.enabled && emitter.surface != SIZE_MAX)) {
-						structureChanged = true;
-						return;
+						|| (emitter.surface == SIZE_MAX && emitter.problem.empty())) {
+						if (!PlaceParticlesLive(entity, emitter)) {
+							structureChanged = true;
+							return;
+						}
 					}
 					if (emitter.surface == SIZE_MAX) {
 						return;

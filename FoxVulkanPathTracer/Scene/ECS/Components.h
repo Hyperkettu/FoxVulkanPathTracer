@@ -1122,6 +1122,7 @@ namespace Fox {
 			uint32_t placedMax = 0;
 			std::string placedTexture;
 			size_t surface = SIZE_MAX;   // Its simulated surface
+			uint32_t capacity = 0;       // Particles its surface has room for
 			std::vector<size_t> lights;  // Fire and magic: one; orbs: one per orb slot of the first dozen
 			std::vector<size_t> particleLightIndices; // Light emitting particles: litParticles of them
 			std::vector<Particle> particles;

@@ -1436,6 +1436,29 @@ namespace Fox {
                 lightsDirty = lightsDirty || !placement.localLights.empty();
             }
 
+            void RayTracingScene::SetObjectMask(size_t object, uint32_t mask) {
+                Placement& placement = placements[object];
+                placement.maskOverride = mask;
+                const MeshRecord& record = meshRecords[placement.record];
+                if (placement.instances.empty() || record.clusterMesh >= 0) {
+                    return; // Not built yet (Build gives its instances the mask), or traced through clusters
+                }
+                // Its instances, in the order AddPlacementInstances made them: by surface kind, a copy each
+                const uint32_t masks[SurfaceKindCount] = { INSTANCE_MASK_OPAQUE, INSTANCE_MASK_GLASS, INSTANCE_MASK_SOLID_GLASS };
+                const size_t copies = placement.items.empty() ? 1 : placement.items.size();
+                size_t i = 0;
+                for (int kind = 0; kind < SurfaceKindCount; kind++) {
+                    if (record.blas[kind] < 0) {
+                        continue;
+                    }
+                    for (size_t item = 0; item < copies && i < placement.instances.size() && i < placement.masks.size(); item++, i++) {
+                        placement.masks[i] = mask ? mask : masks[kind];
+                        instances[placement.instances[i]].mask = placement.visible ? placement.masks[i] : 0u;
+                    }
+                }
+                tlasDirty = true;
+            }
+
             void RayTracingScene::SetObjectVisible(size_t object, bool visible) {
                 Placement& placement = placements[object];
                 if (placement.visible == visible) {

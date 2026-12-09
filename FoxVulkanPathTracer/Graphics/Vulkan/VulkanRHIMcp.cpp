@@ -1736,8 +1736,7 @@ namespace Fox {
 										: "No emitter named " + emitterName + " under " + graph.GetName(e)));
 								}
 								target = e;
-								registry.Add<Fox::Scene::ParticleComponent>(e, Fox::Scene::Particles::CustomDefaults());
-								raytracingScene->MarkStructureChanged();
+								registry.Add<Fox::Scene::ParticleComponent>(e, Fox::Scene::Particles::CustomDefaults()); // Placed by the next frame
 							}
 							auto& particles = registry.Get<Fox::Scene::ParticleComponent>(target);
 							std::string error;

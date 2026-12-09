@@ -631,6 +631,31 @@ namespace Fox {
                 bool MakeCustomParticleMaterial(const Fox::Scene::ParticleComponent& emitter, Fox::Graphics::Vulkan::Material& material, std::string& problem);
                 // What a custom emitter's material is made from (another: it is placed again)
                 static std::string CustomParticleLook(const Fox::Scene::ParticleComponent& emitter);
+                // An emitter's material (its effect's look); false, with the problem, when it cannot be made
+                bool MakeParticleMaterial(const Fox::Scene::ParticleComponent& emitter, Fox::Graphics::Vulkan::Material& material, std::string& problem);
+                // Emitters that turn up between rebuilds (Effects.Spawn, the editor's effects, one switched on or given
+                // another look): each rebuild reserves spare particle surfaces of a few sizes and dark lights, and such
+                // an emitter takes them at once instead of the whole scene being rebuilt for it (a hitch of seconds in
+                // a big scene). One that fits none (rain; leaves and custom emitters casting shadows) still rebuilds.
+                // Switched off or destroyed, an emitter is out of sight at once and hands its surface and lights back.
+                struct ParticleSlot {
+                    size_t surface = SIZE_MAX;
+                    uint32_t capacity = 0;     // Particles it has room for
+                    bool used = false;
+                    Entity owner{};
+                    std::vector<size_t> lights; // Taken from the spare lights by its emitter
+                };
+                std::vector<ParticleSlot> particleSlots;
+                std::vector<size_t> spareParticleLights;
+                uint32_t extraParticleSlots = 0; // Grows when the spares ran out: more of them with the next rebuild
+                void ReserveParticleSlots();
+                // Places the emitter on its own surface or a spare one, with spare lights; false: needs the rebuild
+                bool PlaceParticlesLive(Entity entity, Fox::Scene::ParticleComponent& emitter);
+                // Out of sight: its surface emptied and its lights dark, both handed back; the emitter unplaced
+                void ReleaseParticles(Entity entity, Fox::Scene::ParticleComponent& emitter);
+                void ClearParticleSurface(size_t surface, uint32_t capacity);
+                bool OwnsParticleSurface(Entity entity, const Fox::Scene::ParticleComponent& emitter) const;
+                int ParticleSlotOf(size_t surface) const;
                 // Fire's volumetric flames, after the smoke volumes (count used so far); returns the count
                 uint32_t FillFlameVolumes(Fox::Graphics::Vulkan::CameraUBO& constants, uint32_t count, size_t& found) const;
                 // Cloth (ClothComponent): its surface made with the rebuild; simulated every frame

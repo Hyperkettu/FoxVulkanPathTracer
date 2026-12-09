@@ -247,6 +247,7 @@ namespace Fox {
                 VkBuffer GetPreviousPositionsBuffer() const { return previousPositionsSSBO ? previousPositionsSSBO->GetBuffer().Get() : VK_NULL_HANDLE; }
                 // The surface's object (for its name; it cannot be moved)
                 size_t GetSurfaceObject(size_t surface) const { return editableSurfaces[surface].object; }
+                size_t GetSurfaceCount() const { return editableSurfaces.size(); }
 
                 // Replaces a material in the scene's material buffer, uploaded with the next RecordFrameUpdate
                 void SetMaterial(uint32_t index, const Fox::Graphics::Vulkan::Material& material);
@@ -276,8 +277,9 @@ namespace Fox {
                 bool IsObjectMovable(size_t object) const { return placements[object].movable; }
                 const ObjectTransform& GetObjectTransform(size_t object) const { return placements[object].transform; }
                 // Moves what is traced, not the object: applied after its transform (a tree swaying in the wind)
-                // Its instances' visibility mask instead of their surface kind's (INSTANCE_MASK_EFFECT: casts no shadow). Before Build.
-                void SetObjectMask(size_t object, uint32_t mask) { placements[object].maskOverride = mask; }
+                // Its instances' visibility mask instead of their surface kind's (INSTANCE_MASK_EFFECT: casts no shadow; 0:
+                // its kind's again). Before Build, or after it (its instances take it at once)
+                void SetObjectMask(size_t object, uint32_t mask);
                 // Generated geometry with one material as a movable object (text); returns the object. Before Build.
                 // sharedMaterial: objects of the same material can share its entry: -1 adds it (and sets the index there),
                 // an index uses that one (not for glowing materials)

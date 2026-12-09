@@ -2869,8 +2869,7 @@ namespace Fox {
 					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<ParticleComponent>(entity); },
 					[](Scene& scene, Entity entity) {
 						if (ImGui::MenuItem("Particles (fire, smoke, magic, custom)")) {
-							scene.GetSceneGraph().GetRegistry().Add<ParticleComponent>(entity);
-							scene.MarkStructureChanged();
+							scene.GetSceneGraph().GetRegistry().Add<ParticleComponent>(entity); // Placed by the scene's next frame
 						}
 					},
 					[](Scene& scene, Entity entity) {

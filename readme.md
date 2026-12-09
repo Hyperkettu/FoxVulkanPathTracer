@@ -128,6 +128,7 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   * **Custom emitters:** modules for emission (rate, bursts, cycles), shape, velocity, forces (gravity, drag, curl noise turbulence, vortex, attraction, wind), size and colour over life (curve and gradient editors), rendering (lit, glow, heat, liquid; billboard, stretched, flat, tumbling; flipbooks; soft alpha), collision and lights.
   * **Scripts and MCP:** `Entity.Particles.Burst(100)`, `Entity.Particles.Set("rate", 300f)`, `Effects.Spawn("Explosion", position)`; MCP tools to list, place, read, change, play, make and save effects.
   * **Simulation:** particles are simulated on the CPU. Each is a quad of real geometry in a simulated surface, with its structure rebuilt every frame and previous positions uploaded, so motion vectors and DLSS see them move.
+  * **No hitch for new effects:** each scene rebuild reserves spare particle surfaces (ten, for 512 to 4,096 particles) and 32 dark lights. An emitter that appears later takes one at once, with no rebuild. That covers `Effects.Spawn`, effects placed from the editor or MCP, an emitter switched on, and one given another effect, look or sprite. Before, every spawn rebuilt the whole scene: a 1.5 s freeze each in the enchanted forest, three during the spell duel's cast. Switched off or destroyed, an emitter vanishes at once and hands its surface and lights back. An emitter that fits no spare (rain's 9,000 particles, or more than the spares left) still rebuilds once, and the scene then keeps more spares. Short of spare lights, an emitter lights fewer of its particles until the next rebuild.
   * **Fire:** flame sprites (`Textures/particles/flame_sheet.png`, a 4x4 flipbook) rise with buoyancy and turbulence and are carried by the wind. Each glows by its own heat, cooling from white-yellow through orange and red to soot (`FireColor` in `Shaders/common.slang`). A flickering point light lights what is around.
   * **Magic:** sparks (`Textures/particles/spark.png`) swirl up around the entity in its colour and twinkle, with a point light in the colour.
   * **Magic orbs** (Create > Effects > Magic Orbs): glowing orbs (`Textures/particles/orb.png`) wander slowly over an area on currents of their own, with a breath of the scene's wind.
@@ -999,7 +1000,8 @@ speed on screen varied 34% from frame to frame at 40 fps; drawn in between, 5 to
 the ray traced scene at once when the scene already has its mesh: one more top level instance sharing its geometry and
 structures, and its lights (the light buffer keeps room for 1,024 more). Before, every spawn rebuilt the scene (a 0.3 to
 0.6 s freeze in the scripting demo for each box dropped). A model the scene does not have yet still rebuilds it once.
-Destroying while playing only hides; stopping play puts the scene back as it was.
+Destroying while playing only hides; stopping play puts the scene back as it was. Particle effects work the same way
+(`Effects.Spawn` takes one of the spare particle surfaces each rebuild reserves; see Particles).
 
 **Game camera.** An entity with a **Camera** component (**Create > Game Camera** makes one where the view is, looking
 the same way) is what the game looks through while it plays. It looks along its -Z axis, with its own field of view;
