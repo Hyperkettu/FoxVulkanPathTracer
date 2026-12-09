@@ -459,20 +459,45 @@ namespace Fox {
 				if (ImGui::InputTextMultiline("Text", buffer, sizeof(buffer), ImVec2(0.0f, ImGui::GetTextLineHeight() * 3.5f))) {
 					text.text = buffer;
 				}
+				// The fonts are the files in Fonts/: read again every few seconds, and at once when one is dropped in
 				static std::vector<std::string> fonts;
 				static double listed = -10.0;
-				if (ImGui::GetTime() - listed > 3.0) {
+				static int fontsRevision = -1;
+				if (ImGui::GetTime() - listed > 3.0 || fontsRevision != Fox::Text::FontsRevision()) {
 					fonts = Fox::Text::ListFonts();
 					listed = ImGui::GetTime();
+					fontsRevision = Fox::Text::FontsRevision();
 				}
-				const std::string shownFont = text.font.empty() ? Fox::Text::DefaultFont() + " (default)" : text.font;
-				if (ImGui::BeginCombo("Font", shownFont.c_str())) {
+				// Shown without the folder ("Fonts/Name.ttf" as "Name.ttf"; subfolders kept)
+				auto fontLabel = [](const std::string& font) { return font.rfind("Fonts/", 0) == 0 ? font.substr(6) : font; };
+				const std::string defaultFont = Fox::Text::DefaultFont();
+				const bool missing = !text.font.empty() && std::find(fonts.begin(), fonts.end(), text.font) == fonts.end();
+				const std::string shownFont = text.font.empty()
+					? "Default (" + (defaultFont.empty() ? std::string("none") : fontLabel(defaultFont)) + ")"
+					: fontLabel(text.font) + (missing ? " (missing)" : "");
+				if (missing) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.5f, 0.4f, 1.0f));
+				const bool open = ImGui::BeginCombo("Font", shownFont.c_str());
+				if (missing) ImGui::PopStyleColor();
+				if (open) {
+					if (ImGui::Selectable("Default: the first font in Fonts/", text.font.empty())) text.font.clear();
+					ImGui::Separator();
 					for (const std::string& font : fonts) {
-						if (ImGui::Selectable(font.c_str(), font == text.font)) text.font = font;
+						if (ImGui::Selectable(fontLabel(font).c_str(), font == text.font)) text.font = font;
+						if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", font.c_str());
 					}
 					if (fonts.empty()) ImGui::TextDisabled("No .ttf or .otf files in Fonts/");
 					ImGui::EndCombo();
 				}
+				ImGui::SetItemTooltip("Fonts are the .ttf and .otf files in the Fonts folder (subfolders too). To add one, put it there,\n"
+					"or drop it on the window: it is copied to Fonts/ and the selected text takes it.");
+				ImGui::SameLine();
+				if (ImGui::SmallButton("Folder")) {
+					std::error_code error;
+					std::filesystem::create_directories("Fonts", error);
+					const std::string folder = std::filesystem::absolute("Fonts", error).generic_string();
+					SDL_OpenURL(("file:///" + folder).c_str());
+				}
+				ImGui::SetItemTooltip("Opens the Fonts folder: fonts put there are in the list within a few seconds");
 
 				int space = static_cast<int>(text.space);
 				const char* spaces[] = { "World", "Screen (UI)" };

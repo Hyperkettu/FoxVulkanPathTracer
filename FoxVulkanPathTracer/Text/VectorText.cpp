@@ -1,7 +1,10 @@
 #include "FoxRenderer.h"
 
+#include <atomic>
+#include <chrono>
 #include <deque>
 #include <filesystem>
+#include <mutex>
 #include <fstream>
 #include <unordered_map>
 
@@ -161,9 +164,99 @@ namespace Fox {
 			return files;
 		}
 
-		const std::string& DefaultFont() {
-			static const std::string font = [] { const auto fonts = ListFonts(); return fonts.empty() ? std::string() : fonts.front(); }();
+		namespace {
+			std::atomic<int> fontsRevision{ 0 };
+
+			std::filesystem::path Utf8Path(const std::string& file) {
+				return std::filesystem::path(std::u8string(file.begin(), file.end()));
+			}
+		}
+
+		int FontsRevision() {
+			return fontsRevision.load();
+		}
+
+		std::string DefaultFont() {
+			// Looked at again when fonts were added, or every two seconds when there is none or it was taken away
+			// (asked for by every text every frame: no file system work otherwise)
+			static std::mutex mutex;
+			static std::string font;
+			static bool looked = false;
+			static int revision = -1;
+			static std::chrono::steady_clock::time_point checked;
+			std::lock_guard lock(mutex);
+			const auto now = std::chrono::steady_clock::now();
+			const bool due = now - checked > std::chrono::seconds(2);
+			bool relist = !looked || revision != FontsRevision();
+			if (!relist && due) {
+				std::error_code error;
+				relist = font.empty() || !std::filesystem::is_regular_file(font, error);
+				checked = now;
+			}
+			if (relist) {
+				looked = true;
+				revision = FontsRevision();
+				checked = now;
+				const auto fonts = ListFonts();
+				if (std::find(fonts.begin(), fonts.end(), font) == fonts.end()) {
+					font = fonts.empty() ? std::string() : fonts.front();
+				}
+			}
 			return font;
+		}
+
+		bool IsFontFile(const std::string& file) {
+			std::string extension = Utf8Path(file).extension().string();
+			std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+			return extension == ".ttf" || extension == ".otf";
+		}
+
+		std::string AddFont(const std::string& source, std::string& error, const std::string& folder) {
+			namespace fs = std::filesystem;
+			error.clear();
+			const fs::path from = Utf8Path(source);
+			if (!IsFontFile(source)) {
+				error = "not a .ttf or .otf file";
+				return {};
+			}
+			std::ifstream in(from, std::ios::binary);
+			if (!in) {
+				error = "cannot read it";
+				return {};
+			}
+			const std::vector<unsigned char> data((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+			stbtt_fontinfo info;
+			const int offset = data.empty() ? -1 : stbtt_GetFontOffsetForIndex(data.data(), 0);
+			if (offset < 0 || !stbtt_InitFont(&info, data.data(), offset)) {
+				error = "it is not a font stb_truetype can read";
+				return {};
+			}
+			std::error_code code;
+			fs::create_directories(folder, code);
+			// Already there (dropped from the folder itself, or the same file again): nothing to copy
+			const auto sameAs = [&](const fs::path& there) {
+				std::error_code e;
+				if (fs::equivalent(from, there, e)) return true;
+				if (fs::file_size(there, e) != data.size() || e) return false;
+				std::ifstream other(there, std::ios::binary);
+				const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(other)), std::istreambuf_iterator<char>());
+				return bytes == data;
+			};
+			const fs::path stem = from.stem(), extension = from.extension();
+			fs::path target = fs::path(folder) / from.filename();
+			for (int n = 2; fs::exists(target, code); n++) {
+				if (sameAs(target)) return target.lexically_normal().generic_string();
+				target = fs::path(folder) / (stem.wstring() + L" (" + std::to_wstring(n) + L")" + extension.wstring());
+			}
+			std::ofstream out(target, std::ios::binary);
+			out.write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+			out.close();
+			if (!out) {
+				error = "cannot write " + target.generic_string();
+				return {};
+			}
+			fontsRevision++;
+			return target.lexically_normal().generic_string();
 		}
 
 		Layout LayOut(Font& font, const std::string& text, Align align, float lineSpacing, float letterSpacing, float tolerance) {

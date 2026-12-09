@@ -775,6 +775,31 @@ namespace Fox
             fixed (byte* p = Native.Utf8(text ?? "")) Native.Api->SetText(entity.Id, p);
         }
 
+        /// <summary>Changes a text's font: a file from Fonts() ("Fonts/Name.ttf", or just "Name.ttf"), or "" for the default.
+        /// Fonts are the .ttf and .otf files in the Fonts folder. Name the file in full so a published game takes it along.</summary>
+        public static void SetFont(Entity entity, string font)
+        {
+            fixed (byte* p = Native.Utf8(font ?? "")) Native.Api->TextFont(entity.Id, p, null, 0);
+        }
+
+        /// <summary>The font file a text uses (its own, or the default one)</summary>
+        public static string GetFont(Entity entity)
+        {
+            int length = Native.Api->TextFont(entity.Id, null, null, 0);
+            byte* buffer = stackalloc byte[length + 1];
+            Native.Api->TextFont(entity.Id, null, buffer, length + 1);
+            return System.Text.Encoding.UTF8.GetString(buffer, length);
+        }
+
+        /// <summary>The font files there are (in the Fonts folder): "Fonts/Name.ttf"</summary>
+        public static string[] Fonts()
+        {
+            int length = Native.Api->ListFonts(null, 0);
+            byte* buffer = stackalloc byte[length + 1];
+            Native.Api->ListFonts(buffer, length + 1);
+            return System.Text.Encoding.UTF8.GetString(buffer, length).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        }
+
         /// <summary>Plays the entity's UI animation from the start (UIAnimationComponent)</summary>
         public static void Play(Entity entity) => Native.Api->PlayUIAnimation(entity.Id, 1);
 

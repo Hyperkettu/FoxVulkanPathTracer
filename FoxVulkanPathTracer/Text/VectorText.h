@@ -97,9 +97,19 @@ namespace Fox {
 		// Decodes UTF-8 (invalid bytes are skipped)
 		std::vector<uint32_t> DecodeUtf8(const std::string& text);
 
-		// Font files (.ttf, .otf) under folder, forward slashes, sorted
+		// Font files (.ttf, .otf) under folder, forward slashes, sorted. Fonts are added to the engine by putting them
+		// there (or dropping them on the editor window: AddFont); no list to keep.
 		std::vector<std::string> ListFonts(const std::string& folder = "Fonts");
-		// The font a text without one uses: the first under Fonts/ (looked up once; empty if there is none)
-		const std::string& DefaultFont();
+		// The font a text without one uses: the first under Fonts/. It stays the same while it is there; when it is
+		// gone (or there was none) the folder is looked at again. Empty if there is no font.
+		std::string DefaultFont();
+		// A .ttf or .otf file by its name
+		bool IsFontFile(const std::string& file);
+		// Copies a font file (UTF-8 path) into folder, after checking it is a font: its path there as ListFonts gives
+		// it ("Fonts/Name.ttf"), or empty with error set. The same font already there is not copied again; another
+		// with its name is kept and the new one named "Name (2).ttf".
+		std::string AddFont(const std::string& source, std::string& error, const std::string& folder = "Fonts");
+		// Goes up whenever AddFont adds one (lists of fonts read the folder again)
+		int FontsRevision();
 	}
 }

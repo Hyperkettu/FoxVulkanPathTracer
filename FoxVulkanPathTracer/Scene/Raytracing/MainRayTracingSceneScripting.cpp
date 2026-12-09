@@ -1255,6 +1255,32 @@ namespace Fox {
 					return Id(root);
 				}
 
+				static int32_t TextFont(uint64_t id, const char* set, char* buffer, int32_t capacity) {
+					Entity e;
+					if (!Valid(id, e)) return CopyText(std::string(), buffer, capacity);
+					auto* text = Graph().GetRegistry().TryGet<Fox::Scene::TextComponent>(e);
+					if (!text) return CopyText(std::string(), buffer, capacity);
+					if (set) {
+						std::string font = set;
+						std::replace(font.begin(), font.end(), '\\', '/');
+						// A bare name: the font of that name in Fonts/ (or its subfolders)
+						if (!font.empty() && font.find('/') == std::string::npos) {
+							for (const std::string& file : Fox::Text::ListFonts()) {
+								const size_t slash = file.find_last_of('/');
+								if (file.substr(slash == std::string::npos ? 0 : slash + 1) == font) { font = file; break; }
+							}
+						}
+						text->font = font;
+					}
+					return CopyText(text->font.empty() ? Fox::Text::DefaultFont() : text->font, buffer, capacity);
+				}
+
+				static int32_t ListFonts(char* buffer, int32_t capacity) {
+					std::string list;
+					for (const std::string& file : Fox::Text::ListFonts()) list += file + "\n";
+					return CopyText(list, buffer, capacity);
+				}
+
 				static int32_t ListEffects(char* buffer, int32_t capacity) {
 					std::string list;
 					for (const auto& effect : Fox::Scene::Particles::BuiltIn()) list += effect.name + "\n";
@@ -1380,6 +1406,8 @@ namespace Fox {
 				api.SpawnEffect = ScriptBindings::SpawnEffect;
 				api.ListEffects = ScriptBindings::ListEffects;
 				api.TimeOfDayControl = ScriptBindings::TimeOfDayControl;
+				api.TextFont = ScriptBindings::TextFont;
+				api.ListFonts = ScriptBindings::ListFonts;
 
 				// The game's named input
 				std::string inputError;

@@ -56,6 +56,8 @@ namespace Fox {
 
 				// --- Editing (E key): select objects with the mouse, move / rotate / scale them with gizmos ---
 				void SetEditMode(bool enabled);
+				// A file dropped on the window: a font goes to Fonts/ (and to the selected text)
+				void DropFile(const std::string& file);
 				glm::vec2 MouseInDisplayPixels() const;
 				Fox::Editor::TransformGizmo::View GizmoView() const;
 				void ReadPickResult(uint32_t frameSlot);

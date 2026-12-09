@@ -296,6 +296,11 @@ namespace Fox {
 			int32_t (*ListEffects)(char* buffer, int32_t capacity);
 			// Time of day (TimeOfDayAction): set when set is 1 (value), the value now
 			float (*TimeOfDayControl)(int32_t action, int32_t set, float value);
+			// A text's font file: set when set is not null ("" the default; a bare file name is looked for in Fonts/);
+			// the font it uses now, its length
+			int32_t (*TextFont)(uint64_t entity, const char* set, char* buffer, int32_t capacity);
+			// The font files in Fonts/, one a line; its length
+			int32_t (*ListFonts)(char* buffer, int32_t capacity);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

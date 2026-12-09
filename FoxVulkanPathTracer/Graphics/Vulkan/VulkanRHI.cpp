@@ -1834,6 +1834,15 @@ if (!gbuffer) {
 			}
 
 			bool VulkanRHI::HandleEvent(const SDL_Event& event) {
+				if (event.type == SDL_DROPFILE) {
+					// SDL's copy of the path: ours to free
+					if (event.drop.file) {
+						const std::string file = event.drop.file;
+						SDL_free(event.drop.file);
+						DropFile(file);
+					}
+					return true;
+				}
 				if (!userInterface) {
 					return false;
 				}
@@ -1854,6 +1863,34 @@ if (!gbuffer) {
 					return io.WantCaptureKeyboard;
 				default:
 					return false;
+				}
+			}
+
+			void VulkanRHI::DropFile(const std::string& file) {
+				if (Fox::Platform::GetGameConfig().enabled) {
+					return; // A published game takes no files
+				}
+				if (!Fox::Text::IsFontFile(file)) {
+					std::cout << "Dropped " << file << ": only fonts (.ttf, .otf) are added by dropping them on the window\n";
+					return;
+				}
+				std::string error;
+				const std::string font = Fox::Text::AddFont(file, error);
+				if (font.empty()) {
+					std::cout << "Font not added (" << file << "): " << error << "\n";
+					return;
+				}
+				std::cout << "Font added: " << font << " (pick it in a Text's Font list)\n";
+				// The selected text takes it
+				if (raytracingScene) {
+					auto& graph = raytracingScene->GetSceneGraph();
+					const auto selected = gizmo.GetSelected();
+					if (graph.IsValid(selected)) {
+						if (auto* text = graph.GetRegistry().TryGet<Fox::Scene::TextComponent>(selected)) {
+							text->font = font;
+							std::cout << graph.GetName(selected) << " now uses " << font << "\n";
+						}
+					}
 				}
 			}
 

@@ -2064,7 +2064,7 @@ namespace Fox {
 				if (!text.enabled) return "off";
 				if (text.space == TextComponent::Space::Screen && text.style == TextComponent::Style::Flat) return "ui"; // Drawn, not geometry
 				std::ostringstream key;
-				key << text.text << '|' << text.font << '|' << static_cast<int>(text.space) << static_cast<int>(text.style) << '|' << text.size << '|'
+				key << text.text << '|' << (text.font.empty() ? "default:" + Fox::Text::DefaultFont() : text.font) << '|' << static_cast<int>(text.space) << static_cast<int>(text.style) << '|' << text.size << '|'
 					<< text.align << '|' << text.lineSpacing << '|' << text.letterSpacing << '|' << text.color.r << ',' << text.color.g << ',' << text.color.b
 					<< '|' << text.fill << '|' << text.mask << '|' << text.roughness << '|' << text.metallic << '|' << text.emission << '|' << text.depth
 					<< '|' << text.subdivisions << '|' << text.displacement << '|' << text.displacementScale << '|' << text.layout.pivot.x << ',' << text.layout.pivot.y;
