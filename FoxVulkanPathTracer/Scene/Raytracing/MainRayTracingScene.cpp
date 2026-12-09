@@ -2285,18 +2285,27 @@ namespace Fox {
 			// --- Terrain ---
 
 			void MainRayTracingScene::ResetTerrain() {
-				// The blend map texture stays: a terrain made later reuses it
-				const int texture = terrain.blendTexture, resolution = terrain.blendTextureResolution;
+				// The blend map textures stay: a terrain made later reuses them
+				std::vector<int> textures = std::move(terrain.blendTextures);
+				const int resolution = terrain.blendTextureResolution;
 				terrain = Fox::Scene::Terrain{};
-				terrain.blendTexture = texture;
+				terrain.blendTextures = std::move(textures);
 				terrain.blendTextureResolution = resolution;
 			}
 
 			Fox::Graphics::Vulkan::Material MainRayTracingScene::TerrainSurfaceMaterial() const {
-				// Read by Shaders/terrain.slang: the blend map as base colour texture, the blend softness in
+				// Read by Shaders/terrain.slang: the blend maps (layers 1-4, 5-8, 9-12, 13-16) as base colour,
+				// metallic roughness, normal and emissive textures, -1 past the last; the blend softness in
 				// occlusionStrength; layerMaterial is set by AddEditableSurface
 				Fox::Graphics::Vulkan::Material material;
-				material.baseColorTexture = terrain.blendTexture;
+				const int maps = terrain.settings.BlendMapCount();
+				auto map = [&](int index) {
+					return index < maps && index < static_cast<int>(terrain.blendTextures.size()) ? terrain.blendTextures[index] : -1;
+				};
+				material.baseColorTexture = map(0);
+				material.metallicRoughnessTexture = map(1);
+				material.normalTexture = map(2);
+				material.emissiveTexture = map(3);
 				material.roughness = 1.0f;
 				material.metallic = 0.0f;
 				material.occlusionStrength = std::max(terrain.settings.blendSoftness, 0.001f);
@@ -2343,13 +2352,28 @@ namespace Fox {
 					terrain.Create(settings);
 				}
 
-				// The blend map texture: made once per size, then only its changed texels are uploaded
+				// The blend map textures: made once per size, then only their changed texels are uploaded
 				const int blendSize = terrain.settings.blendResolution;
-				if (terrain.blendTexture < 0 || terrain.blendTextureResolution != blendSize) {
-					terrain.blendTexture = textureLibrary->CreateTexture(terrain.BlendPixels(0, 0, blendSize, blendSize), blendSize, blendSize);
-					terrain.blendTextureResolution = blendSize;
+				const int maps = terrain.settings.BlendMapCount();
+				if (terrain.blendTextureResolution != blendSize) {
+					terrain.blendTextures.clear();
+				}
+				bool made = false;
+				for (int map = 0; map < maps; map++) {
+					const std::vector<uint8_t> pixels = terrain.BlendPixels(map, 0, 0, blendSize, blendSize);
+					if (map >= static_cast<int>(terrain.blendTextures.size())) {
+						terrain.blendTextures.push_back(textureLibrary->CreateTexture(pixels, blendSize, blendSize));
+						made = true;
+					}
+					else if (made) {
+						// Kept from an earlier terrain of this size, while others were made: brought up to date too
+						UpdateTextureRegion(terrain.blendTextures[map], 0, 0, blendSize, blendSize, pixels);
+					}
+				}
+				terrain.blendTextureResolution = blendSize;
+				if (made) {
 					int x0, y0, x1, y1;
-					terrain.TakeDirtyBlend(x0, y0, x1, y1); // Uploaded with it
+					terrain.TakeDirtyBlend(x0, y0, x1, y1); // Uploaded with them
 				}
 
 				std::vector<Fox::Graphics::Vulkan::Vertex> terrainVertices;
@@ -2393,7 +2417,11 @@ namespace Fox {
 				}
 				int x0, y0, x1, y1;
 				if (terrain.TakeDirtyBlend(x0, y0, x1, y1)) {
-					UpdateTextureRegion(terrain.blendTexture, x0, y0, x1 - x0, y1 - y0, terrain.BlendPixels(x0, y0, x1, y1));
+					// Painting one layer moves the weights of all the others: every blend map changes there
+					const int maps = std::min(terrain.settings.BlendMapCount(), static_cast<int>(terrain.blendTextures.size()));
+					for (int map = 0; map < maps; map++) {
+						UpdateTextureRegion(terrain.blendTextures[map], x0, y0, x1 - x0, y1 - y0, terrain.BlendPixels(map, x0, y0, x1, y1));
+					}
 				}
 				if (strokeEnded) {
 					RebuildSurface(terrainSurface);

@@ -1494,14 +1494,17 @@ In place of the flat ground plane the scene can have a terrain: **Terrain instea
 
 **Brush** (left mouse on the terrain while *Brush on* is ticked, `B`): a round dab with a smooth edge, applied for as
 long as the button is held. *Raise* / *Lower* (meters per second at the center, `Ctrl` swaps them), *Smooth*,
-*Flatten* (to the height where the stroke started) and *Paint* (one of the four layers). *Hardness* keeps full
+*Flatten* (to the height where the stroke started) and *Paint* (one of the layers). *Hardness* keeps full
 strength further out before the soft edge; `[` and `]` change the radius. Clicks off the terrain still select
 objects.
 
-**Layers**: four ground types, one per channel of the blend map. By default the sets in `Textures/terrain` (grass,
-rocky, badland, bumpy). Each layer has a texture set (any folder with `albedo.png`, `normal.png`, `roughness.png`,
-`metallic.png`, `ao.png`, `displacement.png`, or single files), a tiling in meters, a tint, a roughness factor and a
-normal strength; changes apply at once, without rebuilding the scene.
+**Layers**: every ground type in `Textures/terrain`, that is every folder there with all six textures that
+physically based rendering needs (`albedo.png`, `normal.png`, `roughness.png`, `metallic.png`, `ao.png`,
+`displacement.png`); a folder missing any of them is skipped. Grass, rocky, badland and bumpy come first (as before),
+the others follow by name; up to 16 layers. To add a ground type, put a new folder there: scenes opened afterwards get
+it as a layer painted nowhere yet, and **Rescan textures** adds it to the open one. Each layer has a texture set
+(any such folder, or single files), a tiling in meters, a tint, a roughness factor and a normal strength; changes
+apply at once, without rebuilding the scene. At each point the four strongest layers are blended.
 
 How it looks right: the layer textures are not mapped with the mesh's texture coordinates but projected from the
 position along the three axes (triplanar mapping, weighted by the surface normal), so steep slopes and cliffs keep
@@ -1515,8 +1518,8 @@ changed texels of the blend map are uploaded (`RayTracingScene::AddEditableSurfa
 `UpdateTextureRegion`, recorded with the frame in `RecordEdits`).
 
 Saved with the scene: the settings and layers in the scene file, the heights in `<scene>.terrain-heights.bin` (32 bit
-floats) and the blend map in `<scene>.terrain-blend.png` (RGBA = the four layers' weights; it can be painted in any
-image editor too).
+floats) and the blend maps in `<scene>.terrain-blend.png` (RGBA = the weights of layers 1-4; it can be painted in any
+image editor too), `<scene>.terrain-blend-2.png` (layers 5-8) and so on, one per four layers.
 
 ```json
 "environment": { "terrain": true, ... },

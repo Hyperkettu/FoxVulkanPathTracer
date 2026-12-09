@@ -1,9 +1,10 @@
-// Terrain surfaces (Scene/Terrain, MainRayTracingScene::PlaceTerrain): TERRAIN_LAYERS ground types blended by a
-// blend map, each layer's textures projected along the three axes (triplanar), so that steep slopes do not
+// Terrain surfaces (Scene/Terrain, MainRayTracingScene::PlaceTerrain): up to 16 ground types blended by blend
+// maps, each layer's textures projected along the three axes (triplanar), so that steep slopes do not
 // stretch them the way a single top-down projection would.
 //
-// The terrain's material: baseColorTexture = blend map (RGBA = weights of layers 0..3, over the whole terrain by
-// the vertex uv), layerMaterial = the first layer material, occlusionStrength = blend softness.
+// The terrain's material: the blend maps (RGBA = weights of four layers each, over the whole terrain by the vertex
+// uv) in baseColorTexture (layers 0..3), metallicRoughnessTexture (4..7), normalTexture (8..11) and emissiveTexture
+// (12..15), -1 past the last; layerMaterial = the first layer material, occlusionStrength = blend softness.
 // A layer material: baseColor = tint, baseColorTexture = albedo, normalTexture + normalScale, metallicRoughnessTexture
 // = packed occlusion (R) / roughness (G) / metallic (B) with the roughness and metallic factors, occlusionTexture
 // (the same packed texture, or -1), emissiveTexture = height map (R), uvScale.x = texture repeats per meter,
@@ -14,7 +15,9 @@
 
 #include "common.slang"
 
-static const int TERRAIN_LAYERS = 4;
+static const int TERRAIN_BLEND_MAPS = 4;
+// Layers sampled at one point: the strongest there. Painting fades the others out, so a point rarely has more.
+static const int TERRAIN_ACTIVE_LAYERS = 4;
 
 struct TerrainSurface
 {
@@ -143,23 +146,64 @@ LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w, Tex
 // position, normal: terrain space, interpolated; blendUV: the vertex uv; footprint: a pixel's, terrain space
 TerrainSurface EvaluateTerrain(Material terrain, float3 position, float3 normal, float2 blendUV, TextureFootprint footprint)
 {
-    float4 weights = SampleTexture(terrain.baseColorTexture, blendUV);
-    weights /= max(weights.x + weights.y + weights.z + weights.w, 1e-4f);
+    // The strongest layers here, from all the blend maps (kept sorted, strongest first)
+    int maps[TERRAIN_BLEND_MAPS] = { terrain.baseColorTexture, terrain.metallicRoughnessTexture, terrain.normalTexture, terrain.emissiveTexture };
+    int layers[TERRAIN_ACTIVE_LAYERS];
+    float weights[TERRAIN_ACTIVE_LAYERS];
+    [unroll]
+    for (int k = 0; k < TERRAIN_ACTIVE_LAYERS; k++)
+    {
+        layers[k] = -1;
+        weights[k] = 0.0f;
+    }
+    float sum = 0.0f;
+    [unroll]
+    for (int m = 0; m < TERRAIN_BLEND_MAPS; m++)
+    {
+        if (maps[m] < 0)
+            break;
+        float4 mapWeights = SampleTexture(maps[m], blendUV);
+        [unroll]
+        for (int c = 0; c < 4; c++)
+        {
+            float weight = mapWeights[c];
+            sum += weight;
+            if (weight <= 0.004f || weight <= weights[TERRAIN_ACTIVE_LAYERS - 1])
+                continue;
+            int layer = m * 4 + c;
+            [unroll]
+            for (int k = 0; k < TERRAIN_ACTIVE_LAYERS; k++)
+            {
+                if (weight > weights[k])
+                {
+                    float swapWeight = weights[k];
+                    int swapLayer = layers[k];
+                    weights[k] = weight;
+                    layers[k] = layer;
+                    weight = swapWeight;
+                    layer = swapLayer;
+                }
+            }
+        }
+    }
+    [unroll]
+    for (int k = 0; k < TERRAIN_ACTIVE_LAYERS; k++)
+        weights[k] /= max(sum, 1e-4f);
 
     float3 w = TriplanarWeights(normal);
 
     // Each layer present here, then blended by height: where two layers mix, the one whose height map is
     // higher at a point shows there (stones poke out of grass) instead of a uniform crossfade
-    LayerSample samples[TERRAIN_LAYERS];
-    float levels[TERRAIN_LAYERS];
+    LayerSample samples[TERRAIN_ACTIVE_LAYERS];
+    float levels[TERRAIN_ACTIVE_LAYERS];
     float top = -1e9f;
     [unroll]
-    for (int i = 0; i < TERRAIN_LAYERS; i++)
+    for (int i = 0; i < TERRAIN_ACTIVE_LAYERS; i++)
     {
         levels[i] = -1e9f;
-        if (weights[i] > 0.004f)
+        if (layers[i] >= 0)
         {
-            samples[i] = SampleLayer(gAllMaterials[terrain.layerMaterial + i], position, normal, w, footprint);
+            samples[i] = SampleLayer(gAllMaterials[terrain.layerMaterial + layers[i]], position, normal, w, footprint);
             levels[i] = samples[i].height + weights[i];
             top = max(top, levels[i]);
         }
@@ -174,7 +218,7 @@ TerrainSurface EvaluateTerrain(Material terrain, float3 position, float3 normal,
     float total = 0.0f;
     float3 blendedNormal = 0.0f;
     [unroll]
-    for (int i = 0; i < TERRAIN_LAYERS; i++)
+    for (int i = 0; i < TERRAIN_ACTIVE_LAYERS; i++)
     {
         float b = max(levels[i] - (top - softness), 0.0f);
         if (b <= 0.0f)

@@ -224,12 +224,21 @@ namespace Fox {
 				}
 			}
 			if (brush.mode == Fox::Scene::TerrainBrushMode::Paint) {
-				for (int i = 0; i < Fox::Scene::TERRAIN_LAYERS; i++) {
-					if (i > 0) ImGui::SameLine();
+				// One button per layer, wrapping onto more rows as needed
+				brush.layer = std::clamp(brush.layer, 0, terrain.settings.LayerCount() - 1);
+				const ImGuiStyle& style = ImGui::GetStyle();
+				const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+				for (int i = 0; i < terrain.settings.LayerCount(); i++) {
+					const char* label = terrain.settings.layers[i].name.empty() ? "Layer" : terrain.settings.layers[i].name.c_str();
+					if (i > 0) {
+						const float width = ImGui::CalcTextSize(label).x + style.FramePadding.x * 2.0f;
+						const float lastRight = ImGui::GetItemRectMax().x;
+						if (lastRight + style.ItemSpacing.x + width <= right) ImGui::SameLine();
+					}
 					ImGui::PushID(i);
 					const bool chosen = brush.layer == i;
 					if (chosen) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-					if (ImGui::Button(terrain.settings.layers[i].name.empty() ? "Layer" : terrain.settings.layers[i].name.c_str())) {
+					if (ImGui::Button(label)) {
 						brush.layer = i;
 					}
 					if (chosen) ImGui::PopStyleColor();
@@ -246,7 +255,7 @@ namespace Fox {
 			// --- Layers ---
 			ImGui::SeparatorText("Layers");
 			bool layersChanged = false;
-			for (int i = 0; i < Fox::Scene::TERRAIN_LAYERS; i++) {
+			for (int i = 0; i < terrain.settings.LayerCount(); i++) {
 				layersChanged |= DrawLayer(terrain.settings.layers[i], i);
 			}
 			layersChanged |= ImGui::SliderFloat("Blend softness", &terrain.settings.blendSoftness, 0.01f, 1.0f, "%.2f");
@@ -256,7 +265,13 @@ namespace Fox {
 			}
 			if (ImGui::SmallButton("Rescan textures")) {
 				listed = false;
+				// Ground types added to the terrain folder since: new layers (the terrain is rebuilt for them)
+				if (terrain.settings.AddMissingLayers()) {
+					terrain.UpdateLayerCount();
+					scene.MarkStructureChanged();
+				}
 			}
+			ImGui::SetItemTooltip("Every folder of %s with all six textures is a layer", Fox::Scene::TERRAIN_TEXTURE_FOLDER);
 
 			// --- Grid ---
 			ImGui::SeparatorText("Size");

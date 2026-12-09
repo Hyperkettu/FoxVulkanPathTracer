@@ -55,8 +55,8 @@ namespace Fox {
 				// Alpha testing (leaves): where base colour alpha is below this the surface is a hole. 0 = opaque.
 				// Alpha tested geometry gets opacity micromaps (see RayTracingScene::SetAlphaMask).
 				float alphaCutoff = 0.0f;
-				// Terrain: the index of the first of its TERRAIN_LAYERS layer materials in the scene's material buffer,
-				// blended by the weights of the blend map in baseColorTexture (see Shaders/terrain.slang). -1 = not terrain.
+				// Terrain: the index of the first of its layer materials in the scene's material buffer, blended by the
+				// weights of the blend maps in its four texture slots (see Shaders/terrain.slang). -1 = not terrain.
 				int layerMaterial = -1;
 
 				// Scrolling textures (flowing water, lava, conveyor belts): every texture slides by uvScroll (texture

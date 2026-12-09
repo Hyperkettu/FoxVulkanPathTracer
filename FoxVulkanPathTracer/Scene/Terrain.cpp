@@ -35,6 +35,40 @@ namespace Fox {
 			}
 
 			const uint32_t HEIGHTS_MAGIC = 0x48584F46; // "FOXH"
+
+			const char* LAYER_FILES[] = { "albedo.png", "normal.png", "roughness.png", "metallic.png", "ao.png", "displacement.png" };
+
+			// The ground types the engine has always had: kept first, in this order, so the blend maps of scenes
+			// made with them still paint the same layers
+			struct KnownLayer { const char* folder; const char* name; float tiling; };
+			const KnownLayer KNOWN_LAYERS[] = {
+				{ "grasss", "Grass", 2.5f }, { "rocky", "Rock", 4.0f }, { "badland", "Badland", 4.0f }, { "bumpy", "Bumpy ground", 3.0f } };
+
+			std::string Normalized(const std::string& path) {
+				return path.empty() ? path : std::filesystem::path(path).lexically_normal().generic_string();
+			}
+
+			// A ground type of TERRAIN_TEXTURE_FOLDER as a layer: named and tiled as before if it is a known one
+			TerrainLayer LayerForFolder(const std::string& folder) {
+				TerrainLayer layer = TerrainLayer::FromFolder(folder);
+				const std::string leaf = std::filesystem::path(folder).filename().string();
+				for (const KnownLayer& known : KNOWN_LAYERS) {
+					if (leaf == known.folder) {
+						layer.name = known.name;
+						layer.tiling = known.tiling;
+						return layer;
+					}
+				}
+				// "wasteland" -> "Wasteland", "dry_mud" -> "Dry mud"
+				std::string name = leaf;
+				std::replace(name.begin(), name.end(), '_', ' ');
+				std::replace(name.begin(), name.end(), '-', ' ');
+				if (!name.empty()) {
+					name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+				}
+				layer.name = name;
+				return layer;
+			}
 		}
 
 		// --- Settings ---
@@ -55,17 +89,76 @@ namespace Fox {
 			return layer;
 		}
 
-		std::array<TerrainLayer, TERRAIN_LAYERS> TerrainSettings::DefaultLayers() {
-			std::array<TerrainLayer, TERRAIN_LAYERS> layers;
-			const char* folders[TERRAIN_LAYERS] = { "grasss", "rocky", "badland", "bumpy" };
-			const char* names[TERRAIN_LAYERS] = { "Grass", "Rock", "Badland", "Bumpy ground" };
-			const float tiling[TERRAIN_LAYERS] = { 2.5f, 4.0f, 4.0f, 3.0f };
-			for (int i = 0; i < TERRAIN_LAYERS; i++) {
-				layers[i] = TerrainLayer::FromFolder(std::string("Textures/terrain/") + folders[i]);
-				layers[i].name = names[i];
-				layers[i].tiling = tiling[i];
+		bool TerrainLayer::IsCompleteFolder(const std::string& folder) {
+			std::error_code error;
+			for (const char* file : LAYER_FILES) {
+				if (!std::filesystem::is_regular_file(std::filesystem::path(folder) / file, error)) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		std::vector<std::string> TerrainLayer::AvailableFolders() {
+			std::vector<std::string> folders;
+			std::error_code error;
+			for (const auto& entry : std::filesystem::directory_iterator(TERRAIN_TEXTURE_FOLDER, error)) {
+				if (entry.is_directory(error)) {
+					const std::string folder = std::string(TERRAIN_TEXTURE_FOLDER) + "/" + entry.path().filename().string();
+					if (IsCompleteFolder(folder)) {
+						folders.push_back(folder);
+					}
+				}
+			}
+			std::sort(folders.begin(), folders.end());
+			return folders;
+		}
+
+		std::vector<TerrainLayer> TerrainSettings::DefaultLayers() {
+			std::vector<std::string> folders = TerrainLayer::AvailableFolders();
+			// The known ones first, in their old order
+			std::vector<std::string> ordered;
+			for (const KnownLayer& known : KNOWN_LAYERS) {
+				const std::string folder = std::string(TERRAIN_TEXTURE_FOLDER) + "/" + known.folder;
+				const auto it = std::find(folders.begin(), folders.end(), folder);
+				if (it != folders.end()) {
+					ordered.push_back(folder);
+					folders.erase(it);
+				}
+			}
+			ordered.insert(ordered.end(), folders.begin(), folders.end());
+
+			std::vector<TerrainLayer> layers;
+			for (const std::string& folder : ordered) {
+				if (static_cast<int>(layers.size()) == TERRAIN_MAX_LAYERS) {
+					break;
+				}
+				layers.push_back(LayerForFolder(folder));
+			}
+			if (layers.empty()) {
+				// No ground textures at all: one plain layer (the blend map needs something to paint)
+				TerrainLayer plain;
+				plain.name = "Ground";
+				layers.push_back(plain);
 			}
 			return layers;
+		}
+
+		bool TerrainSettings::AddMissingLayers() {
+			bool added = false;
+			for (const std::string& folder : TerrainLayer::AvailableFolders()) {
+				if (LayerCount() >= TERRAIN_MAX_LAYERS) {
+					break;
+				}
+				const std::string albedo = Normalized(folder + "/albedo.png");
+				const bool used = std::any_of(layers.begin(), layers.end(),
+					[&](const TerrainLayer& layer) { return Normalized(layer.albedo) == albedo; });
+				if (!used) {
+					layers.push_back(LayerForFolder(folder));
+					added = true;
+				}
+			}
+			return added;
 		}
 
 		// --- Grid ---
@@ -74,8 +167,16 @@ namespace Fox {
 			settings = newSettings;
 			settings.resolution = std::clamp(settings.resolution, 2, 4097);
 			settings.blendResolution = std::clamp(settings.blendResolution, 2, 4096);
+			if (settings.LayerCount() > TERRAIN_MAX_LAYERS) {
+				settings.layers.resize(TERRAIN_MAX_LAYERS);
+			}
+			if (settings.layers.empty()) {
+				settings.layers = TerrainSettings::DefaultLayers();
+			}
 			heights.assign(static_cast<size_t>(settings.resolution) * settings.resolution, 0.0f);
-			blend.assign(static_cast<size_t>(settings.blendResolution) * settings.blendResolution, glm::vec4(1.0f, 0.0f, 0.0f, 0.0f));
+			const size_t texels = static_cast<size_t>(settings.blendResolution) * settings.blendResolution;
+			blend.assign(static_cast<size_t>(settings.BlendMapCount()), std::vector<glm::vec4>(texels, glm::vec4(0.0f)));
+			std::fill(blend[0].begin(), blend[0].end(), glm::vec4(1.0f, 0.0f, 0.0f, 0.0f));
 			boundsValid = false;
 			MarkAllDirty();
 		}
@@ -88,7 +189,9 @@ namespace Fox {
 				settings.resolution = resolution;
 			}
 			if (blendResolution != settings.blendResolution) {
-				blend = ResampleCorners(blend, settings.blendResolution, blendResolution);
+				for (std::vector<glm::vec4>& map : blend) {
+					map = ResampleCorners(map, settings.blendResolution, blendResolution);
+				}
 				settings.blendResolution = blendResolution;
 			}
 			boundsValid = false;
@@ -126,7 +229,7 @@ namespace Fox {
 		}
 
 		bool Terrain::LayerWeightAt(float x, float z, int layer, float& weight) const {
-			if (!IsCreated() || blend.empty() || layer < 0 || layer > 3) {
+			if (!IsCreated() || layer < 0 || layer / TERRAIN_LAYERS_PER_MAP >= static_cast<int>(blend.size())) {
 				return false;
 			}
 			const float half = settings.size * 0.5f;
@@ -137,7 +240,7 @@ namespace Fox {
 			const int resolution = settings.blendResolution;
 			const int column = std::clamp(static_cast<int>((lx + half) / settings.size * resolution), 0, resolution - 1);
 			const int row = std::clamp(static_cast<int>((lz + half) / settings.size * resolution), 0, resolution - 1);
-			weight = blend[static_cast<size_t>(row) * resolution + column][layer];
+			weight = blend[layer / TERRAIN_LAYERS_PER_MAP][static_cast<size_t>(row) * resolution + column][layer % TERRAIN_LAYERS_PER_MAP];
 			return true;
 		}
 
@@ -293,8 +396,11 @@ namespace Fox {
 				const int x1 = std::min(static_cast<int>(std::ceil((center.x + brush.radius + half) / texel)), m - 1);
 				const int y0 = std::max(static_cast<int>(std::floor((center.y - brush.radius + half) / texel)), 0);
 				const int y1 = std::min(static_cast<int>(std::ceil((center.y + brush.radius + half) / texel)), m - 1);
+				const int layer = std::clamp(brush.layer, 0, settings.LayerCount() - 1);
+				const int targetMap = layer / TERRAIN_LAYERS_PER_MAP;
 				glm::vec4 target(0.0f);
-				target[std::clamp(brush.layer, 0, TERRAIN_LAYERS - 1)] = 1.0f;
+				target[layer % TERRAIN_LAYERS_PER_MAP] = 1.0f;
+				const size_t maps = blend.size();
 				bool changed = false;
 				for (int y = y0; y <= y1; y++) {
 					for (int x = x0; x <= x1; x++) {
@@ -305,8 +411,11 @@ namespace Fox {
 						}
 						// Towards the layer, the others fading in proportion: the weights keep summing to 1
 						const float amount = 1.0f - std::exp(-brush.strength * deltaTime * Falloff(d, brush.hardness));
-						glm::vec4& weights = blend[static_cast<size_t>(y) * m + x];
-						weights = glm::mix(weights, target, amount);
+						const size_t texel = static_cast<size_t>(y) * m + x;
+						for (size_t map = 0; map < maps; map++) {
+							glm::vec4& weights = blend[map][texel];
+							weights = glm::mix(weights, static_cast<int>(map) == targetMap ? target : glm::vec4(0.0f), amount);
+						}
 						changed = true;
 					}
 				}
@@ -421,19 +530,45 @@ namespace Fox {
 			return true;
 		}
 
-		std::vector<uint8_t> Terrain::BlendPixels(int x0, int y0, int x1, int y1) const {
+		std::vector<uint8_t> Terrain::BlendPixels(int map, int x0, int y0, int x1, int y1) const {
 			const int m = settings.blendResolution;
 			std::vector<uint8_t> pixels(static_cast<size_t>(x1 - x0) * (y1 - y0) * 4);
 			size_t at = 0;
 			for (int y = y0; y < y1; y++) {
 				for (int x = x0; x < x1; x++) {
-					const glm::vec4& weights = blend[static_cast<size_t>(y) * m + x];
+					const glm::vec4& weights = blend[map][static_cast<size_t>(y) * m + x];
 					for (int c = 0; c < 4; c++) {
 						pixels[at++] = static_cast<uint8_t>(std::lround(glm::clamp(weights[c], 0.0f, 1.0f) * 255.0f));
 					}
 				}
 			}
 			return pixels;
+		}
+
+		void Terrain::UpdateLayerCount() {
+			if (settings.LayerCount() > TERRAIN_MAX_LAYERS) {
+				settings.layers.resize(TERRAIN_MAX_LAYERS);
+			}
+			const size_t maps = static_cast<size_t>(settings.BlendMapCount());
+			if (blend.empty()) {
+				return;
+			}
+			const size_t texels = blend[0].size();
+			blend.resize(maps, std::vector<glm::vec4>(texels, glm::vec4(0.0f)));
+			// Layers gone: what they had goes to the first layer, the weights still summing to 1
+			for (size_t i = 0; i < texels; i++) {
+				float sum = 0.0f;
+				for (size_t map = 0; map < maps; map++) {
+					for (int c = 0; c < TERRAIN_LAYERS_PER_MAP; c++) {
+						if (static_cast<int>(map) * TERRAIN_LAYERS_PER_MAP + c >= settings.LayerCount()) {
+							blend[map][i][c] = 0.0f;
+						}
+						sum += blend[map][i][c];
+					}
+				}
+				blend[0][i].x += std::max(1.0f - sum, 0.0f);
+			}
+			MarkAllDirty();
 		}
 
 		// --- Files ---
@@ -474,36 +609,82 @@ namespace Fox {
 			return true;
 		}
 
-		bool Terrain::SaveBlend(const std::string& path, std::string& error) const {
+		std::vector<std::string> Terrain::BlendFiles(const std::string& path) const {
+			// scene.terrain-blend.png, then scene.terrain-blend-2.png (layers 5-8), ...
+			std::vector<std::string> files{ path };
+			const std::filesystem::path base(path);
+			for (int map = 1; map < settings.BlendMapCount(); map++) {
+				std::filesystem::path file = base;
+				file.replace_filename(base.stem().string() + "-" + std::to_string(map + 1) + base.extension().string());
+				files.push_back(file.generic_string());
+			}
+			return files;
+		}
+
+		bool Terrain::SaveBlend(const std::vector<std::string>& paths, std::string& error) const {
 			const int m = settings.blendResolution;
-			const std::vector<uint8_t> pixels = BlendPixels(0, 0, m, m);
-			if (!stbi_write_png(path.c_str(), m, m, 4, pixels.data(), m * 4)) {
-				error = "Cannot write " + path;
-				return false;
+			for (size_t map = 0; map < blend.size() && map < paths.size(); map++) {
+				const std::vector<uint8_t> pixels = BlendPixels(static_cast<int>(map), 0, 0, m, m);
+				if (!stbi_write_png(paths[map].c_str(), m, m, 4, pixels.data(), m * 4)) {
+					error = "Cannot write " + paths[map];
+					return false;
+				}
 			}
 			return true;
 		}
 
-		bool Terrain::LoadBlend(const std::string& path, std::string& error) {
-			int width = 0, height = 0, channels = 0;
-			stbi_uc* pixels = stbi_load(path.c_str(), &width, &height, &channels, STBI_rgb_alpha);
-			if (!pixels) {
-				error = "Cannot read " + path;
-				return false;
-			}
-			if (width != height || width < 2) {
+		bool Terrain::LoadBlend(const std::vector<std::string>& paths, std::string& error) {
+			const size_t maps = static_cast<size_t>(settings.BlendMapCount());
+			std::vector<std::vector<glm::vec4>> loaded(maps);
+			int size = 0;
+			for (size_t map = 0; map < maps && map < paths.size(); map++) {
+				std::error_code exists;
+				if (map > 0 && !std::filesystem::is_regular_file(paths[map], exists)) {
+					continue; // Layers added since the scene was saved
+				}
+				int width = 0, height = 0, channels = 0;
+				stbi_uc* pixels = stbi_load(paths[map].c_str(), &width, &height, &channels, STBI_rgb_alpha);
+				if (!pixels) {
+					error = "Cannot read " + paths[map];
+					return false;
+				}
+				if (width != height || width < 2 || (size != 0 && width != size)) {
+					stbi_image_free(pixels);
+					error = "The blend maps must be square and of one size: " + paths[map];
+					return false;
+				}
+				size = width;
+				loaded[map].resize(static_cast<size_t>(width) * height);
+				for (size_t i = 0; i < loaded[map].size(); i++) {
+					loaded[map][i] = glm::vec4(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]);
+				}
 				stbi_image_free(pixels);
-				error = "The blend map must be square: " + path;
+			}
+			if (size == 0) {
+				error = "No blend map";
 				return false;
 			}
-			blend.resize(static_cast<size_t>(width) * height);
-			for (size_t i = 0; i < blend.size(); i++) {
-				glm::vec4 weights(pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]);
-				const float sum = weights.x + weights.y + weights.z + weights.w;
-				blend[i] = sum > 0.0f ? weights / sum : glm::vec4(1.0f, 0.0f, 0.0f, 0.0f);
+			const size_t texels = static_cast<size_t>(size) * size;
+			for (std::vector<glm::vec4>& map : loaded) {
+				map.resize(texels, glm::vec4(0.0f));
 			}
-			stbi_image_free(pixels);
-			settings.blendResolution = width;
+			// Weights summing to 1 over all the layers; channels past the last layer are dropped
+			for (size_t i = 0; i < texels; i++) {
+				float sum = 0.0f;
+				for (size_t map = 0; map < maps; map++) {
+					for (int c = 0; c < TERRAIN_LAYERS_PER_MAP; c++) {
+						if (static_cast<int>(map) * TERRAIN_LAYERS_PER_MAP + c >= settings.LayerCount()) {
+							loaded[map][i][c] = 0.0f;
+						}
+						sum += loaded[map][i][c];
+					}
+				}
+				for (size_t map = 0; map < maps; map++) {
+					loaded[map][i] = sum > 0.0f ? loaded[map][i] / sum : glm::vec4(map == 0 ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f);
+				}
+			}
+			blend = std::move(loaded);
+			settings.blendResolution = size;
 			MarkAllDirty();
 			return true;
 		}

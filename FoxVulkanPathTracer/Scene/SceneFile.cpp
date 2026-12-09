@@ -1277,11 +1277,14 @@ namespace Fox {
 					if (target.has_parent_path()) {
 						std::filesystem::create_directories(target.parent_path());
 					}
-					if (!terrain.SaveHeights(heightsFile, error) || !terrain.SaveBlend(blendFile, error)) {
+					// One blend map per four layers: the first named "blend" (as before), all of them in "blendMaps"
+					const std::vector<std::string> blendFiles = terrain.BlendFiles(blendFile);
+					if (!terrain.SaveHeights(heightsFile, error) || !terrain.SaveBlend(blendFiles, error)) {
 						return false;
 					}
 					entry["heights"] = heightsFile;
 					entry["blend"] = blendFile;
+					entry["blendMaps"] = blendFiles;
 					file["terrain"] = entry;
 				}
 				file["cameraPaths"] = cameraManager.GetPaths();
@@ -1626,13 +1629,17 @@ namespace Fox {
 				try {
 					if (file.contains("terrain")) {
 						const json& entry = file.at("terrain");
-						newTerrain.Create(entry.get<Fox::Scene::TerrainSettings>());
+						// Ground types added to Textures/terrain since the scene was saved become layers of it too,
+						// painted nowhere until the brush puts them somewhere
+						Fox::Scene::TerrainSettings terrainSettings = entry.get<Fox::Scene::TerrainSettings>();
+						terrainSettings.AddMissingLayers();
+						newTerrain.Create(terrainSettings);
 						const std::string heightsFile = entry.value("heights", std::string());
 						const std::string blendFile = entry.value("blend", std::string());
 						if (!heightsFile.empty() && !newTerrain.LoadHeights(heightsFile, error)) {
 							return false;
 						}
-						if (!blendFile.empty() && !newTerrain.LoadBlend(blendFile, error)) {
+						if (!blendFile.empty() && !newTerrain.LoadBlend(newTerrain.BlendFiles(blendFile), error)) {
 							return false;
 						}
 					}
@@ -1676,7 +1683,7 @@ namespace Fox {
 				sunBefore = SunBefore{}; // Of the scene before
 				ResetTerrain();
 				if (newTerrain.IsCreated()) {
-					newTerrain.blendTexture = terrain.blendTexture; // Reused when the size matches
+					newTerrain.blendTextures = terrain.blendTextures; // Reused when the size matches
 					newTerrain.blendTextureResolution = terrain.blendTextureResolution;
 					terrain = std::move(newTerrain);
 					terrain.MarkAllDirty();

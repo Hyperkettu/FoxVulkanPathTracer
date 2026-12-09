@@ -1541,7 +1541,7 @@ namespace Fox {
 							? layers[index].name : "Layer " + std::to_string(index + 1);
 					};
 					if (ImGui::BeginCombo("On terrain layer", layerName(clutter.terrainLayer).c_str())) {
-						for (int index = -1; index < static_cast<int>(std::min<size_t>(layers.size(), 4)); index++) {
+						for (int index = -1; index < static_cast<int>(layers.size()); index++) {
 							if (ImGui::Selectable(layerName(index).c_str(), index == clutter.terrainLayer)) {
 								clutter.terrainLayer = index;
 								changed = true;
