@@ -376,7 +376,7 @@ namespace Fox {
 					cache->key = key;
 					const Fox::Text::Layout layout = Fox::Text::LayOut(*font, text.text, static_cast<Fox::Text::Align>(std::clamp(text.align, 0, 2)),
 						text.lineSpacing, text.letterSpacing, tolerance);
-					cache->fill = Fox::Text::Triangulate(layout.contours);
+					cache->fill = Fox::Text::TriangulateLayout(*font, layout, tolerance); // Each glyph filled once, then placed
 					cache->min = layout.min;
 					cache->max = layout.max;
 					text.cache = cache;

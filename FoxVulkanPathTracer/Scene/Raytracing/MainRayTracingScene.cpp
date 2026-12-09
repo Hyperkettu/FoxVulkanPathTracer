@@ -2097,7 +2097,7 @@ namespace Fox {
 						// The outlines fine enough for a close look (a thousandth of an em), filled, as a mesh
 						const Fox::Text::Layout layout = Fox::Text::LayOut(*font, text->text, static_cast<Fox::Text::Align>(std::clamp(text->align, 0, 2)),
 							text->lineSpacing, text->letterSpacing, 0.001f);
-						const Fox::Text::Fill fill = Fox::Text::Triangulate(layout.contours);
+						const Fox::Text::Fill fill = Fox::Text::TriangulateLayout(*font, layout, 0.001f);
 						if (fill.triangles.empty()) continue;
 						Fox::Text::MeshOptions options;
 						const float size = screen ? 1.0f : std::max(text->size, 0.001f); // On the screen scaled with the view

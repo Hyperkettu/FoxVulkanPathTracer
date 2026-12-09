@@ -172,7 +172,7 @@ namespace Fox {
 			const float lineHeight = (font.Ascent() - font.Descent() + font.LineGap()) * std::max(lineSpacing, 0.1f);
 
 			// Lines, each laid out from x = 0, then shifted by its alignment
-			size_t lineStart = 0;
+			size_t lineStart = 0, glyphStart = 0;
 			float y = 0.0f;
 			float x = 0.0f;
 			uint32_t previous = 0;
@@ -183,7 +183,9 @@ namespace Fox {
 				for (size_t c = lineStart; c < end; c++) {
 					for (glm::vec2& p : layout.contours[c]) p.x += shift;
 				}
+				for (size_t g = glyphStart; g < layout.glyphs.size(); g++) layout.glyphs[g].offset.x += shift;
 				lineStart = layout.contours.size();
+				glyphStart = layout.glyphs.size();
 			};
 			for (uint32_t code : codes) {
 				if (code == '\n') {
@@ -198,6 +200,7 @@ namespace Fox {
 				if (code == '\r') continue;
 				if (previous) x += font.Kerning(previous, code);
 				const Font::Glyph& glyph = font.GetGlyph(code, tolerance);
+				if (!glyph.contours.empty()) layout.glyphs.push_back({ code, glm::vec2(x, y) });
 				for (const Contour& contour : glyph.contours) {
 					Contour placed = contour;
 					for (glm::vec2& p : placed) p += glm::vec2(x, y);
@@ -556,6 +559,31 @@ namespace Fox {
 				Contour c = contours[h];
 				if (SignedArea(c) > 0.0f) std::reverse(c.begin(), c.end());
 				fill.outlines.push_back(std::move(c));
+			}
+			return fill;
+		}
+
+		const Fill& Font::GetGlyphFill(uint32_t codepoint, float tolerance) {
+			const int level = static_cast<int>(std::floor(std::log2(std::max(tolerance, 1e-5f))));
+			const auto key = std::make_pair(codepoint, level);
+			if (auto it = fills.find(key); it != fills.end()) {
+				return it->second;
+			}
+			return fills.emplace(key, Triangulate(GetGlyph(codepoint, tolerance).contours)).first->second;
+		}
+
+		Fill TriangulateLayout(Font& font, const Layout& layout, float tolerance) {
+			Fill fill;
+			for (const Layout::Placed& placed : layout.glyphs) {
+				const Fill& glyph = font.GetGlyphFill(placed.code, tolerance);
+				const uint32_t base = static_cast<uint32_t>(fill.points.size());
+				for (const glm::vec2& p : glyph.points) fill.points.push_back(p + placed.offset);
+				for (uint32_t t : glyph.triangles) fill.triangles.push_back(base + t);
+				for (const Contour& outline : glyph.outlines) {
+					Contour moved = outline;
+					for (glm::vec2& p : moved) p += placed.offset;
+					fill.outlines.push_back(std::move(moved));
+				}
 			}
 			return fill;
 		}

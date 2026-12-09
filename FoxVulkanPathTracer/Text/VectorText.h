@@ -18,6 +18,14 @@ namespace Fox {
 
 		using Contour = std::vector<glm::vec2>; // A closed polyline (the last point joins the first)
 
+		// The filled shape: triangles over points (counter-clockwise, y up), and the outline contours (outer ones
+		// counter-clockwise, holes clockwise: the filled side is on the left of each edge)
+		struct Fill {
+			std::vector<glm::vec2> points;
+			std::vector<uint32_t> triangles;
+			std::vector<Contour> outlines;
+		};
+
 		class Font {
 		public:
 			// The font in a file, loaded once (nullptr if it cannot be read)
@@ -34,6 +42,8 @@ namespace Fox {
 				float advance = 0.0f;
 			};
 			const Glyph& GetGlyph(uint32_t codepoint, float tolerance);
+			// A glyph's outline filled (Triangulate), once per tolerance level: text that changes only places these
+			const Fill& GetGlyphFill(uint32_t codepoint, float tolerance);
 			float Kerning(uint32_t left, uint32_t right) const;
 
 		private:
@@ -43,26 +53,26 @@ namespace Fox {
 			float scale = 1.0f;   // Font units to em
 			float ascent = 0.8f, descent = -0.2f, lineGap = 0.0f;
 			std::map<std::pair<uint32_t, int>, Glyph> glyphs; // By codepoint and tolerance level
+			std::map<std::pair<uint32_t, int>, Fill> fills;
 		};
 
 		enum class Align { Left, Center, Right };
 
 		struct Layout {
 			std::vector<Contour> contours; // Every glyph's outline, placed
+			struct Placed { uint32_t code = 0; glm::vec2 offset{ 0.0f }; };
+			std::vector<Placed> glyphs;    // Where each glyph went (TriangulateLayout)
 			glm::vec2 min{ 0.0f }, max{ 0.0f };  // Bounds of the outlines
 			int lines = 1;
 		};
 		// UTF-8 text laid out in lines ('\n'), aligned. tolerance: flattening, em units (e.g. 0.5 pixel / size in pixels).
 		Layout LayOut(Font& font, const std::string& text, Align align, float lineSpacing, float letterSpacing, float tolerance);
 
-		// The filled shape: triangles over points (counter-clockwise, y up), and the outline contours (outer ones
-		// counter-clockwise, holes clockwise: the filled side is on the left of each edge)
-		struct Fill {
-			std::vector<glm::vec2> points;
-			std::vector<uint32_t> triangles;
-			std::vector<Contour> outlines;
-		};
 		Fill Triangulate(const std::vector<Contour>& contours);
+		// A laid out text filled from its glyphs' cached fills (Font::GetGlyphFill), placed: the same shape as
+		// Triangulate(layout.contours) but without triangulating again what the font has filled before, so text that
+		// changes every frame (a score, a speed) costs little. tolerance: as given to LayOut.
+		Fill TriangulateLayout(Font& font, const Layout& layout, float tolerance);
 
 		// Geometry for the world (or the screen, as 3D): in the XY plane facing +Z, centred on the pivot (0..1 of the
 		// bounds), size: metres per em.
