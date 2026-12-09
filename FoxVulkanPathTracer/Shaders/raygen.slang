@@ -541,6 +541,37 @@ float3 DirectLighting(Surface surface, float3 position, float3 geometricNormal, 
     return bsdf * radiance * transmittance * (weight / lightPdf);
 }
 
+// The sun and lamps seen in a mirror-smooth surface. A mirror's reflection is only followed as a ray, and rays never
+// hit these lights (light sampling finds them, but cannot evaluate a mirror), so without this a chrome ball would
+// not show the sun. One light is picked as light sampling picks them; if the mirrored direction meets it (the
+// sun's disc, a lamp's bulb), its light comes in, dimmed by whatever lies in between. Area lights and emissive
+// surfaces are left out: the reflected ray finds them itself.
+float3 MirrorLightReflection(Surface surface, float3 position, float3 geometricNormal, float3 V, inout uint rng)
+{
+    if (!surface.isMirror || surface.pSpecular <= 0.0f || camera.lightCount == 0)
+        return float3(0.0f);
+    float3 R = reflect(-V, surface.N);
+    if (dot(R, geometricNormal) <= 0.0f)
+        return float3(0.0f);
+
+    uint index = PickLight(camera.lightCount, NextRandomFloat(rng));
+    Light light = gAllLights[index];
+    if (light.selection <= 0.0f)
+        return float3(0.0f);
+
+    float3 radiance;
+    float distance;
+    if (!AnalyticLightAlongRay(light, position, R, radiance, distance))
+        return float3(0.0f);
+
+    float3 reflectance = FresnelSchlick(surface.NdotV, surface.F0, surface.f90) * surface.specularScale;
+    float3 origin = OffsetRayOrigin(position, geometricNormal, R);
+    float3 transmittance = ShadowTransmittance(origin, R, distance * (1.0f - 1e-3f) - RAY_OFFSET, true);
+    if (MaxComponent(transmittance) <= 0.0f)
+        return float3(0.0f);
+    return reflectance * radiance * transmittance / light.selection;
+}
+
 // Light arriving at a point in fog, clouds or smoke directly from the light sources, scattered on along the
 // direction travelled (the phase function in place of a BSDF). One light sample, as DirectLighting.
 float3 DirectLightingInMedium(float3 position, float3 travel, float g, bool inCloud, inout uint rng)
@@ -736,6 +767,9 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
         // --- Direct light ---
         float3 direct = throughput * DirectLighting(surface, position, geometricNormal, V, hit.occlusion, rng);
         radiance += isIndirect ? ClampIndirect(direct) : direct;
+        // The sun and lamps in a mirror-smooth surface
+        float3 mirrored = throughput * MirrorLightReflection(surface, position, geometricNormal, V, rng);
+        radiance += isIndirect ? ClampIndirect(mirrored) : mirrored;
 
         // --- Continue the path ---
         BsdfSample scatter = SampleBsdf(surface, V, rng);

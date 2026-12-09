@@ -182,6 +182,70 @@ float3 TriangleEmission(Light light, float b1, float b2)
     return emission;
 }
 
+// The first light whose running sum of chances passes u (0..1): each light with its selection probability
+uint PickLight(uint lightCount, float u)
+{
+    uint low = 0, high = lightCount - 1;
+    while (low < high)
+    {
+        uint middle = (low + high) / 2;
+        if (gAllLights[middle].cumulative <= u)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return low;
+}
+
+// What a ray in direction D from position sees of an analytic light (the sun's disc, a lamp's bulb): its radiance
+// and distance, or false if the ray misses it. Light sampling treats these lights as points of light, but they
+// have a size: a mirror shows the sun as a disc of the angular radius light.area, a bulb as a ball of radius
+// light.area. Their radiance is what gives the light's irradiance (sun) or intensity (bulb) for that size.
+bool AnalyticLightAlongRay(Light light, float3 position, float3 D, out float3 radiance, out float distance)
+{
+    radiance = float3(0.0f);
+    distance = 0.0f;
+    if (light.area <= 0.0f)
+        return false; // No size: never seen
+
+    if (light.type == (int)LightType::Directional)
+    {
+        float cosRadius = cos(light.area);
+        if (dot(D, normalize(light.normal)) < cosRadius)
+            return false;
+        // A disc of uniform radiance L over a cone of half angle a gives the irradiance L * pi * sin(a)^2
+        float sin2 = max(1.0f - cosRadius * cosRadius, 1e-10f);
+        radiance = light.color / (PI * sin2);
+        distance = 1e5f;
+        return true;
+    }
+
+    if (light.type == (int)LightType::Point || light.type == (int)LightType::Spot)
+    {
+        // The ray against the bulb's sphere
+        float3 toCenter = light.position - position;
+        float along = dot(toCenter, D);
+        float miss2 = dot(toCenter, toCenter) - along * along;
+        float r2 = light.area * light.area;
+        if (along <= 0.0f || miss2 > r2)
+            return false;
+        distance = along - sqrt(r2 - miss2);
+        if (distance <= 1e-4f)
+            return false; // Inside the bulb
+
+        float falloff = 1.0f;
+        if (light.type == (int)LightType::Spot)
+        {
+            float cosAngle = dot(-normalize(toCenter), normalize(light.normal));
+            falloff = smoothstep(light.tangentX.x, light.tangentX.y, cosAngle);
+        }
+        // A ball of uniform radiance L has the intensity L * pi * r^2 in every direction
+        radiance = light.color * falloff / (PI * r2);
+        return MaxComponent(radiance) > 0.0f;
+    }
+    return false;
+}
+
 // Picks one light, in proportion to its chance (power for the area lights), and a point on it
 LightSample SampleLight(float3 position, uint lightCount, inout uint rng)
 {
@@ -196,18 +260,7 @@ LightSample SampleLight(float3 position, uint lightCount, inout uint rng)
     if (lightCount == 0)
         return result;
 
-    // The first light whose running sum passes a random number
-    float u = NextRandomFloat(rng);
-    uint low = 0, high = lightCount - 1;
-    while (low < high)
-    {
-        uint middle = (low + high) / 2;
-        if (gAllLights[middle].cumulative <= u)
-            low = middle + 1;
-        else
-            high = middle;
-    }
-    uint index = low;
+    uint index = PickLight(lightCount, NextRandomFloat(rng));
     Light light = gAllLights[index];
     if (light.selection <= 0.0f)
         return result; // Every light is off
