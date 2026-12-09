@@ -384,6 +384,21 @@ namespace Fox
         public int JointCount => (int)Control(15);
         public string JointName(int index) => Name(2, index);
 
+        // --- The state machine (Inspector > Animator > State machine) ---
+        /// <summary>A parameter of its state machine: what its transitions and blends read</summary>
+        public void SetFloat(string parameter, float value) => Control(16, parameter, value);
+        public float GetFloat(string parameter) => Control(17, parameter);
+        public void SetBool(string parameter, bool value) => Control(16, parameter, value ? 1.0f : 0.0f);
+        public bool GetBool(string parameter) => Control(17, parameter) > 0.5f;
+        /// <summary>A trigger: set until a transition that waits for it is taken</summary>
+        public void SetTrigger(string parameter) => Control(18, parameter);
+        /// <summary>Into a state at once, cross faded (negative: the Animator's fade). Also resumes the state machine
+        /// after the script played a clip itself. False: no such state.</summary>
+        public bool PlayState(string state, float fade = -1.0f) => Control(19, state, fade) != 0.0f;
+        public bool HasStateMachine => Control(20) != 0.0f;
+        /// <summary>The state machine's state now (empty: none, or it waits after the script played a clip)</summary>
+        public string State => Name(3, 0);
+
         /// <summary>Where a joint (a bone, by name) is in the world as posed now: attach things to hands. False: no such joint.</summary>
         public bool GetJoint(string joint, out Vector3 position, out Quaternion rotation)
         {

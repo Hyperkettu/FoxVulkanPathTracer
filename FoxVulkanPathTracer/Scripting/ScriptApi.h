@@ -99,6 +99,11 @@ namespace Fox {
 			ClipCount,
 			HasClip,    // name
 			JointCount, // 0: the model is not rigged
+			SetParameter, // The state machine's parameter name to value (booleans 0 / 1)
+			GetParameter, // name
+			SetTrigger,   // name: 1 until a transition uses it
+			PlayState,    // name: into that state over value seconds (< 0: the Animator's fade); 1 if found
+			HasStateMachine,
 		};
 		// Node materials from scripts (NativeApi::MaterialControl): the entity's MaterialComponent, and parameters of
 		// material files for everything using them. value4: in (Set) or out (Get), four floats.

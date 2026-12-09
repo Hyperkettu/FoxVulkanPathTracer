@@ -112,6 +112,14 @@ namespace Fox {
 			// From the start (or at startTime), fading in over fade seconds from what played before. loop: -1 the clip's own,
 			// 0 once (holds its last pose), 1 repeats.
 			void Play(std::shared_ptr<const AnimationClip> clip, float fade, int loop = -1, float startTime = 0.0f);
+			// Several clips at once, blended by weight and played in step: each clip's time is the same share of its own
+			// duration, so a walk and a run blended keep their feet together. Weights change with SetBlendWeights.
+			void PlayBlend(const std::vector<std::shared_ptr<const AnimationClip>>& clips, const std::vector<float>& weights, float fade,
+				bool loop = true);
+			void SetBlendWeights(const std::vector<float>& weights);
+			bool IsBlending() const { return !blend.empty(); }
+			// Cycles played since Play (1: through once), unwrapped: a state machine's exit times
+			float GetCycles() const { return cycles; }
 			// Fades back to the rest pose
 			void Stop(float fade = 0.0f);
 			void SetPaused(bool paused) { this->paused = paused; }
@@ -143,9 +151,16 @@ namespace Fox {
 			void Evaluate();
 			void SampleLayer(const Layer& layer, Pose& out) const;
 			static float Wrap(const Layer& layer, float time);
+			void CollectEvents(const Layer& layer, float from, float to, std::vector<std::string>& events) const;
+			float BlendDuration() const;     // The weighted duration of the blend's clips
+			void PickHeaviest();             // current: the blend's heaviest clip (what scripts ask about)
 
 			std::shared_ptr<const Skeleton> skeleton;
 			Layer current;             // Clip null: the rest pose
+			std::vector<Layer> blend;  // PlayBlend: these instead of current (current mirrors the heaviest)
+			std::vector<float> blendWeights;
+			float phase = 0.0f;        // The blend's share of a cycle
+			float cycles = 0.0f;
 			Pose fadeFrom;             // The pose when the clip changed: faded from over fade seconds
 			float fade = 0.0f, fadeElapsed = 0.0f;
 			float speed = 1.0f;

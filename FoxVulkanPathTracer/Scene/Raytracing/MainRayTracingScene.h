@@ -447,6 +447,7 @@ namespace Fox {
                     float time = 0.0f, duration = 0.0f;
                     bool playing = false, paused = false;
                     std::vector<std::string> clips; // The names of its clips (empty name: did not load)
+                    std::string state;            // The state machine's state (empty: none, or it waits for a script)
                 };
                 bool GetAnimatorState(Entity entity, AnimatorState& state) const;
                 // A clip of the entity's Animator by name (or by file); fade < 0: its default; loop -1: the clip's own,
@@ -455,6 +456,11 @@ namespace Fox {
                 void StopAnimation(Entity entity, float fade = -1.0f);
                 void PauseAnimation(Entity entity, bool paused);
                 void SeekAnimation(Entity entity, float time);
+                // The state machine's parameters (Animator.SetFloat / SetBool / SetTrigger): false: no such Animator
+                bool SetAnimatorParameter(Entity entity, const std::string& name, float value);
+                float GetAnimatorParameter(Entity entity, const std::string& name) const;
+                // Into a state at once (fade < 0: the Animator's fade); resumes a state machine a script's clip paused
+                bool PlayAnimatorState(Entity entity, const std::string& state, float fade = -1.0f);
                 // A joint's world matrix as it is posed now (attach things to hands); false: no such joint
                 bool GetJointTransform(Entity entity, const std::string& joint, glm::mat4& world) const;
                 std::vector<std::string> GetJointNames(Entity entity) const;
@@ -765,6 +771,9 @@ namespace Fox {
                 void LoadAnimatorClips(Fox::Scene::AnimatorComponent& animator);
                 // The index of a clip of the animator, by name or file; -1 if none
                 static int FindClip(const Fox::Scene::AnimatorComponent& animator, const std::string& clip);
+                // The state machine's frame: parameters, transitions, the blend's weights (MainRayTracingSceneAnimation.cpp)
+                void UpdateAnimatorStateMachine(Entity entity, Fox::Scene::AnimatorComponent& animator, float dt);
+                void EnterAnimatorState(Fox::Scene::AnimatorComponent& animator, int state, float fade);
                 void PoseRigged(RiggedPlacement& placement, const Fox::Animation::Pose* pose);
                 // Orbs: the slots kept for orbs (the rest are motes)
                 static size_t OrbSlots(const Fox::Scene::ParticleComponent& emitter) {

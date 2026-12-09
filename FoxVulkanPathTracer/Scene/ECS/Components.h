@@ -119,6 +119,61 @@ namespace Fox {
 		// animations: clips of its joints, each a .foxanim file (Animation/FoxAnimationFormat.md). The start clip plays
 		// when the game starts (and in the editor, previewed); scripts play others (Entity.Animator), cross faded, and
 		// hear the clips' events (OnAnimationEvent).
+		// The Animator's state machine (MainRayTracingSceneAnimation.cpp): states that play a clip, or blend several clips
+		// by a parameter (idle, walk and run by speed), and transitions between them when parameters say so, cross
+		// faded. Scripts set parameters (Animator.SetFloat, SetBool, SetTrigger); the speed parameter is set by itself
+		// from how fast the entity moves over the ground.
+		struct AnimatorBlendClip {
+			std::string clip;               // A clip's name (or file) of the Animator
+			float threshold = 0.0f;         // The parameter's value where this clip plays alone
+		};
+		struct AnimatorState {
+			std::string name;
+			std::vector<AnimatorBlendClip> clips; // One: it plays; several: blended by parameter, in step (feet together)
+			std::string parameter = "Speed";  // What blends several clips
+			float speed = 1.0f;             // Playback rate
+			bool loop = true;
+			bool matchSpeed = true;         // Past the last clip's threshold the clips play faster (a run's stride keeps up)
+		};
+		struct AnimatorCondition {
+			enum class Op { Greater = 0, Less, True, False, Trigger };
+			std::string parameter;
+			Op op = Op::Greater;
+			float value = 0.0f;             // Greater, Less: compared with this
+		};
+		struct AnimatorTransition {
+			std::string from;               // A state's name; empty or "*": any state (but the one it goes to)
+			std::string to;
+			std::vector<AnimatorCondition> conditions; // All must hold (none: only exitTime decides)
+			float fade = 0.25f;             // Seconds of cross fade
+			float exitTime = -1.0f;         // >= 0: only once the state has played this many of its cycles (1: through once)
+		};
+		struct AnimatorParameter {
+			std::string name;
+			float value = 0.0f;             // At the start (booleans and triggers: 0 or 1)
+		};
+		struct AnimatorStateMachine {
+			bool enabled = false;
+			std::string entry;              // The first state (empty: the first one)
+			std::vector<AnimatorState> states;
+			std::vector<AnimatorTransition> transitions;
+			std::vector<AnimatorParameter> parameters;
+			std::string speedParameter = "Speed"; // Set every frame to the entity's speed over the ground (m/s); empty: not
+			float speedSmoothing = 0.12f;   // Seconds the measured speed is smoothed over
+
+			// Kept by the scene
+			struct Runtime {
+				bool initialized = false;
+				bool suspended = false;     // A script played a clip itself: the state machine waits (PlayState resumes it)
+				int state = -1;
+				std::map<std::string, float> values;
+				glm::vec3 lastPosition{ 0.0f };
+				bool hasLastPosition = false;
+				float measuredSpeed = 0.0f;
+				float speedScale = 1.0f;    // matchSpeed: the rate past the last threshold
+			} runtime;
+		};
+
 		struct AnimatorComponent {
 			bool enabled = true;
 			std::vector<std::string> clips; // .foxanim files, from the working directory
@@ -127,6 +182,7 @@ namespace Fox {
 			bool previewInEditor = true;    // ... and in edit mode
 			float speed = 1.0f;             // Playback rate (scripts may change it)
 			float fade = 0.2f;              // Seconds of cross fade when a script plays a clip without saying
+			AnimatorStateMachine stateMachine; // While enabled it chooses what plays (instead of the start clip)
 
 			// Kept by the scene
 			std::shared_ptr<Fox::Animation::AnimationPlayer> player;

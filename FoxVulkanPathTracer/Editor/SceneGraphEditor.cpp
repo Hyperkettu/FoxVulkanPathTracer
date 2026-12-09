@@ -1660,6 +1660,203 @@ namespace Fox {
 				return files;
 			}
 
+			// The Animator's state machine: states (a clip, or clips blended by a parameter), transitions, parameters
+			void DrawAnimatorStateMachine(Scene& scene, Entity entity, Fox::Scene::AnimatorComponent& a, const Scene::AnimatorState& state) {
+				using Op = Fox::Scene::AnimatorCondition::Op;
+				auto& m = a.stateMachine;
+				auto text = [](const char* label, std::string& value) {
+					char buffer[128];
+					std::snprintf(buffer, sizeof(buffer), "%s", value.c_str());
+					if (ImGui::InputText(label, buffer, sizeof(buffer))) { value = buffer; return true; }
+					return false;
+				};
+				auto clipCombo = [&](const char* label, std::string& value) {
+					if (ImGui::BeginCombo(label, value.empty() ? "(none)" : value.c_str(), ImGuiComboFlags_HeightLarge)) {
+						for (const auto& clip : a.loaded) {
+							if (clip && ImGui::Selectable(clip->name.c_str(), clip->name == value)) value = clip->name;
+						}
+						ImGui::EndCombo();
+					}
+				};
+				auto stateCombo = [&](const char* label, std::string& value, bool any) {
+					const char* shown = value.empty() || value == "*" ? (any ? "(any state)" : "(none)") : value.c_str();
+					if (ImGui::BeginCombo(label, shown)) {
+						if (any && ImGui::Selectable("(any state)", value.empty() || value == "*")) value.clear();
+						for (const auto& s : m.states) {
+							if (ImGui::Selectable(s.name.c_str(), s.name == value)) value = s.name;
+						}
+						ImGui::EndCombo();
+					}
+				};
+				auto parameterCombo = [&](const char* label, std::string& value) {
+					if (ImGui::BeginCombo(label, value.empty() ? "(none)" : value.c_str())) {
+						if (!m.speedParameter.empty() && ImGui::Selectable(m.speedParameter.c_str(), value == m.speedParameter)) value = m.speedParameter;
+						for (const auto& p : m.parameters) {
+							if (p.name != m.speedParameter && ImGui::Selectable(p.name.c_str(), p.name == value)) value = p.name;
+						}
+						ImGui::EndCombo();
+					}
+				};
+
+				ImGui::SeparatorText("State machine");
+				if (ImGui::Checkbox("Use the state machine", &m.enabled)) a.started = false;
+				ImGui::SetItemTooltip("Its states choose what plays (instead of the start clip): a clip, or clips blended by a parameter,\n"
+					"and its transitions cross fade between them when parameters say so. Scripts: Animator.SetFloat / SetBool /\n"
+					"SetTrigger / PlayState / State.");
+				if (!m.enabled) {
+					return;
+				}
+				if (!state.state.empty()) {
+					ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.6f, 1.0f), "Now: %s", state.state.c_str());
+					for (const auto& p : m.parameters) {
+						ImGui::SameLine();
+						ImGui::TextDisabled("  %s %.2f", p.name.c_str(), scene.GetAnimatorParameter(entity, p.name));
+					}
+					if (!m.speedParameter.empty()) {
+						ImGui::SameLine();
+						ImGui::TextDisabled("  %s %.2f", m.speedParameter.c_str(), scene.GetAnimatorParameter(entity, m.speedParameter));
+					}
+				}
+				stateCombo("Entry state", m.entry, false);
+				text("Speed parameter", m.speedParameter);
+				ImGui::SetItemTooltip("Set every frame (while playing) to how fast the entity moves over the ground, m/s: blend idle, walk\n"
+					"and run by it. Empty: none.");
+				ImGui::DragFloat("Speed smoothing (s)", &m.speedSmoothing, 0.01f, 0.0f, 2.0f, "%.2f");
+
+				if (ImGui::TreeNodeEx("Parameters", ImGuiTreeNodeFlags_DefaultOpen)) {
+					int remove = -1;
+					for (size_t i = 0; i < m.parameters.size(); i++) {
+						ImGui::PushID(static_cast<int>(i));
+						ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.45f);
+						text("##name", m.parameters[i].name);
+						ImGui::SameLine();
+						ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+						ImGui::DragFloat("##value", &m.parameters[i].value, 0.01f);
+						ImGui::SetItemTooltip("Its value at the start (booleans and triggers: 0 or 1)");
+						ImGui::SameLine();
+						if (ImGui::SmallButton("x")) remove = static_cast<int>(i);
+						ImGui::PopID();
+					}
+					if (remove >= 0) m.parameters.erase(m.parameters.begin() + remove);
+					if (ImGui::SmallButton("+ Parameter")) m.parameters.push_back({ "Parameter" + std::to_string(m.parameters.size() + 1), 0.0f });
+					ImGui::TreePop();
+				}
+
+				if (ImGui::TreeNodeEx("States", ImGuiTreeNodeFlags_DefaultOpen)) {
+					int remove = -1;
+					for (size_t i = 0; i < m.states.size(); i++) {
+						auto& s = m.states[i];
+						ImGui::PushID(static_cast<int>(i));
+						const bool now = s.name == state.state;
+						const bool open = ImGui::TreeNodeEx("##state", ImGuiTreeNodeFlags_AllowOverlap, "%s%s", s.name.c_str(), now ? "  (now)" : "");
+						ImGui::SameLine();
+						if (ImGui::SmallButton("Play")) scene.PlayAnimatorState(entity, s.name);
+						ImGui::SameLine();
+						if (ImGui::SmallButton("x")) remove = static_cast<int>(i);
+						if (open) {
+							text("Name", s.name);
+							int clipRemove = -1;
+							for (size_t c = 0; c < s.clips.size(); c++) {
+								ImGui::PushID(static_cast<int>(c));
+								ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
+								clipCombo("##clip", s.clips[c].clip);
+								if (s.clips.size() > 1) {
+									ImGui::SameLine();
+									ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+									ImGui::DragFloat("##threshold", &s.clips[c].threshold, 0.05f, -100.0f, 100.0f, "at %.2f");
+									ImGui::SetItemTooltip("The parameter's value where this clip plays alone");
+								}
+								ImGui::SameLine();
+								if (ImGui::SmallButton("x")) clipRemove = static_cast<int>(c);
+								ImGui::PopID();
+							}
+							if (clipRemove >= 0) s.clips.erase(s.clips.begin() + clipRemove);
+							if (ImGui::SmallButton("+ Clip")) s.clips.push_back({ a.loaded.empty() || !a.loaded[0] ? std::string() : a.loaded[0]->name,
+								s.clips.empty() ? 0.0f : s.clips.back().threshold + 1.0f });
+							ImGui::SetItemTooltip("Several clips blend by the parameter, in step");
+							if (s.clips.size() > 1) {
+								parameterCombo("Blend by", s.parameter);
+								ImGui::Checkbox("Faster past the last clip", &s.matchSpeed);
+								ImGui::SetItemTooltip("Above the last clip's threshold the clips play faster in proportion (a run keeps up with the speed)");
+							}
+							ImGui::DragFloat("Speed##state", &s.speed, 0.01f, 0.0f, 4.0f, "%.2fx");
+							ImGui::SameLine();
+							ImGui::Checkbox("Loop", &s.loop);
+							ImGui::TreePop();
+						}
+						ImGui::PopID();
+					}
+					if (remove >= 0) m.states.erase(m.states.begin() + remove);
+					if (ImGui::SmallButton("+ State")) {
+						Fox::Scene::AnimatorState s;
+						s.name = "State" + std::to_string(m.states.size() + 1);
+						if (!a.loaded.empty() && a.loaded[0]) s.clips.push_back({ a.loaded[0]->name, 0.0f });
+						m.states.push_back(std::move(s));
+					}
+					ImGui::TreePop();
+				}
+
+				if (ImGui::TreeNodeEx("Transitions", ImGuiTreeNodeFlags_DefaultOpen)) {
+					int remove = -1;
+					for (size_t i = 0; i < m.transitions.size(); i++) {
+						auto& t = m.transitions[i];
+						ImGui::PushID(static_cast<int>(i));
+						const std::string from = t.from.empty() || t.from == "*" ? "Any" : t.from;
+						const bool open = ImGui::TreeNodeEx("##transition", ImGuiTreeNodeFlags_AllowOverlap, "%s -> %s", from.c_str(), t.to.c_str());
+						ImGui::SameLine();
+						if (ImGui::SmallButton("x")) remove = static_cast<int>(i);
+						if (open) {
+							stateCombo("From", t.from, true);
+							stateCombo("To", t.to, false);
+							int conditionRemove = -1;
+							for (size_t c = 0; c < t.conditions.size(); c++) {
+								auto& condition = t.conditions[c];
+								ImGui::PushID(static_cast<int>(c));
+								ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.4f);
+								parameterCombo("##parameter", condition.parameter);
+								ImGui::SameLine();
+								int op = static_cast<int>(condition.op);
+								const char* ops[] = { ">", "<", "is true", "is false", "trigger" };
+								ImGui::SetNextItemWidth(ImGui::GetFontSize() * 5.0f);
+								if (ImGui::Combo("##op", &op, ops, IM_ARRAYSIZE(ops))) condition.op = static_cast<Op>(op);
+								if (condition.op == Op::Greater || condition.op == Op::Less) {
+									ImGui::SameLine();
+									ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x);
+									ImGui::DragFloat("##value", &condition.value, 0.01f);
+								}
+								ImGui::SameLine();
+								if (ImGui::SmallButton("x")) conditionRemove = static_cast<int>(c);
+								ImGui::PopID();
+							}
+							if (conditionRemove >= 0) t.conditions.erase(t.conditions.begin() + conditionRemove);
+							if (ImGui::SmallButton("+ Condition")) {
+								Fox::Scene::AnimatorCondition condition;
+								condition.parameter = m.parameters.empty() ? m.speedParameter : m.parameters[0].name;
+								t.conditions.push_back(condition);
+							}
+							ImGui::DragFloat("Fade (s)##transition", &t.fade, 0.01f, 0.0f, 3.0f, "%.2f");
+							bool exit = t.exitTime >= 0.0f;
+							if (ImGui::Checkbox("Exit time", &exit)) t.exitTime = exit ? 1.0f : -1.0f;
+							ImGui::SetItemTooltip("Only once the state has played this many of its cycles (1: through once): a jump that ends by itself");
+							if (exit) {
+								ImGui::SameLine();
+								ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+								ImGui::DragFloat("##exit", &t.exitTime, 0.01f, 0.0f, 10.0f, "%.2f cycles");
+							}
+							ImGui::TreePop();
+						}
+						ImGui::PopID();
+					}
+					if (remove >= 0) m.transitions.erase(m.transitions.begin() + remove);
+					if (ImGui::SmallButton("+ Transition")) {
+						Fox::Scene::AnimatorTransition t;
+						if (m.states.size() > 1) { t.from = m.states[0].name; t.to = m.states[1].name; }
+						m.transitions.push_back(std::move(t));
+					}
+					ImGui::TreePop();
+				}
+			}
+
 			void DrawAnimator(Scene& scene, Entity entity, State&) {
 				Fox::Scene::AnimatorComponent& a = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::AnimatorComponent>(entity);
 				Scene::AnimatorState state;
@@ -1725,6 +1922,7 @@ namespace Fox {
 				ImGui::DragFloat("Speed", &a.speed, 0.01f, -4.0f, 4.0f, "%.2fx");
 				ImGui::DragFloat("Fade (s)", &a.fade, 0.01f, 0.0f, 3.0f, "%.2f");
 				ImGui::SetItemTooltip("Cross fade when a clip changes (scripts may give their own)");
+				DrawAnimatorStateMachine(scene, entity, a, state);
 
 				// Now: the clip playing, scrubbed by hand
 				if (!state.clip.empty()) {

@@ -114,7 +114,17 @@ namespace Fox {
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DestructibleComponent, enabled, size, pieces, chunks, seed, detailCenter, detailBias,
 			outside, outsideTexture, inside, insideTexture, tiling, strength, impactDamage, minImpactSpeed, damageRadius, anchored, breakSpeed,
 			density, friction, restitution, layer, debrisLifetime)
-		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AnimatorComponent, enabled, clips, startClip, playOnStart, previewInEditor, speed, fade)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AnimatorBlendClip, clip, threshold)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AnimatorState, name, clips, parameter, speed, loop, matchSpeed)
+		NLOHMANN_JSON_SERIALIZE_ENUM(AnimatorCondition::Op, {
+			{ AnimatorCondition::Op::Greater, "greater" }, { AnimatorCondition::Op::Less, "less" }, { AnimatorCondition::Op::True, "true" },
+			{ AnimatorCondition::Op::False, "false" }, { AnimatorCondition::Op::Trigger, "trigger" } })
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AnimatorCondition, parameter, op, value)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AnimatorTransition, from, to, conditions, fade, exitTime)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AnimatorParameter, name, value)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AnimatorStateMachine, enabled, entry, states, transitions, parameters, speedParameter, speedSmoothing)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(AnimatorComponent, enabled, clips, startClip, playOnStart, previewInEditor, speed, fade,
+			stateMachine)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKTarget, entity, joint, point)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKLimb, upper, middle, end)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(IKComponent::Feet, enabled, hips, left, right, kneeForward, rayAbove, rayBelow,
@@ -1415,6 +1425,7 @@ namespace Fox {
 					[](const Fox::Scene::AnimatorComponent& now, Fox::Scene::AnimatorComponent& value) {
 						value.player = now.player; value.loaded = now.loaded; value.loadedKey = now.loadedKey; value.problem = now.problem;
 						value.started = false;
+						value.stateMachine.runtime = {};
 					}));
 				// IK: its settings as they were (scripts set targets), started over
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::IKComponent>(graph,

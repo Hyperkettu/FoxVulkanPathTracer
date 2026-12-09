@@ -1282,10 +1282,37 @@ given times, such as footsteps.
   exported with Animation on. `Tools/make_mannequin.py` (`blender --background --python ...`) builds the demo's
   mannequin, its rig and its four clips.
 
+- **State machine** (Animator > **State machine**, saved with the scene): while **Use the state machine** is on, its
+  states choose what plays, instead of the start clip.
+  - **States:** a state plays one clip, or blends several clips by a parameter. A 1D blend uses each clip's
+    threshold, for example Walk at 1.1 and Run at 4.6 by Speed. Blended clips play in step (each the same share of
+    its cycle), so the feet stay together. Past the last threshold the clips play faster, so a run keeps up.
+  - **Transitions:** go from a state (or any state) to another when all their conditions hold, cross faded. A
+    condition compares a parameter (`>`, `<`, is true, is false, or a trigger that is used up when taken). An **exit
+    time** waits until the state has played that many cycles.
+  - **Parameters:** scripts set them with `Animator.SetFloat`, `SetBool` and `SetTrigger`; `PlayState` jumps to a
+    state, and `State` says which one plays. The **Speed parameter** (default `Speed`) is set every frame to how fast
+    the entity moves over the ground, so idle, walk and run follow whatever moves it (a Nav Agent, physics, a
+    script). A script that plays a clip itself pauses the state machine until `PlayState`.
+- **Mixamo and other rigs**: `python Tools/retarget_foxanim.py Clip.foxanim SourceRig.glb Target.glb Out.foxanim
+  [--map mixamo] [--name Run] [--in-place]` retargets a clip onto a rig with other bone names and another rest pose.
+  - **The map:** the `mixamo` map takes `mixamorig:*` bones onto the Fox names. Each bone's turn from its rest pose
+    is carried over in world space, after the target bone is turned to point as the source bone does at rest (a
+    T-pose onto an A-pose). Ears, tails and other bones that are not mapped keep their rest pose.
+  - **The hips:** their travel is scaled by the rigs' hip heights.
+  - **From Mixamo:** download FBX, import it into Blender and export a `.glb` with Animation on. Then run
+    `glb_to_foxanim.py` on it, then this tool (the source rig is that same `.glb`).
+  - **Example:** `Animations/HyperFox/Run.foxanim` is Mixamo's run on HyperFox
+    (`Animations/Source/running.glb`, `Animations/Mixamo/Run.foxanim`).
+
 Demo: `Scenes/animation-demo.json`. Four mannequins play Idle, Walk, Dance and Wave. On the one named Mannequin, keys 1-4 switch
 clips with a cross fade, Space pauses, F and G change the speed, and R returns to the rest pose
 (`Scripts/AnimationDemo.cs`). The walker circles the scene and counts its footstep events (`CircleWalker.cs`), and a
 glowing orb follows a hand joint (`JointFollower.cs`).
+
+Demo: `Scenes/hyperfox-run.json`. HyperFox has a state machine: **Idle**, and **Move**, which blends Walk and Run
+by speed. Click the ground and it walks there; double click and it runs (`Scripts/ClickToRun.cs` sets the Nav
+Agent's target and eases its speed up and down). The animation follows the speed it actually moves at.
 
 ### Navigation
 

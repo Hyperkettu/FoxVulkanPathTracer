@@ -279,7 +279,27 @@ namespace Fox {
 					// What plays without a script: the start clip, playing (and previewed in the editor)
 					const bool active = animator.enabled && graph.IsActiveInHierarchy(entity);
 					const bool autoPlay = active && animator.playOnStart && (physicsPlaying || animator.previewInEditor);
-					if (!animator.started) {
+					auto& machine = animator.stateMachine;
+					const bool useMachine = machine.enabled && !machine.states.empty() && autoPlay;
+					if (!animator.started && useMachine) {
+						// Started over (what scripts set in OnStart stays)
+						animator.started = true;
+						machine.runtime.initialized = false;
+						machine.runtime.suspended = false;
+						machine.runtime.hasLastPosition = false;
+						machine.runtime.measuredSpeed = 0.0f;
+					}
+					else if (!useMachine && machine.runtime.initialized) {
+						// Turned off: the start clip as without it
+						machine.runtime = {};
+						animator.started = false;
+					}
+					if (useMachine) {
+						if (!machine.runtime.suspended) {
+							UpdateAnimatorStateMachine(entity, animator, dt);
+						}
+					}
+					else if (!animator.started) {
 						animator.started = true;
 						const int clip = autoPlay ? (animator.startClip.empty() ? (animator.loaded.empty() || !animator.loaded[0] ? -1 : 0)
 							: FindClip(animator, animator.startClip)) : -1;
@@ -294,7 +314,7 @@ namespace Fox {
 						player.Stop(0.0f); // Preview turned off: the rest pose
 					}
 
-					player.SetSpeed(animator.speed);
+					player.SetSpeed(animator.speed * (useMachine && !machine.runtime.suspended ? machine.runtime.speedScale : 1.0f));
 					std::vector<std::string> passed;
 					if (active) {
 						player.Update(dt, physicsPlaying ? &passed : nullptr);
@@ -471,6 +491,11 @@ namespace Fox {
 					state.playing = animator->player->IsPlaying();
 					state.paused = animator->player->IsPaused();
 				}
+				const auto& runtime = animator->stateMachine.runtime;
+				if (animator->stateMachine.enabled && !runtime.suspended && runtime.state >= 0
+					&& runtime.state < static_cast<int>(animator->stateMachine.states.size())) {
+					state.state = animator->stateMachine.states[runtime.state].name;
+				}
 				return true;
 			}
 
@@ -491,15 +516,184 @@ namespace Fox {
 					animator->player->SetSkeleton(found->second.rig->skeleton);
 				}
 				animator->started = true; // Instead of the start clip
+				animator->stateMachine.runtime.suspended = true; // The script's clip: the state machine waits
 				animator->player->SetPaused(false);
 				animator->player->Play(animator->loaded[index], fade < 0.0f ? animator->fade : fade, loop, startTime);
 				return true;
+			}
+
+			// --- The state machine ---
+
+			namespace {
+				// 1D blend: the two clips either side of the value, by how far it is between their thresholds
+				std::vector<float> BlendWeights(const Fox::Scene::AnimatorState& state, float value) {
+					std::vector<float> weights(state.clips.size(), 0.0f);
+					if (state.clips.empty()) return weights;
+					std::vector<size_t> order(state.clips.size());
+					for (size_t i = 0; i < order.size(); i++) order[i] = i;
+					std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return state.clips[a].threshold < state.clips[b].threshold; });
+					if (value <= state.clips[order.front()].threshold) { weights[order.front()] = 1.0f; return weights; }
+					if (value >= state.clips[order.back()].threshold) { weights[order.back()] = 1.0f; return weights; }
+					for (size_t k = 0; k + 1 < order.size(); k++) {
+						const float lo = state.clips[order[k]].threshold, hi = state.clips[order[k + 1]].threshold;
+						if (value >= lo && value <= hi) {
+							const float u = hi > lo ? (value - lo) / (hi - lo) : 1.0f;
+							weights[order[k]] = 1.0f - u;
+							weights[order[k + 1]] = u;
+							break;
+						}
+					}
+					return weights;
+				}
+
+				float ParameterOf(const Fox::Scene::AnimatorStateMachine::Runtime& runtime, const std::string& name) {
+					auto found = runtime.values.find(name);
+					return found != runtime.values.end() ? found->second : 0.0f;
+				}
+			}
+
+			void MainRayTracingScene::EnterAnimatorState(AnimatorComponent& animator, int index, float fade) {
+				auto& machine = animator.stateMachine;
+				auto& runtime = machine.runtime;
+				if (index < 0 || index >= static_cast<int>(machine.states.size()) || !animator.player) {
+					return;
+				}
+				runtime.state = index;
+				const Fox::Scene::AnimatorState& state = machine.states[index];
+				std::vector<std::shared_ptr<const AnimationClip>> clips;
+				for (const auto& blendClip : state.clips) {
+					const int clip = FindClip(animator, blendClip.clip);
+					clips.push_back(clip >= 0 ? animator.loaded[clip] : nullptr);
+				}
+				AnimationPlayer& player = *animator.player;
+				if (clips.size() == 1 && clips[0]) {
+					player.Play(clips[0], fade, state.loop ? 1 : 0);
+				}
+				else if (clips.size() > 1) {
+					player.PlayBlend(clips, BlendWeights(state, ParameterOf(runtime, state.parameter)), fade, state.loop);
+				}
+				else {
+					player.Stop(fade); // A state with no clip: the rest pose
+				}
+			}
+
+			void MainRayTracingScene::UpdateAnimatorStateMachine(Entity entity, AnimatorComponent& animator, float dt) {
+				using Op = Fox::Scene::AnimatorCondition::Op;
+				auto& machine = animator.stateMachine;
+				auto& runtime = machine.runtime;
+				if (!animator.player) {
+					return;
+				}
+				if (!runtime.initialized) {
+					runtime.initialized = true;
+					for (const auto& parameter : machine.parameters) runtime.values.emplace(parameter.name, parameter.value);
+					int entry = 0;
+					for (size_t i = 0; i < machine.states.size(); i++) {
+						if (machine.states[i].name == machine.entry) entry = static_cast<int>(i);
+					}
+					EnterAnimatorState(animator, entry, 0.0f);
+				}
+
+				// The speed over the ground, measured from where the entity is (whatever moves it), smoothed
+				if (!machine.speedParameter.empty()) {
+					const glm::vec3 position(graph.GetWorldMatrix(entity)[3]);
+					float speed = 0.0f;
+					if (runtime.hasLastPosition && dt > 1e-5f) {
+						speed = glm::length(glm::vec2(position.x - runtime.lastPosition.x, position.z - runtime.lastPosition.z)) / dt;
+					}
+					runtime.lastPosition = position;
+					runtime.hasLastPosition = true;
+					const float k = machine.speedSmoothing > 0.0f ? 1.0f - std::exp(-dt / machine.speedSmoothing) : 1.0f;
+					runtime.measuredSpeed += (speed - runtime.measuredSpeed) * k;
+					runtime.values[machine.speedParameter] = physicsPlaying ? runtime.measuredSpeed : 0.0f;
+				}
+
+				// The first transition that holds, one a frame
+				const std::string current = runtime.state >= 0 ? machine.states[runtime.state].name : std::string();
+				for (const auto& transition : machine.transitions) {
+					const bool any = transition.from.empty() || transition.from == "*";
+					if (!any && transition.from != current) continue;
+					if (any && transition.to == current) continue;
+					if (transition.exitTime >= 0.0f && animator.player->GetCycles() < transition.exitTime) continue;
+					bool holds = !transition.conditions.empty() || transition.exitTime >= 0.0f;
+					for (const auto& condition : transition.conditions) {
+						const float value = ParameterOf(runtime, condition.parameter);
+						switch (condition.op) {
+						case Op::Greater: holds = holds && value > condition.value; break;
+						case Op::Less: holds = holds && value < condition.value; break;
+						case Op::True: case Op::Trigger: holds = holds && value > 0.5f; break;
+						case Op::False: holds = holds && value <= 0.5f; break;
+						}
+					}
+					if (!holds) continue;
+					int to = -1;
+					for (size_t i = 0; i < machine.states.size(); i++) {
+						if (machine.states[i].name == transition.to) to = static_cast<int>(i);
+					}
+					if (to < 0) continue;
+					for (const auto& condition : transition.conditions) {
+						if (condition.op == Op::Trigger) runtime.values[condition.parameter] = 0.0f; // Used up
+					}
+					EnterAnimatorState(animator, to, transition.fade);
+					break;
+				}
+
+				// The blend's weights, and its rate past the last clip
+				runtime.speedScale = 1.0f;
+				if (runtime.state >= 0) {
+					const auto& state = machine.states[runtime.state];
+					const float value = ParameterOf(runtime, state.parameter);
+					if (state.clips.size() > 1) {
+						animator.player->SetBlendWeights(BlendWeights(state, value));
+					}
+					float last = 0.0f;
+					for (const auto& clip : state.clips) last = std::max(last, clip.threshold);
+					if (state.matchSpeed && state.clips.size() > 1 && last > 0.0f && value > last) {
+						runtime.speedScale = std::min(value / last, 3.0f);
+					}
+					runtime.speedScale *= state.speed;
+				}
+			}
+
+			bool MainRayTracingScene::SetAnimatorParameter(Entity entity, const std::string& name, float value) {
+				AnimatorComponent* animator = graph.IsValid(entity) ? graph.GetRegistry().TryGet<AnimatorComponent>(entity) : nullptr;
+				if (!animator) {
+					return false;
+				}
+				animator->stateMachine.runtime.values[name] = value;
+				return true;
+			}
+
+			float MainRayTracingScene::GetAnimatorParameter(Entity entity, const std::string& name) const {
+				const AnimatorComponent* animator = graph.IsValid(entity) ? graph.GetRegistry().TryGet<AnimatorComponent>(entity) : nullptr;
+				return animator ? ParameterOf(animator->stateMachine.runtime, name) : 0.0f;
+			}
+
+			bool MainRayTracingScene::PlayAnimatorState(Entity entity, const std::string& stateName, float fade) {
+				AnimatorComponent* animator = graph.IsValid(entity) ? graph.GetRegistry().TryGet<AnimatorComponent>(entity) : nullptr;
+				if (!animator || !animator->player) {
+					return false;
+				}
+				auto& machine = animator->stateMachine;
+				for (size_t i = 0; i < machine.states.size(); i++) {
+					if (machine.states[i].name == stateName) {
+						machine.runtime.suspended = false;
+						if (!machine.runtime.initialized) {
+							machine.runtime.initialized = true;
+							for (const auto& parameter : machine.parameters) machine.runtime.values.emplace(parameter.name, parameter.value);
+						}
+						EnterAnimatorState(*animator, static_cast<int>(i), fade < 0.0f ? animator->fade : fade);
+						return true;
+					}
+				}
+				return false;
 			}
 
 			void MainRayTracingScene::StopAnimation(Entity entity, float fade) {
 				AnimatorComponent* animator = graph.IsValid(entity) ? graph.GetRegistry().TryGet<AnimatorComponent>(entity) : nullptr;
 				if (animator && animator->player) {
 					animator->started = true;
+					animator->stateMachine.runtime.suspended = true;
 					animator->player->Stop(fade < 0.0f ? animator->fade : fade);
 				}
 			}

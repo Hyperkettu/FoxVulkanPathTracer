@@ -782,6 +782,11 @@ namespace Fox {
 						return 0.0f;
 					}
 					case Action::JointCount: return static_cast<float>(state.joints);
+					case Action::SetParameter: scene->SetAnimatorParameter(e, clip, value); return value;
+					case Action::GetParameter: return scene->GetAnimatorParameter(e, clip);
+					case Action::SetTrigger: scene->SetAnimatorParameter(e, clip, 1.0f); return 1.0f;
+					case Action::PlayState: return scene->PlayAnimatorState(e, clip, value) ? 1.0f : 0.0f;
+					case Action::HasStateMachine: return animator->stateMachine.enabled && !animator->stateMachine.states.empty() ? 1.0f : 0.0f;
 					}
 					return 0.0f;
 				}
@@ -950,6 +955,7 @@ namespace Fox {
 						const std::vector<std::string> joints = scene->GetJointNames(e);
 						if (index >= 0 && static_cast<size_t>(index) < joints.size()) name = joints[index];
 					}
+					else if (what == 3) name = state.state;
 					const int32_t length = static_cast<int32_t>(std::min<size_t>(name.size(), static_cast<size_t>(capacity - 1)));
 					std::memcpy(buffer, name.data(), length);
 					buffer[length] = 0;

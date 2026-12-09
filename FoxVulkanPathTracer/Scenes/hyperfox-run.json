@@ -1,0 +1,571 @@
+{
+ "version": 4,
+ "camera": {
+  "position": [
+   0.0,
+   5.0,
+   -8.0
+  ],
+  "target": [
+   0.0,
+   1.0,
+   0.0
+  ]
+ },
+ "cameraPaths": [],
+ "activeCameraPath": 0,
+ "cutscenes": [],
+ "entities": [
+  {
+   "name": "Sun",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      20.0,
+      0.0
+     ],
+     "rotation": [
+      -48.0,
+      140.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "light": {
+     "type": "directional",
+     "enabled": true,
+     "color": [
+      1.0,
+      0.92,
+      0.8
+     ],
+     "intensity": 10.0,
+     "angularRadius": 0.6
+    }
+   }
+  },
+  {
+   "name": "HyperFox",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/hyperfox.glb",
+     "enabled": true,
+     "displacement": false
+    },
+    "animator": {
+     "enabled": true,
+     "clips": [
+      "Animations/HyperFox/Idle.foxanim",
+      "Animations/HyperFox/Walk.foxanim",
+      "Animations/HyperFox/Run.foxanim"
+     ],
+     "startClip": "Idle",
+     "playOnStart": true,
+     "previewInEditor": true,
+     "speed": 1.0,
+     "fade": 0.25,
+     "stateMachine": {
+      "enabled": true,
+      "entry": "Idle",
+      "speedParameter": "Speed",
+      "speedSmoothing": 0.12,
+      "parameters": [],
+      "states": [
+       {
+        "name": "Idle",
+        "clips": [
+         {
+          "clip": "Idle",
+          "threshold": 0.0
+         }
+        ],
+        "parameter": "Speed",
+        "speed": 1.0,
+        "loop": true,
+        "matchSpeed": false
+       },
+       {
+        "name": "Move",
+        "clips": [
+         {
+          "clip": "Walk",
+          "threshold": 1.1
+         },
+         {
+          "clip": "Run",
+          "threshold": 4.6
+         }
+        ],
+        "parameter": "Speed",
+        "speed": 1.0,
+        "loop": true,
+        "matchSpeed": true
+       }
+      ],
+      "transitions": [
+       {
+        "from": "Idle",
+        "to": "Move",
+        "conditions": [
+         {
+          "parameter": "Speed",
+          "op": "greater",
+          "value": 0.2
+         }
+        ],
+        "fade": 0.25,
+        "exitTime": -1.0
+       },
+       {
+        "from": "Move",
+        "to": "Idle",
+        "conditions": [
+         {
+          "parameter": "Speed",
+          "op": "less",
+          "value": 0.12
+         }
+        ],
+        "fade": 0.35,
+        "exitTime": -1.0
+       }
+      ]
+     }
+    },
+    "navAgent": {
+     "alignToGround": false,
+     "cellSize": 0.5,
+     "enabled": true,
+     "forward": 0,
+     "height": 1.8,
+     "maxSlope": 35.0,
+     "maxStep": 0.3,
+     "maxWaterDepth": 0.4,
+     "radius": 0.4,
+     "speed": 1.1,
+     "turnRate": 540.0
+    },
+    "script": {
+     "enabled": true,
+     "scripts": [
+      {
+       "class": "ClickToRun",
+       "fields": {
+        "walkSpeed": "1.1",
+        "runSpeed": "4.6",
+        "marker": "Target marker",
+        "statusText": "Status"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Target marker",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      0.05,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "mesh": {
+     "type": "sphere",
+     "radius": 0.12,
+     "material": {
+      "color": [
+       1.0,
+       0.6,
+       0.2
+      ],
+      "roughness": 0.4,
+      "emission": [
+       1.0,
+       0.5,
+       0.15
+      ],
+      "emissionStrength": 6.0
+     }
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      6.0,
+      0.0,
+      2.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.6,
+      1.6,
+      7.0
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      -5.0,
+      0.0,
+      -6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      8.0,
+      1.6,
+      0.6
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      -8.0,
+      0.0,
+      6.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      0.6,
+      1.6,
+      6.0
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      10.0,
+      0.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      5.0,
+      1.6,
+      0.6
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Wall",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      2.0,
+      0.0,
+      11.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      7.0,
+      1.6,
+      0.6
+     ]
+    },
+    "mesh": {
+     "type": "model",
+     "file": "Models/Labyrinth/wall_block.glb",
+     "enabled": true,
+     "displacement": false
+    }
+   }
+  },
+  {
+   "name": "Game camera",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      0.0,
+      5.0,
+      -8.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    },
+    "camera": {
+     "enabled": true,
+     "fov": 55.0,
+     "priority": 0
+    },
+    "script": {
+     "enabled": true,
+     "scripts": [
+      {
+       "class": "FollowCamera",
+       "fields": {
+        "target": "HyperFox",
+        "distance": "8",
+        "height": "4.5",
+        "orbitButton": "2",
+        "startYaw": "0"
+       }
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "Help",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "text": {
+     "space": "screen",
+     "style": "flat",
+     "text": "Click: walk there   Double click: run there   Right drag: turn the camera",
+     "size": 22,
+     "align": 1,
+     "color": [
+      1,
+      1,
+      1,
+      0.85
+     ],
+     "layout": {
+      "anchorMin": [
+       0.5,
+       1.0
+      ],
+      "anchorMax": [
+       0.5,
+       1.0
+      ],
+      "offset": [
+       0,
+       -40
+      ],
+      "size": [
+       64.0,
+       64.0
+      ],
+      "pivot": [
+       0.5,
+       0.5
+      ],
+      "rotation": 0.0,
+      "scale": [
+       1.0,
+       1.0
+      ],
+      "layer": 0
+     }
+    }
+   }
+  },
+  {
+   "name": "Status",
+   "active": true,
+   "parent": -1,
+   "components": {
+    "transform": {
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "scale": [
+      1,
+      1,
+      1
+     ]
+    },
+    "text": {
+     "space": "screen",
+     "style": "flat",
+     "text": "",
+     "size": 26,
+     "align": 1,
+     "color": [
+      1.0,
+      0.85,
+      0.5,
+      0.95
+     ],
+     "layout": {
+      "anchorMin": [
+       0.5,
+       0.0
+      ],
+      "anchorMax": [
+       0.5,
+       0.0
+      ],
+      "offset": [
+       0,
+       60
+      ],
+      "size": [
+       64.0,
+       64.0
+      ],
+      "pivot": [
+       0.5,
+       0.5
+      ],
+      "rotation": 0.0,
+      "scale": [
+       1.0,
+       1.0
+      ],
+      "layer": 0
+     }
+    }
+   }
+  }
+ ],
+ "environment": {
+  "ground": true,
+  "groundHeight": 0.0,
+  "groundMaterial": {
+   "color": [
+    0.36,
+    0.42,
+    0.28
+   ],
+   "roughness": 0.9,
+   "metallic": 0.0
+  }
+ }
+}

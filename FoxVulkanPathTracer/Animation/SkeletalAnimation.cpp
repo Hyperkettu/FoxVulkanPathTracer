@@ -318,6 +318,9 @@ namespace Fox {
 		void AnimationPlayer::SetSkeleton(std::shared_ptr<const Skeleton> newSkeleton) {
 			skeleton = std::move(newSkeleton);
 			current.binding = current.clip && skeleton ? current.clip->Bind(*skeleton) : std::vector<int>{};
+			for (Layer& layer : blend) {
+				layer.binding = layer.clip && skeleton ? layer.clip->Bind(*skeleton) : std::vector<int>{};
+			}
 			fade = fadeElapsed = 0.0f;
 			pose = skeleton ? skeleton->rest : Pose{};
 			changed = true;
@@ -330,6 +333,9 @@ namespace Fox {
 			fade = std::max(fadeTime, 0.0f);
 			fadeElapsed = 0.0f;
 
+			blend.clear();
+			blendWeights.clear();
+			cycles = 0.0f;
 			current = Layer{};
 			current.clip = std::move(clip);
 			current.loop = loop < 0 ? (current.clip ? current.clip->loop : true) : loop != 0;
@@ -339,21 +345,93 @@ namespace Fox {
 			Evaluate();
 		}
 
+		void AnimationPlayer::PlayBlend(const std::vector<std::shared_ptr<const AnimationClip>>& clips, const std::vector<float>& weights,
+			float fadeTime, bool loop) {
+			fadeFrom = pose;
+			fade = std::max(fadeTime, 0.0f);
+			fadeElapsed = 0.0f;
+			blend.clear();
+			for (const auto& clip : clips) {
+				Layer layer;
+				layer.clip = clip;
+				layer.loop = loop;
+				layer.binding = clip && skeleton ? clip->Bind(*skeleton) : std::vector<int>{};
+				blend.push_back(std::move(layer));
+			}
+			blendWeights.assign(blend.size(), 0.0f);
+			phase = 0.0f;
+			cycles = 0.0f;
+			SetBlendWeights(weights);
+			changed = true;
+			Evaluate();
+		}
+
+		void AnimationPlayer::SetBlendWeights(const std::vector<float>& weights) {
+			if (blend.empty()) {
+				return;
+			}
+			float total = 0.0f;
+			for (size_t i = 0; i < blend.size(); i++) {
+				const float w = i < weights.size() && blend[i].clip ? std::max(weights[i], 0.0f) : 0.0f;
+				blendWeights[i] = w;
+				total += w;
+			}
+			if (total <= 0.0f) {
+				blendWeights.assign(blend.size(), 0.0f);
+				blendWeights[0] = 1.0f;
+				total = 1.0f;
+			}
+			for (float& w : blendWeights) w /= total;
+			PickHeaviest();
+			changed = true;
+		}
+
+		float AnimationPlayer::BlendDuration() const {
+			float duration = 0.0f;
+			for (size_t i = 0; i < blend.size(); i++) {
+				if (blend[i].clip) duration += blendWeights[i] * blend[i].clip->duration;
+			}
+			return duration;
+		}
+
+		void AnimationPlayer::PickHeaviest() {
+			size_t heaviest = 0;
+			for (size_t i = 1; i < blend.size(); i++) {
+				if (blendWeights[i] > blendWeights[heaviest]) heaviest = i;
+			}
+			current = blend[heaviest];
+		}
+
 		void AnimationPlayer::Stop(float fadeTime) {
 			fadeFrom = pose;
 			fade = std::max(fadeTime, 0.0f);
 			fadeElapsed = 0.0f;
+			blend.clear();
+			blendWeights.clear();
+			cycles = 0.0f;
 			current = Layer{};
 			changed = true;
 			Evaluate();
 		}
 
 		bool AnimationPlayer::IsPlaying() const {
+			if (!blend.empty()) {
+				return current.loop || phase < 1.0f;
+			}
 			return current.clip && (current.loop || current.time < current.clip->duration);
 		}
 
 		void AnimationPlayer::SetTime(float time) {
-			if (current.clip) {
+			if (!blend.empty()) {
+				// The heaviest clip's time sets the blend's share of a cycle
+				const float duration = current.clip ? current.clip->duration : 0.0f;
+				phase = duration > 0.0f ? (current.loop ? std::fmod(std::max(time, 0.0f) / duration, 1.0f) : std::clamp(time / duration, 0.0f, 1.0f)) : 0.0f;
+				for (Layer& layer : blend) layer.time = layer.clip ? phase * layer.clip->duration : 0.0f;
+				PickHeaviest();
+				changed = true;
+				Evaluate();
+			}
+			else if (current.clip) {
 				current.time = Wrap(current, time);
 				changed = true;
 				Evaluate();
@@ -372,6 +450,22 @@ namespace Fox {
 			return std::clamp(time, 0.0f, duration);
 		}
 
+		void AnimationPlayer::CollectEvents(const Layer& layer, float from, float to, std::vector<std::string>& events) const {
+			const float duration = layer.clip->duration;
+			auto collect = [&](float a, float b) {
+				for (const AnimationEvent& event : layer.clip->events) {
+					if (event.time >= a && event.time < b) events.push_back(event.name);
+				}
+			};
+			if (layer.loop && duration > 0.0f && to >= duration) {
+				collect(from, duration);
+				collect(0.0f, std::fmod(to, duration));
+			}
+			else {
+				collect(from, layer.loop ? to : std::min(to, duration + 1e-6f));
+			}
+		}
+
 		void AnimationPlayer::Update(float dt, std::vector<std::string>* events) {
 			if (!skeleton || paused) {
 				return;
@@ -379,7 +473,27 @@ namespace Fox {
 			const bool fading = fade > 0.0f && fadeElapsed < fade;
 			fadeElapsed += dt;
 
-			if (current.clip) {
+			if (!blend.empty()) {
+				// In step: the share of a cycle moves at the weighted duration's pace
+				const float duration = BlendDuration();
+				const float step = duration > 0.0f ? dt * speed / duration : 0.0f;
+				const float before = phase;
+				float next = phase + step;
+				const bool wasPlaying = IsPlaying();
+				cycles += std::abs(step);
+				phase = current.loop ? next - std::floor(next) : std::clamp(next, 0.0f, 1.0f);
+				// The heaviest clip's events (its feet are the ones seen)
+				if (events && speed > 0.0f && wasPlaying && current.clip && !current.clip->events.empty()) {
+					const float d = current.clip->duration;
+					CollectEvents(current, before * d, (before + step) * d, *events);
+				}
+				for (Layer& layer : blend) layer.time = layer.clip ? phase * layer.clip->duration : 0.0f;
+				PickHeaviest();
+				if (wasPlaying || fading || before != phase) {
+					changed = true;
+				}
+			}
+			else if (current.clip) {
 				const float duration = current.clip->duration;
 				const float from = current.time;
 				float to = from + dt * speed;
@@ -387,18 +501,10 @@ namespace Fox {
 
 				// The events passed on the way (going forward): [from, to), round the end when it loops
 				if (events && speed > 0.0f && wasPlaying && !current.clip->events.empty()) {
-					auto collect = [&](float a, float b) {
-						for (const AnimationEvent& event : current.clip->events) {
-							if (event.time >= a && event.time < b) events->push_back(event.name);
-						}
-					};
-					if (current.loop && duration > 0.0f && to >= duration) {
-						collect(from, duration);
-						collect(0.0f, std::fmod(to, duration));
-					}
-					else {
-						collect(from, current.loop ? to : std::min(to, duration + 1e-6f));
-					}
+					CollectEvents(current, from, to, *events);
+				}
+				if (duration > 0.0f) {
+					cycles += std::abs(dt * speed) / duration;
 				}
 				current.time = Wrap(current, to);
 				if (wasPlaying || fading || from != current.time) {
@@ -424,7 +530,31 @@ namespace Fox {
 				return;
 			}
 			Pose target;
-			SampleLayer(current, target);
+			if (!blend.empty()) {
+				// Each clip with any weight, mixed in turn: the running mix takes each next clip by its share so far
+				float total = 0.0f;
+				Pose sampled;
+				for (size_t i = 0; i < blend.size(); i++) {
+					const float w = blendWeights[i];
+					if (w <= 1e-4f || !blend[i].clip) continue;
+					if (total <= 0.0f) {
+						SampleLayer(blend[i], target);
+						total = w;
+						continue;
+					}
+					SampleLayer(blend[i], sampled);
+					total += w;
+					Pose mixed;
+					BlendPoses(target, sampled, w / total, mixed);
+					target = std::move(mixed);
+				}
+				if (total <= 0.0f) {
+					target = skeleton->rest;
+				}
+			}
+			else {
+				SampleLayer(current, target);
+			}
 			if (fade > 0.0f && fadeElapsed < fade && fadeFrom.size() == target.size()) {
 				// Eased: starts and ends gently
 				const float u = std::clamp(fadeElapsed / fade, 0.0f, 1.0f);
