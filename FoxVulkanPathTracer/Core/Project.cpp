@@ -407,8 +407,10 @@ namespace Fox {
 				return folders;
 			}
 
-			fs::path PickFolder(const std::string& title, const fs::path& start) {
+			std::future<fs::path> PickFolder(const std::string& title, const fs::path& start) {
 #ifdef _WIN32
+				const HWND owner = GetActiveWindow();
+				return std::async(std::launch::async, [title, start, owner] {
 				const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 				fs::path picked;
 				IFileOpenDialog* dialog = nullptr;
@@ -426,7 +428,7 @@ namespace Fox {
 							item->Release();
 						}
 					}
-					if (SUCCEEDED(dialog->Show(GetActiveWindow()))) {
+					if (SUCCEEDED(dialog->Show(owner))) {
 						IShellItem* result = nullptr;
 						if (SUCCEEDED(dialog->GetResult(&result))) {
 							PWSTR path = nullptr;
@@ -441,10 +443,11 @@ namespace Fox {
 				}
 				if (SUCCEEDED(com)) CoUninitialize();
 				return picked;
+				});
 #else
 				(void)title;
 				(void)start;
-				return {};
+				return std::async(std::launch::deferred, [] { return fs::path(); });
 #endif
 			}
 		}

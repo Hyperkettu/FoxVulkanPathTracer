@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <future>
 #include <string>
 
 namespace Fox {
@@ -26,6 +27,7 @@ namespace Fox {
 			char folder[1024] = {};
 			std::string message;
 			bool failed = false;
+			std::future<std::filesystem::path> picking; // The folder dialog, while it is open
 		};
 	}
 }

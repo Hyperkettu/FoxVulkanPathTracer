@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -56,7 +57,9 @@ namespace Fox {
 			// Projects opened before, the latest first (those still there)
 			std::vector<std::filesystem::path> Recent();
 			// A folder picked in the system's dialog; empty if cancelled
-			std::filesystem::path PickFolder(const std::string& title, const std::filesystem::path& start = {});
+			// Shown on a thread of its own: Windows' dialogs need a single-threaded COM apartment, and the main thread is
+			// multithreaded (the audio's). The future holds the folder, or nothing if cancelled.
+			std::future<std::filesystem::path> PickFolder(const std::string& title, const std::filesystem::path& start = {});
 		}
 	}
 }

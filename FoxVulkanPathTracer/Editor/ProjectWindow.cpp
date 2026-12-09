@@ -68,14 +68,23 @@ namespace Fox {
 					- ImGui::GetStyle().ItemSpacing.x - ImGui::CalcTextSize("Folder").x - ImGui::GetStyle().ItemInnerSpacing.x);
 				ImGui::InputText("Folder", folder, sizeof(folder));
 				ImGui::SameLine();
-				if (ImGui::Button("Browse...")) {
-					const fs::path picked = Project::PickFolder(title, fs::path(folder).parent_path());
+				const bool busy = picking.valid();
+				if (busy && picking.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+					const fs::path picked = picking.get();
 					if (!picked.empty()) std::snprintf(folder, sizeof(folder), "%s", picked.string().c_str());
 				}
+				ImGui::BeginDisabled(busy);
+				if (ImGui::Button("Browse...")) {
+					const fs::path current(folder);
+					picking = Project::PickFolder(title, current.empty() ? fs::path() : current.has_filename() ? current.parent_path() : current);
+				}
+				ImGui::EndDisabled();
 			};
 
+			// The tab asked for, read before the tabs are drawn (drawing the Open tab sets tab)
+			const Tab wanted = tab;
 			if (ImGui::BeginTabBar("##projectTabs")) {
-				if (ImGui::BeginTabItem("Open", nullptr, selectTab && tab == Tab::Open ? ImGuiTabItemFlags_SetSelected : 0)) {
+				if (ImGui::BeginTabItem("Open", nullptr, selectTab && wanted == Tab::Open ? ImGuiTabItemFlags_SetSelected : 0)) {
 					tab = Tab::Open;
 					folderField("Open a project");
 					const bool ready = folder[0] != '\0';
@@ -100,11 +109,11 @@ namespace Fox {
 					}
 					ImGui::EndTabItem();
 				}
-				if (ImGui::BeginTabItem("New", nullptr, selectTab && tab == Tab::New ? ImGuiTabItemFlags_SetSelected : 0)) {
+				if (ImGui::BeginTabItem("New", nullptr, selectTab && wanted == Tab::New ? ImGuiTabItemFlags_SetSelected : 0)) {
 					tab = Tab::New;
 					ImGui::InputText("Name", name, sizeof(name));
 					folderField("A folder for the new project");
-					ImGui::TextDisabled("Made in it: %s, the asset folders, a .gitignore and Scripts/Scripts.csproj (for an IDE).", Project::PROJECT_FILE);
+					ImGui::TextDisabled("Made in it: %s, the asset folders, a .gitignore, Scripts/Scripts.csproj (for an IDE) and Open in Fox Engine%s (double-click it to open the project).", Project::PROJECT_FILE, Project::OPENER_EXTENSION);
 					const bool ready = folder[0] != '\0';
 					ImGui::BeginDisabled(!ready);
 					if (ImGui::Button("Create and Open")) {
