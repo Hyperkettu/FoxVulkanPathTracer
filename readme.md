@@ -1046,14 +1046,22 @@ textures, materials, effects, prefabs, sounds, animations, fonts, scripts and se
   `engine`; right-click > **Copy into Project** makes one the project's own, to change it or to keep the project whole.
 * **File > New Project...** makes one in a folder (made if needed): `FoxProject.json` (its name), the asset folders, a
   `.gitignore` (the editor's log, the MCP settings, start scenes being published, script build output, Blender
-  backups) and `Scripts/Scripts.csproj` for IntelliSense in an IDE. It starts empty: ground and sun, until a scene is
+  backups), `Scripts/Scripts.csproj` for IntelliSense in an IDE and `Open in Fox Engine.foxproject`. It starts empty: ground and sun, until a scene is
   saved as `Scenes/default.json`.
 * **File > Open Project...** (a folder, or one of the recent ones) and **File > Open Recent** open another: the editor
   starts again on it, so save the scene first. The window's title names the project.
-* **Starting on one:** `FoxVulkanPathTracer.exe --project <folder>`, or start the editor in the project's folder (it
-  has a `FoxProject.json`). Otherwise the engine's folder is the project, as before. The engine's folder is found by
-  its compiled shaders: the folder started in, the executable's folder (installed), or the source folder from the
-  build output (`x64/Release`).
+* **Starting on one:**
+  * **Just start `FoxEngine.exe`:** it opens the project that was open last (the engine's samples if that folder is
+    gone; File > Open Recent > Fox Engine (samples) goes back to them).
+  * **Double-click** a project's `Open in Fox Engine.foxproject`, or right-click its `FoxProject.json` > **Open in Fox
+    Engine** (Windows 11: under Show more options). The editor registers these for the current user (no administrator)
+    each time it starts from a new place, so the newest editor started is the one they open. `.json` files keep
+    opening in their own program.
+  * Drop the project's folder or its `FoxProject.json` onto `FoxEngine.exe`, or `FoxEngine.exe --project <folder>`, or
+    start the editor in the project's folder.
+
+  The engine's folder is found by its compiled shaders: the folder started in, the executable's folder (installed), or
+  the source folder from the build output (`x64/Release`).
 * **Publishing** a project's scene takes the engine's shaders and whichever built-in assets the game uses, with the
   project's own files (**Only the assets the game uses** off: all of the project's files, and the built-in ones it
   uses).

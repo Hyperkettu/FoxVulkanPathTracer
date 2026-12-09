@@ -28,8 +28,8 @@ BEGIN
             VALUE "CompanyName", FOX_ENGINE_PUBLISHER
             VALUE "FileDescription", FOX_ENGINE_NAME
             VALUE "FileVersion", FOX_ENGINE_VERSION_STRING4
-            VALUE "InternalName", "FoxVulkanPathTracer"
-            VALUE "OriginalFilename", "FoxVulkanPathTracer.exe"
+            VALUE "InternalName", "FoxEngine"
+            VALUE "OriginalFilename", "FoxEngine.exe"
             VALUE "ProductName", FOX_ENGINE_NAME
             VALUE "ProductVersion", FOX_ENGINE_VERSION_STRING
         END

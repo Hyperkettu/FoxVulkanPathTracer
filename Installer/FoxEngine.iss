@@ -12,7 +12,7 @@
 #ifndef BinDir
   #define BinDir Root + "\x64\Release"
 #endif
-#define ExeName "FoxVulkanPathTracer.exe"
+#define ExeName "FoxEngine.exe"
 #define Exe BinDir + "\" + ExeName
 
 #if !FileExists(Exe)

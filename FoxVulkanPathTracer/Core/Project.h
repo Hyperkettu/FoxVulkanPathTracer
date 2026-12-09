@@ -16,6 +16,8 @@ namespace Fox {
 		namespace Project {
 			// The file that makes a folder a project: {"name": "..."}
 			constexpr const char* PROJECT_FILE = "FoxProject.json";
+			// A file of this extension opens its folder's project when double-clicked
+			constexpr const char* OPENER_EXTENSION = ".foxproject";
 
 			// Finds both roots and makes the project's the working directory. A published game (Game.json, already
 			// the working directory) is both. The editor: --project <folder> (or a FoxProject.json given as the

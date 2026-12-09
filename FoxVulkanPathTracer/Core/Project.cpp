@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #include <shobjidl.h>
+#include <shlobj.h>
 #endif
 
 #include <fstream>
@@ -122,6 +123,41 @@ namespace Fox {
 					std::ofstream(file) << json.dump(2);
 				}
 
+				// Double-clicking a project opens it (per user, no administrator): a .foxproject file opens its folder's
+				// project, and FoxProject.json gets "Open in Fox Engine" on its right-click menu (.json files are other
+				// programs' to open). Written again only when this editor is not the one registered.
+				void RegisterFileTypes() {
+#ifdef _WIN32
+					wchar_t exe[MAX_PATH];
+					const DWORD length = GetModuleFileNameW(nullptr, exe, MAX_PATH);
+					if (length == 0 || length >= MAX_PATH) return;
+					const std::wstring path(exe, length);
+					const std::wstring command = L"\"" + path + L"\" \"%1\"";
+					const std::wstring icon = L"\"" + path + L"\",0";
+
+					wchar_t current[1024] = {};
+					DWORD size = sizeof(current);
+					if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Classes\\FoxEngine.Project\\shell\\open\\command", nullptr,
+						RRF_RT_REG_SZ, nullptr, current, &size) == ERROR_SUCCESS && command == current) {
+						return;
+					}
+					auto set = [](const wchar_t* key, const wchar_t* name, const std::wstring& value) {
+						RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ, value.c_str(),
+							static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
+					};
+					set(L"Software\\Classes\\.foxproject", nullptr, L"FoxEngine.Project");
+					set(L"Software\\Classes\\FoxEngine.Project", nullptr, L"Fox Engine Project");
+					set(L"Software\\Classes\\FoxEngine.Project\\DefaultIcon", nullptr, icon);
+					set(L"Software\\Classes\\FoxEngine.Project\\shell\\open\\command", nullptr, command);
+					const wchar_t* verb = L"Software\\Classes\\SystemFileAssociations\\.json\\shell\\FoxEngine.Open";
+					set(verb, nullptr, L"Open in Fox Engine");
+					set(verb, L"Icon", icon);
+					set(verb, L"AppliesTo", L"System.FileName:=\"" + std::wstring(L"FoxProject.json") + L"\"");
+					set(L"Software\\Classes\\SystemFileAssociations\\.json\\shell\\FoxEngine.Open\\command", nullptr, command);
+					SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+#endif
+				}
+
 				bool IsRelative(const std::string& path) {
 					return !path.empty() && !fs::path(path).is_absolute() && !fs::path(path).has_root_name();
 				}
@@ -185,8 +221,11 @@ namespace Fox {
 						else if (argument.rfind(L"--project=", 0) == 0) {
 							project = argument.substr(10);
 						}
-						else if (arguments[i].filename() == PROJECT_FILE) {
-							project = arguments[i].parent_path(); // Opened with its project file
+						else if (arguments[i].filename() == PROJECT_FILE || arguments[i].extension() == OPENER_EXTENSION) {
+							project = arguments[i].parent_path(); // Opened with its project file, or double-clicked
+						}
+						else if (fs::is_directory(arguments[i]) && project.empty()) {
+							project = arguments[i]; // A folder dropped on the executable
 						}
 					}
 					std::error_code error;
@@ -203,6 +242,17 @@ namespace Fox {
 					else if (fs::is_regular_file(started / PROJECT_FILE, error)) {
 						project = started;
 					}
+					else if (problem.empty()) {
+						// Started plainly: the project last open (the engine's samples if that is gone)
+						for (const fs::path& folder : ReadRecent()) {
+							if (fs::is_regular_file(folder / PROJECT_FILE, error) || IsEngineFolder(folder)) {
+								project = Canonical(folder);
+								break;
+							}
+						}
+						if (project == engineRoot) project.clear();
+					}
+					RegisterFileTypes();
 				}
 				projectRoot = project.empty() ? engineRoot : project;
 				separate = projectRoot != engineRoot;
@@ -286,6 +336,9 @@ namespace Fox {
 					error = "Cannot write " + (root / PROJECT_FILE).string();
 					return false;
 				}
+				// Double-click it to open the project (FoxProject.json itself opens in a text editor)
+				write(root / (std::string("Open in Fox Engine") + OPENER_EXTENSION),
+					"{\n  \"comment\": \"Double-click to open this project in Fox Engine. The project itself is FoxProject.json.\"\n}\n");
 				write(root / ".gitignore",
 					"# Written by the Fox Engine editor\n"
 					"Editor.log\n"
