@@ -1163,12 +1163,13 @@ namespace Fox {
 				// --- Publishing ---
 
 				add("publish_game", "Publish game",
-					"Makes the open scene, as it is now, into a game that runs without the editor (File > Publish Game): a folder with "
+					"Makes the project into a game that runs without the editor, starting with start_scene (File > Publish Game): a folder with "
 					"the executable, its libraries and the assets the game uses (or all of them), and optionally a Windows installer "
 					"(Inno Setup 6) beside it, with a splash image and icon of its own if given. Replies when it is done, with what went in, what was left out and files the game names "
 					"that are missing.",
 					Schema({ { "name", Prop("string", "The game's name (its executable's and folder's)") },
 						{ "folder", Prop("string", "Where it goes, from the project's folder, outside it (default ../Published/<name>)") },
+						{ "start_scene", Prop("string", "The scene file the game starts with (Scenes/name.json), as last saved; the open scene's file, or \"\": the open scene as it is now. Default: the one chosen in the Publish Game window, else the open scene") },
 						{ "fullscreen", Prop("boolean", "Starts fullscreen (default true)") },
 						{ "only_used_assets", Prop("boolean", "Only the assets the game uses (default true); false: every asset file") },
 						{ "installer", Prop("boolean", "Also a setup program (default false)") },
@@ -1185,6 +1186,7 @@ namespace Fox {
 							for (char c : options.name) if (std::isalnum(static_cast<unsigned char>(c)) || c == ' ' || c == '-' || c == '_') safe += c;
 							options.folder = "../Published/" + (safe.empty() ? std::string("Game") : safe);
 						}
+						options.startScene = args.value("start_scene", Fox::Core::Project::StartScene());
 						options.fullscreen = args.value("fullscreen", true);
 						options.onlyUsedAssets = args.value("only_used_assets", true);
 						options.installer = args.value("installer", false);
@@ -1201,7 +1203,7 @@ namespace Fox {
 							const auto status = publisher.GetStatus();
 							if (!status.succeeded) return reply(Mcp::Result::Error(status.message));
 							json result = { { "folder", status.folder }, { "message", status.message },
-								{ "asset_files", status.assetFiles }, { "asset_megabytes", status.assetBytes / (1024.0 * 1024.0) },
+								{ "start_scene", status.startScene }, { "asset_files", status.assetFiles }, { "asset_megabytes", status.assetBytes / (1024.0 * 1024.0) },
 								{ "left_out_files", status.leftOutFiles }, { "left_out_megabytes", status.leftOutBytes / (1024.0 * 1024.0) },
 								{ "missing", status.missing } };
 							if (!status.installer.empty()) result["installer"] = status.installer;

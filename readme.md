@@ -1070,13 +1070,16 @@ textures, materials, effects, prefabs, sounds, animations, fonts, scripts and se
 
 ### Publishing a game
 
-**File > Publish Game...** makes the scene open in the editor, as it is now, into a game that runs without the editor
+**File > Publish Game...** makes the project into a game that runs without the editor, starting with a scene of your choice
 (`Editor/GamePublisher.cpp`):
 
 * **Name** names the game's window and its executable (`My Game.exe`).
 * **Folder** is where it goes, outside the project (default `../Published/<name>`, ignored by git). A game published
   there before is replaced; a folder with other files in it is refused.
 * **Version** is shown on its splash screen and goes into its installer.
+* **Start scene** is the scene the game starts with: the one open in the editor (the default), or one of the project's
+  scenes, which is remembered in its `FoxProject.json` (`startScene`). The open scene goes in as it is now, another
+  one as it was last saved. In the engine's own folder the choice lasts until the editor is closed.
 * **Fullscreen** and **Render preset** are how it starts; it keeps the editor's render pipeline.
 * **Splash image** is shown while the game loads, in place of the Fox Engine logo, with the game's name (as the
   window's title) and version: a PNG, JPG, BMP or TGA of any size and shape (the splash window takes its proportions).
@@ -1103,12 +1106,12 @@ textures, materials, effects, prefabs, sounds, animations, fonts, scripts and se
 
 **What the folder holds:** the engine's executable and libraries (DLSS, SDL2 and the Visual C++ runtime, so it needs
 nothing installed but the GPU driver and, for scripts, .NET), the C# host (`Scripting/`), the assets (models without
-their `.blend` sources), scripts as `.cs`, compiled shaders, settings, the start scene (`Scenes/Start/<name>.json`,
-with its terrain files) and `Game.json`. The copying runs on a thread of its own with a progress bar. `my_yard` makes
+their `.blend` sources), scripts as `.cs`, compiled shaders, settings, the start scene (`Scenes/Start/<name>.json` for the
+open one, with its terrain files) and `Game.json`. The copying runs on a thread of its own with a progress bar. `my_yard` makes
 a 70-asset-file game (286 MB) with 36 files left out, and a 289 MB installer.
 
-**From MCP:** `publish_game {name, folder, fullscreen, only_used_assets, installer, version, publisher, splash, icon}` publishes the
-open scene the same way and answers when done, with the asset counts, the files left out, missing files and the
+**From MCP:** `publish_game {name, folder, start_scene, fullscreen, only_used_assets, installer, version, publisher, splash, icon}`
+publishes the same way (`start_scene` `""`: the open scene; left out: the one chosen in the window) and answers when done, with the asset counts, the files left out, missing files and the
 installer's path.
 
 **Running as a game** (`Platform/GameConfig.cpp`): `Game.json` beside the executable makes the engine start as that

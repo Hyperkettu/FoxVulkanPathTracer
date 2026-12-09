@@ -326,6 +326,33 @@ namespace Fox {
 				return fs::is_regular_file(fs::path(Fox::Core::Project::Resolve(path)), error);
 			}
 
+			// A scene file as the project names it: from its folder, forward slashes ("" when it is not in it)
+			std::string ProjectPath(const std::string& file) {
+				if (file.empty()) return {};
+				std::error_code error;
+				fs::path path(file);
+				if (path.is_absolute()) path = fs::relative(path, fs::current_path(), error);
+				const std::string normal = path.lexically_normal().generic_string();
+				if (error || normal.rfind("..", 0) == 0 || normal.find(':') != std::string::npos) return {};
+				return normal;
+			}
+
+			// The same file (Windows' names: any case)
+			bool SameFile(const std::string& a, const std::string& b) {
+				return !a.empty() && Lower(a) == Lower(b);
+			}
+
+			// The scenes a game can start with: the project's own (not the engine's samples)
+			std::vector<std::string> ProjectScenes() {
+				std::vector<std::string> scenes;
+				for (const std::string& file : Fox::Core::Project::ListFiles("Scenes", true)) {
+					if (Lower(fs::path(file).extension().string()) != ".json") continue;
+					if (file.rfind("Scenes/Start/", 0) == 0 || Fox::Core::Project::FromEngine(file)) continue;
+					scenes.push_back(file);
+				}
+				return scenes;
+			}
+
 			class AssetCollector {
 			public:
 				std::set<std::string> files;   // As the game names them (the project's, else the engine's), forward slashes
@@ -721,8 +748,8 @@ namespace Fox {
 			}
 			ImGui::PushTextWrapPos(width - ImGui::GetStyle().WindowPadding.x);
 			const bool working = busy;
-			ImGui::TextWrapped("The scene open in the editor, as it is now, made into a game that runs without the editor: "
-				"it starts playing at once, through the scene's game camera.");
+			ImGui::TextWrapped("The project made into a game that runs without the editor: it starts playing its start scene "
+				"at once, through the scene's game camera.");
 			ImGui::Spacing();
 
 			ImGui::BeginDisabled(working);
@@ -732,7 +759,25 @@ namespace Fox {
 			ImGui::SetItemTooltip("Where the game goes (from the project's folder). Published there before: replaced.");
 			ImGui::InputText("Version", version, sizeof(version));
 			ImGui::SetItemTooltip("Shown on the splash screen; an installer's newer version installs over an older one (numbers and dots, e.g. 1.2.0)");
-			ImGui::TextDisabled("Start scene: %s (saved as it is now)", context.scenePath.empty() ? "the open scene" : context.scenePath.c_str());
+			{
+				const std::string chosen = Fox::Core::Project::StartScene();
+				const std::string openScene = ProjectPath(context.scenePath);
+				const std::string openLabel = "The open scene" + (openScene.empty() ? std::string() : " (" + openScene + ")");
+				if (ImGui::BeginCombo("Start scene", chosen.empty() ? openLabel.c_str() : chosen.c_str())) {
+					if (ImGui::IsWindowAppearing()) scenes = ProjectScenes();
+					if (ImGui::Selectable((openLabel + "##open").c_str(), chosen.empty())) Fox::Core::Project::SetStartScene("");
+					if (!scenes.empty()) ImGui::Separator();
+					for (const std::string& scene : scenes) {
+						if (ImGui::Selectable(scene.c_str(), scene == chosen)) Fox::Core::Project::SetStartScene(scene);
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::SetItemTooltip("The scene the game starts with: whichever is open in the editor, or always the same one "
+					"of the project's scenes (remembered in the project).");
+				if (chosen.empty() || SameFile(chosen, openScene)) ImGui::TextDisabled("It is open: it goes in as it is now.");
+				else if (IsAssetFile(chosen)) ImGui::TextDisabled("It is not open: it goes in as it was last saved.");
+				else ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.35f, 1.0f), "Not found: %s", chosen.c_str());
+			}
 
 			ImGui::SeparatorText("Splash screen and icon");
 			auto fileField = [](const char* label, char* text, size_t size, const char* tooltip, const char* empty) {
@@ -795,6 +840,7 @@ namespace Fox {
 				Options options;
 				options.name = name;
 				options.folder = folder;
+				options.startScene = Fox::Core::Project::StartScene();
 				options.fullscreen = fullscreen;
 				options.preset = preset;
 				options.onlyUsedAssets = onlyUsedAssets;
@@ -946,20 +992,33 @@ namespace Fox {
 #endif
 			}
 
-			// The scene as it is now, saved where the game finds it (paths in scene files are from the game's folder:
-			// saved into the project, copied with its other files, then taken out of the project again)
-			const std::string startScene = "Scenes/Start/" + fileName + ".json";
-			Fox::Scene::RayTracing::MainRayTracingScene::CameraPose pose;
-			pose.position = context.cameraPosition;
-			pose.target = context.cameraTarget;
-			std::string saveError;
-			if (!context.scene->SaveToFile(startScene, pose, saveError)) {
-				failure = "Cannot save the scene: " + saveError;
-				return false;
-			}
+			// The start scene: one of the project's, as saved, or the open one as it is now, saved where the game finds it
+			// (paths in scene files are from the game's folder: saved into the project, copied with its other files, then
+			// taken out of the project again)
 			Plan plan;
-			for (const auto& entry : fs::directory_iterator("Scenes/Start", error)) {
-				if (entry.path().stem().string().rfind(fileName, 0) == 0) plan.temporary.push_back(entry.path());
+			std::string startScene = ProjectPath(options.startScene);
+			const std::string openScene = ProjectPath(context.scenePath);
+			if (!options.startScene.empty() && !SameFile(startScene, openScene)) {
+				if (startScene.empty() || Lower(fs::path(startScene).extension().string()) != ".json" || !IsAssetFile(startScene)) {
+					failure = "The start scene " + options.startScene + " is not there: choose another one.";
+					return false;
+				}
+				plan.summary.startScene = startScene;
+			}
+			else {
+				plan.summary.startScene = openScene;
+				startScene = "Scenes/Start/" + fileName + ".json";
+				Fox::Scene::RayTracing::MainRayTracingScene::CameraPose pose;
+				pose.position = context.cameraPosition;
+				pose.target = context.cameraTarget;
+				std::string saveError;
+				if (!context.scene->SaveToFile(startScene, pose, saveError)) {
+					failure = "Cannot save the scene: " + saveError;
+					return false;
+				}
+				for (const auto& entry : fs::directory_iterator("Scenes/Start", error)) {
+					if (entry.path().stem().string().rfind(fileName, 0) == 0) plan.temporary.push_back(entry.path());
+				}
 			}
 
 			// What goes into the game

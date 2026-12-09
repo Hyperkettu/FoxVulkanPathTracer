@@ -30,6 +30,10 @@ namespace Fox {
 			bool IsSeparate();
 			// The project's name (its FoxProject.json, else its folder's name)
 			const std::string& Name();
+			// The scene its published game starts with (Scenes/....json), chosen in the Publish Game window and kept in
+			// FoxProject.json; empty: the scene open in the editor. The engine's own is only for this session.
+			const std::string& StartScene();
+			void SetStartScene(const std::string& scene);
 			// Set up failed for the folder asked for (the engine's folder is the project instead): why, else empty
 			const std::string& SetUpProblem();
 

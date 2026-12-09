@@ -28,6 +28,7 @@ namespace Fox {
 				fs::path engineRoot;
 				fs::path projectRoot;
 				std::string projectName;
+				std::string startScene;
 				std::string problem;
 				bool separate = false;
 
@@ -77,6 +78,14 @@ namespace Fox {
 					}
 					const std::string name = folder.filename().string();
 					return name.empty() ? std::string("Project") : name;
+				}
+
+				std::string ReadStartScene(const fs::path& folder) {
+					std::ifstream in(folder / PROJECT_FILE);
+					if (!in) return {};
+					const nlohmann::json json = nlohmann::json::parse(in, nullptr, false, true);
+					if (!json.is_object() || !json.contains("startScene") || !json["startScene"].is_string()) return {};
+					return json["startScene"].get<std::string>();
 				}
 
 				fs::path RecentFile() {
@@ -259,6 +268,7 @@ namespace Fox {
 				std::error_code error;
 				if (Canonical(fs::current_path()) != projectRoot) fs::current_path(projectRoot, error);
 				projectName = separate ? ReadName(projectRoot) : std::string("Fox Engine");
+				startScene = separate ? ReadStartScene(projectRoot) : std::string();
 				if (!game) Remember(projectRoot);
 			}
 
@@ -267,6 +277,25 @@ namespace Fox {
 			bool IsSeparate() { return separate; }
 			const std::string& Name() { return projectName; }
 			const std::string& SetUpProblem() { return problem; }
+			const std::string& StartScene() { return startScene; }
+
+			void SetStartScene(const std::string& scene) {
+				if (scene == startScene) return;
+				startScene = scene;
+				if (!separate) return;
+				// The rest of the file as it is (in its order); one that cannot be read is not written over
+				const fs::path file = projectRoot / PROJECT_FILE;
+				nlohmann::ordered_json json;
+				{
+					std::ifstream in(file);
+					if (!in) return;
+					json = nlohmann::ordered_json::parse(in, nullptr, false, true);
+				}
+				if (!json.is_object()) return;
+				if (scene.empty()) json.erase("startScene");
+				else json["startScene"] = scene;
+				std::ofstream(file, std::ios::binary) << json.dump(2) << "\n";
+			}
 
 			std::string Resolve(const std::string& path) {
 				if (!separate || !IsRelative(path)) return path;

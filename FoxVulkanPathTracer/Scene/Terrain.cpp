@@ -90,9 +90,8 @@ namespace Fox {
 		}
 
 		bool TerrainLayer::IsCompleteFolder(const std::string& folder) {
-			std::error_code error;
 			for (const char* file : LAYER_FILES) {
-				if (!std::filesystem::is_regular_file(std::filesystem::path(folder) / file, error)) {
+				if (!Fox::Core::Project::Exists(folder + "/" + file)) { // The project's or the engine's
 					return false;
 				}
 			}

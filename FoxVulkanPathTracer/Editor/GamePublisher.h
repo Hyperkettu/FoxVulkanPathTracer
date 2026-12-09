@@ -14,7 +14,8 @@ namespace Fox {
 
 	namespace Editor {
 
-		// File > Publish Game: the scene open in the editor made into a game that runs without the editor. A folder
+		// File > Publish Game: a scene (the one open in the editor, or another of the project's) made the start of a game
+		// that runs without the editor. A folder
 		// with the engine's executable (named after the game), its libraries (SDL2 and the C++ runtime too, so it runs
 		// on computers without them) and C# host, its assets and Game.json, which makes the engine start as that game
 		// (Platform/GameConfig). The copying runs on a thread of its own.
@@ -47,6 +48,7 @@ namespace Fox {
 			struct Options {
 				std::string name;                   // The game's (its executable's, its folder's) name
 				std::string folder;                 // Where it goes, from the project's folder
+				std::string startScene;             // The scene file it starts with (Scenes/....json), as saved; "" or the open one's: the open scene as it is now
 				bool fullscreen = true;
 				int preset = -1;                    // Of Context::presets; -1: the editor's
 				bool onlyUsedAssets = true;         // false: every file of the asset folders
@@ -62,6 +64,7 @@ namespace Fox {
 				bool succeeded = false;
 				std::string message;                // The last result
 				std::string folder;                 // The game published last
+				std::string startScene;             // The scene it starts with (empty: the open one, not saved to a file yet)
 				std::string installer;              // Its setup program, if one was made
 				uint32_t assetFiles = 0;            // Asset files in it
 				uint64_t assetBytes = 0;
@@ -116,6 +119,7 @@ namespace Fox {
 			bool installer = false;
 			int preset = -1;
 			bool initialized = false;
+			std::vector<std::string> scenes; // The project's, to start with (listed when the list opens)
 			std::string innoSetup; // Looked for when the window opens, and on Look again
 
 			std::thread worker;
