@@ -36,6 +36,10 @@ namespace Fox {
 			void SetStartScene(const std::string& scene);
 			// Set up failed for the folder asked for (the engine's folder is the project instead): why, else empty
 			const std::string& SetUpProblem();
+			// What opening the project did to it: a project of an older engine (FoxProject.json's engineVersion) is migrated
+			// to this one's version (the steps are in Project.cpp), what it changes kept in .foxbackup/. Empty: nothing.
+			// isProblem: it could not be, or the project is of a newer engine
+			const std::string& Notice(bool& isProblem);
 
 			// A relative path as it is opened: the project's file if it is there, else the engine's (its full path),
 			// else the path as it was (so failures name it). Full paths and empty ones are as they are.

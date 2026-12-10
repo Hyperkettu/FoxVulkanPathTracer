@@ -32,6 +32,7 @@
 // Every value is optional: what a file leaves out keeps its default, so files stay readable by later versions.
 
 #include "FoxRenderer.h"
+#include "FoxVulkanPathTracer/Core/Version.h"
 #include "FoxVulkanPathTracer/Core/TinyGLTF/json.hpp"
 
 #include <charconv>
@@ -1643,6 +1644,12 @@ namespace Fox {
 				}
 				catch (const std::exception& e) {
 					error = path + ": " + e.what();
+					return false;
+				}
+
+				// One of a newer engine would lose what this one does not know when saved
+				if (file.is_object() && file.value("version", 1) > FILE_VERSION) {
+					error = path + " was saved by a newer Fox Engine than this one (" FOX_ENGINE_VERSION_STRING "): update the engine to open it";
 					return false;
 				}
 

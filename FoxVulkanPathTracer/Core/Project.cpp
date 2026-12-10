@@ -10,8 +10,12 @@
 #include <shlobj.h>
 #endif
 
+#include <compare>
+#include <cstdio>
 #include <fstream>
 #include <set>
+#include <sstream>
+#include <stdexcept>
 
 #include "FoxVulkanPathTracer/Core/Version.h"
 #include "FoxVulkanPathTracer/Core/TinyGLTF/json.hpp"
@@ -31,6 +35,15 @@ namespace Fox {
 				std::string startScene;
 				std::string problem;
 				bool separate = false;
+				std::string notice;
+				bool noticeIsProblem = false;
+
+				constexpr const char* ASSET_FOLDERS[] = { "Scenes", "Models", "Textures", "Materials", "Effects", "Prefabs", "Scripts",
+					"Sounds", "Animations", "Fonts", "Settings" };
+				// Files as they were before a migration changed them
+				constexpr const char* BACKUP_FOLDER = ".foxbackup";
+				constexpr const char* OPENER_TEXT =
+					"{\n  \"comment\": \"Double-click to open this project in Fox Engine. The project itself is FoxProject.json.\"\n}\n";
 
 				fs::path ExecutableDirectory() {
 #ifdef _WIN32
@@ -86,6 +99,148 @@ namespace Fox {
 					const nlohmann::json json = nlohmann::json::parse(in, nullptr, false, true);
 					if (!json.is_object() || !json.contains("startScene") || !json["startScene"].is_string()) return {};
 					return json["startScene"].get<std::string>();
+				}
+
+				// --- Migrating a project made or last opened by an older engine ---
+
+				struct EngineVersion {
+					int major = 0, minor = 0, patch = 0;
+					auto operator<=>(const EngineVersion&) const = default;
+				};
+				constexpr EngineVersion ENGINE{ FOX_ENGINE_VERSION_MAJOR, FOX_ENGINE_VERSION_MINOR, FOX_ENGINE_VERSION_PATCH };
+
+				bool ParseVersion(const std::string& text, EngineVersion& version) {
+					return sscanf_s(text.c_str(), "%d.%d.%d", &version.major, &version.minor, &version.patch) >= 2;
+				}
+
+				std::string ReadText(const fs::path& file) {
+					std::ifstream in(file, std::ios::binary);
+					return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+				}
+
+				void WriteText(const fs::path& file, const std::string& text) {
+					std::ofstream out(file, std::ios::binary);
+					out << text;
+					out.flush();
+					if (!out) throw std::runtime_error("cannot write " + file.string());
+				}
+
+				// What a migration works on: the project's folder, and where the files it changes are kept as they were
+				struct Migration {
+					fs::path root;
+					fs::path backup;
+
+					// Writes a file of the project (path relative to it), the one there before kept in the backup folder
+					void Write(const fs::path& path, const std::string& text) const {
+						const fs::path file = root / path;
+						if (fs::exists(file)) {
+							fs::create_directories((backup / path).parent_path());
+							// (One a failed try kept is the older)
+							fs::copy_file(file, backup / path, fs::copy_options::skip_existing);
+						}
+						fs::create_directories(file.parent_path());
+						WriteText(file, text);
+					}
+
+					void AddMissing(const fs::path& path, const std::string& text) const {
+						if (!fs::exists(root / path)) Write(path, text);
+					}
+
+					// Lines .gitignore does not have yet
+					void Ignore(const std::string& comment, const std::vector<std::string>& lines) const {
+						const std::string text = ReadText(root / ".gitignore");
+						const std::string newline = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+						std::string added;
+						for (const std::string& line : lines) {
+							bool there = false;
+							std::istringstream in(text);
+							for (std::string have; std::getline(in, have);) {
+								if (!have.empty() && have.back() == '\r') have.pop_back();
+								there = there || have == line;
+							}
+							if (!there) added += line + newline;
+						}
+						if (added.empty()) return;
+						const bool open = !text.empty() && text.back() != '\n';
+						Write(".gitignore", text + (open ? newline : "") + "# " + comment + newline + added);
+					}
+				};
+
+				// The steps, oldest first: each takes a project from before its version to it. To change what a project is made
+				// of, add a step here with the engine's next version (Core/Version.h): it runs once, when a project of an older
+				// version is opened. It may throw (the project is then left at its old version, and tried again next time), and
+				// running it twice must do no harm. Scenes need none for their format: a file of any older version loads
+				// (SceneFile.cpp), and is written as the latest when it is saved.
+				struct MigrationStep {
+					EngineVersion version;
+					const char* what;
+					void (*run)(const Migration& project);
+				};
+				const MigrationStep MIGRATIONS[] = {
+					{ { 1, 1, 0 }, "asset folders, Open in Fox Engine file, backups ignored by git", [](const Migration& project) {
+						for (const char* sub : ASSET_FOLDERS) fs::create_directories(project.root / sub);
+						project.AddMissing(std::string("Open in Fox Engine") + OPENER_EXTENSION, OPENER_TEXT);
+						project.Ignore("Files as they were before the project was migrated to a newer engine", { std::string(BACKUP_FOLDER) + "/" });
+					} },
+				};
+
+				// Scripts/Scripts.csproj refers to the engine's scripting host (IntelliSense): to this engine's if the one it
+				// names is gone (the engine moved, or another computer)
+				void RepairScriptsProject(const Migration& project) {
+					const fs::path path = fs::path("Scripts") / "Scripts.csproj";
+					std::string text = ReadText(project.root / path);
+					const std::string open = "<HintPath>", close = "</HintPath>";
+					const size_t from = text.find(open);
+					const size_t to = from == std::string::npos ? from : text.find(close, from);
+					if (to == std::string::npos) return;
+					const fs::path host = text.substr(from + open.size(), to - from - open.size());
+					const fs::path ours = ExecutableDirectory() / "Scripting" / "FoxScripting.dll";
+					std::error_code error;
+					if (host.filename() != ours.filename() || !host.is_absolute() || fs::exists(host, error) || !fs::exists(ours, error)) return;
+					text.replace(from + open.size(), to - from - open.size(), ours.string());
+					project.Write(path, text);
+				}
+
+				// Brings a project to this engine's version, if it is of an older one
+				void Migrate(const fs::path& root) {
+					notice.clear();
+					noticeIsProblem = false;
+					std::string from = "an unknown version";
+					std::vector<std::string> done;
+					try {
+						const std::string text = ReadText(root / PROJECT_FILE);
+						nlohmann::ordered_json json = nlohmann::ordered_json::parse(text, nullptr, false, true);
+						if (!json.is_object()) throw std::runtime_error(std::string(PROJECT_FILE) + " is not valid JSON");
+						EngineVersion version; // None given: before any of them
+						if (json.contains("engineVersion") && json["engineVersion"].is_string()) {
+							const std::string given = json["engineVersion"].get<std::string>();
+							if (!ParseVersion(given, version)) throw std::runtime_error("engineVersion \"" + given + "\" in " + PROJECT_FILE + " is not a version");
+							from = given;
+						}
+						if (version == ENGINE) return;
+						if (version > ENGINE) {
+							notice = "This project was last opened by a newer Fox Engine (" + from + "): this is " FOX_ENGINE_VERSION_STRING ", which may not read all of it";
+							noticeIsProblem = true;
+							return;
+						}
+						const std::string backupName = (from[0] >= '0' && from[0] <= '9' ? from : std::string("before")) + "-to-" FOX_ENGINE_VERSION_STRING;
+						const Migration project{ root, root / BACKUP_FOLDER / backupName };
+						for (const MigrationStep& step : MIGRATIONS) {
+							if (step.version <= version || step.version > ENGINE) continue;
+							step.run(project);
+							done.push_back(step.what);
+						}
+						RepairScriptsProject(project);
+						// Last: a migration that failed is tried again
+						json["engineVersion"] = FOX_ENGINE_VERSION_STRING;
+						project.Write(PROJECT_FILE, json.dump(2) + "\n");
+						notice = "Project migrated from " + (from[0] >= '0' && from[0] <= '9' ? "Fox Engine " + from : from) + " to Fox Engine " FOX_ENGINE_VERSION_STRING;
+						for (size_t i = 0; i < done.size(); i++) notice += (i == 0 ? " (" : "; ") + done[i] + (i + 1 == done.size() ? ")" : "");
+					}
+					catch (const std::exception& e) {
+						notice = std::string("The project could not be migrated to Fox Engine " FOX_ENGINE_VERSION_STRING ": ") + e.what();
+						noticeIsProblem = true;
+					}
 				}
 
 				fs::path RecentFile() {
@@ -267,6 +422,7 @@ namespace Fox {
 				separate = projectRoot != engineRoot;
 				std::error_code error;
 				if (Canonical(fs::current_path()) != projectRoot) fs::current_path(projectRoot, error);
+				if (separate && !game) Migrate(projectRoot);
 				projectName = separate ? ReadName(projectRoot) : std::string("Fox Engine");
 				startScene = separate ? ReadStartScene(projectRoot) : std::string();
 				if (!game) Remember(projectRoot);
@@ -277,6 +433,10 @@ namespace Fox {
 			bool IsSeparate() { return separate; }
 			const std::string& Name() { return projectName; }
 			const std::string& SetUpProblem() { return problem; }
+			const std::string& Notice(bool& isProblem) {
+				isProblem = noticeIsProblem;
+				return notice;
+			}
 			const std::string& StartScene() { return startScene; }
 
 			void SetStartScene(const std::string& scene) {
@@ -347,8 +507,7 @@ namespace Fox {
 				if (fs::is_regular_file(root / PROJECT_FILE, failed)) {
 					return true; // A project already: opened as it is
 				}
-				for (const char* sub : { "Scenes", "Models", "Textures", "Materials", "Effects", "Prefabs", "Scripts", "Sounds",
-					"Animations", "Fonts", "Settings" }) {
+				for (const char* sub : ASSET_FOLDERS) {
 					fs::create_directories(root / sub, failed);
 				}
 				auto write = [&](const fs::path& file, const std::string& text) {
@@ -366,8 +525,7 @@ namespace Fox {
 					return false;
 				}
 				// Double-click it to open the project (FoxProject.json itself opens in a text editor)
-				write(root / (std::string("Open in Fox Engine") + OPENER_EXTENSION),
-					"{\n  \"comment\": \"Double-click to open this project in Fox Engine. The project itself is FoxProject.json.\"\n}\n");
+				write(root / (std::string("Open in Fox Engine") + OPENER_EXTENSION), OPENER_TEXT);
 				write(root / ".gitignore",
 					"# Written by the Fox Engine editor\n"
 					"Editor.log\n"
@@ -380,7 +538,9 @@ namespace Fox {
 					"Scripts/bin/\n"
 					"Scripts/obj/\n"
 					"# Blender's backups\n"
-					"*.blend1\n");
+					"*.blend1\n"
+					"# Files as they were before the project was migrated to a newer engine\n" +
+					std::string(BACKUP_FOLDER) + "/\n");
 				// IntelliSense for the scripts: the engine's scripting host, where this editor runs
 				const fs::path host = ExecutableDirectory() / "Scripting" / "FoxScripting.dll";
 				write(root / "Scripts" / "Scripts.csproj",

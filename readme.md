@@ -1071,6 +1071,12 @@ textures, materials, effects, prefabs, sounds, animations, fonts, scripts and se
 
   The engine's folder is found by its compiled shaders: the folder started in, the executable's folder (installed), or
   the source folder from the build output (`x64/Release`).
+* **Migrating:** `FoxProject.json` says which engine version the project is of (`engineVersion`). Opening a project of an
+  older one brings it to the engine's version, however it is opened; the status bar and `Editor.log` say so. Files this
+  changes are kept as they were in the project's `.foxbackup/` (ignored by git). Scenes of older versions load as they
+  are and are written in the latest format when saved. A project of a newer engine opens with a warning, unchanged, and
+  a scene in a newer format does not open. The steps are in `Core/Project.cpp` (`MIGRATIONS`), and the engine's version
+  in `Core/Version.h`: the patch number goes up with a bug fix, the minor one with a feature.
 * **Publishing** a project's scene takes the engine's shaders and whichever built-in assets the game uses, with the
   project's own files (**Only the assets the game uses** off: all of the project's files, and the built-in ones it
   uses).

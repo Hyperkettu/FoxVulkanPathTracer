@@ -287,7 +287,7 @@ namespace Fox {
 				appInfo.pApplicationName = "Fox Vulkan Path Tracing Renderer";
 				appInfo.applicationVersion = VK_MAKE_VERSION(1, 0, 0);
 				appInfo.pEngineName = "No Engine";
-				appInfo.engineVersion = VK_MAKE_VERSION(1, 0, 0);
+				appInfo.engineVersion = VK_MAKE_VERSION(FOX_ENGINE_VERSION_MAJOR, FOX_ENGINE_VERSION_MINOR, FOX_ENGINE_VERSION_PATCH);
 				appInfo.apiVersion = VK_API_VERSION_1_4;
 
 				VkInstanceCreateInfo instanceCreateInfo{};

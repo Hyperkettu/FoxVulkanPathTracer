@@ -212,6 +212,14 @@ namespace Fox {
 				if (status.empty()) {
 					status = sceneEditor.GetPath().empty() ? "New scene (not saved yet)" : sceneEditor.GetPath();
 				}
+				// The project migrated to this engine's version (or not): said for a while after it opens
+				bool noticeIsProblem = false;
+				const std::string& notice = Fox::Core::Project::Notice(noticeIsProblem);
+				static const double firstDrawn = ImGui::GetTime();
+				if (!notice.empty() && !isError && ImGui::GetTime() - firstDrawn < 20.0) {
+					status = notice;
+					isError = noticeIsProblem;
+				}
 				std::string hint = graph.IsValid(selected) ? graph.GetName(selected) + "   |   " : std::string();
 				hint += Fox::Editor::TransformGizmo::ModeName(gizmo.GetMode());
 				hint += !raytracingScene->IsPlaying() ? "   |   F5 play"

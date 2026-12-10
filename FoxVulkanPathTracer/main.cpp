@@ -95,6 +95,10 @@ int main(int argc, char* argv[]) {
         }
         std::cout << "Project: " << Fox::Core::Project::ProjectRoot().string() << " (engine: "
             << Fox::Core::Project::EngineRoot().string() << ")\n";
+        bool isProblem = false;
+        if (const std::string& notice = Fox::Core::Project::Notice(isProblem); !notice.empty()) {
+            std::cout << "Project: " << notice << "\n";
+        }
     }
 
     // The editor's window names the project it has open (one of its own)
