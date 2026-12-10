@@ -12602,11 +12602,11 @@
       "components": {
         "animator": {
           "clips": [
-            "Animations/HyperFox/Idle.foxanim",
-            "Animations/HyperFox/Angry.foxanim",
-            "Animations/HyperFox/Yelling.foxanim",
-            "Animations/HyperFox/CastingSpell.foxanim",
-            "Animations/HyperFox/Dying.foxanim"
+            "Animations/HyperfoxEnhanced/Idle.foxanim",
+            "Animations/HyperfoxEnhanced/Angry.foxanim",
+            "Animations/HyperfoxEnhanced/Yelling.foxanim",
+            "Animations/HyperfoxEnhanced/CastingSpell.foxanim",
+            "Animations/HyperfoxEnhanced/Dying.foxanim"
           ],
           "enabled": true,
           "fade": 0.25,
@@ -12618,7 +12618,7 @@
         "mesh": {
           "displacement": false,
           "enabled": true,
-          "file": "Models/hyperfox.glb",
+          "file": "Models/Hyperfox_character_enhanced.glb",
           "type": "model"
         },
         "transform": {
@@ -12647,11 +12647,11 @@
       "components": {
         "animator": {
           "clips": [
-            "Animations/HyperFox/Idle.foxanim",
-            "Animations/HyperFox/Angry.foxanim",
-            "Animations/HyperFox/Yelling.foxanim",
-            "Animations/HyperFox/CastingSpell.foxanim",
-            "Animations/HyperFox/Dying.foxanim"
+            "Animations/HyperfoxEnhanced/Idle.foxanim",
+            "Animations/HyperfoxEnhanced/Angry.foxanim",
+            "Animations/HyperfoxEnhanced/Yelling.foxanim",
+            "Animations/HyperfoxEnhanced/CastingSpell.foxanim",
+            "Animations/HyperfoxEnhanced/Dying.foxanim"
           ],
           "enabled": true,
           "fade": 0.25,
@@ -12663,7 +12663,7 @@
         "mesh": {
           "displacement": false,
           "enabled": true,
-          "file": "Models/hyperfox.glb",
+          "file": "Models/Hyperfox_character_enhanced.glb",
           "type": "model"
         },
         "transform": {
