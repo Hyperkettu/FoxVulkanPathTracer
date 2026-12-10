@@ -1,0 +1,12 @@
+LIBRARY ggml-cuda.dll
+EXPORTS
+    ggml_backend_cuda_buffer_type
+    ggml_backend_cuda_get_device_count
+    ggml_backend_cuda_get_device_description
+    ggml_backend_cuda_get_device_memory
+    ggml_backend_cuda_host_buffer_type
+    ggml_backend_cuda_init
+    ggml_backend_cuda_reg
+    ggml_backend_cuda_register_host_buffer
+    ggml_backend_cuda_unregister_host_buffer
+    ggml_backend_is_cuda

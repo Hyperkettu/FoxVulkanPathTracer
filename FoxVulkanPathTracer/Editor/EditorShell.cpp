@@ -50,6 +50,8 @@ namespace Fox {
 			case Window::Mcp: return "AI Agent (MCP)";
 			case Window::Materials: return "Material Editor";
 			case Window::Particles: return "Particle Editor";
+			case Window::Plugins: return "Plugins";
+			case Window::Trellis: return "Generate 3D Model";
 			default: return "";
 			}
 		}

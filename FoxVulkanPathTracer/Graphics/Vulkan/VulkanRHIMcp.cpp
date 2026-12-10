@@ -1162,6 +1162,58 @@ namespace Fox {
 
 				// --- Publishing ---
 
+				add("generate_model", "Generate 3D model",
+					"Makes a textured 3D model (Models/<name>.glb in the project) from a description, or from images of it, with the TRELLIS.2 "
+					"plugin (which is to be enabled in Window > Plugins, and needs a graphics card with 24 GB of memory). It takes minutes: "
+					"this only starts it, generate_model_status tells how it goes.",
+					Schema({ { "text", Prop("string", "What the model is. Needed if there is no front image") },
+						{ "front", Prop("string", "The image of its front (PNG, JPG, BMP or TGA; from the project's folder)") },
+						{ "side", Prop("string", "The image of its side (optional)") },
+						{ "back", Prop("string", "The image of its back (optional)") },
+						{ "side_faces_left", Prop("boolean", "In the side image its front is at the left (default true); false: at the right") },
+						{ "apply_text", Prop("boolean", "With both text and images: the images are redrawn to match the text first (default true)") },
+						{ "name", Prop("string", "The file's name (default: from the text or the front image)") },
+						{ "quality", { { "type", "string" }, { "enum", { "fast", "standard", "high" } }, { "description", "Default standard" } } },
+						{ "triangles", Prop("integer", "At most (default: the quality's, 150000 to 300000)") },
+						{ "seed", Prop("integer", "Another makes another model of the same (default 42)") } }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						Fox::Editor::TrellisGenerator::Request request;
+						std::string error;
+						request.text = args.value("text", std::string());
+						for (const auto& [key, image] : { std::make_pair("front", &request.front), std::make_pair("side", &request.side),
+							std::make_pair("back", &request.back) }) {
+							const std::string file = args.value(key, std::string());
+							if (!file.empty() && !ProjectPath(file, *image, error)) return reply(Mcp::Result::Error(error));
+						}
+						request.sideFacesLeft = args.value("side_faces_left", true);
+						request.applyText = args.value("apply_text", true);
+						request.name = args.value("name", std::string());
+						const std::string quality = args.value("quality", std::string("standard"));
+						request.quality = quality == "fast" ? Fox::Editor::TrellisGenerator::Quality::Fast
+							: quality == "high" ? Fox::Editor::TrellisGenerator::Quality::High : Fox::Editor::TrellisGenerator::Quality::Standard;
+						request.faces = args.value("triangles", 0);
+						request.seed = static_cast<uint32_t>(std::max(args.value("seed", 42), 0));
+						if (!trellis.Generate(request, error)) return reply(Mcp::Result::Error(error));
+						reply(Mcp::Result::Text("Started. generate_model_status tells how it goes."));
+					});
+
+				add("generate_model_status", "Generate 3D model status",
+					"How generate_model goes: whether it is running, at which stage, and the model it made last or why it failed. With cancel "
+					"it is stopped.",
+					Schema({ { "cancel", Prop("boolean", "Stop it") } }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						if (args.value("cancel", false)) trellis.Cancel();
+						const auto status = trellis.GetStatus();
+						json result = { { "running", status.task != Fox::Editor::TrellisGenerator::Status::Task::None }, { "failed", status.failed },
+							{ "message", status.message }, { "model", status.model } };
+						if (result["running"]) {
+							result["stage"] = status.stage;
+							result["seconds"] = status.seconds;
+							if (status.progress >= 0.0f) result["stage_progress"] = status.progress;
+						}
+						reply(Mcp::Result::Text(result.dump(1, '\t')));
+					});
+
 				add("publish_game", "Publish game",
 					"Makes the project into a game that runs without the editor, starting with start_scene (File > Publish Game): a folder with "
 					"the executable, its libraries and the assets the game uses (or all of them), and optionally a Windows installer "

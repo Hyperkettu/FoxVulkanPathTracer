@@ -311,6 +311,10 @@ namespace Fox {
 				bool publishOpen = false;   // File > Publish Game
 				Fox::Editor::GamePublisher publisher;
 				Fox::Editor::ProjectWindow projectWindow; // File > New / Open Project
+				// The TRELLIS.2 plugin (Window > Plugins turns it on)
+				Fox::Editor::TrellisGenerator trellis;
+				Fox::Editor::TrellisWindow trellisWindow;
+				void AddGeneratedModel(const std::string& file, const glm::vec3& spawn); // On the ground at spawn
 				// What the publisher needs of the editor: the scene, the view, the render presets and pipeline
 				Fox::Editor::GamePublisher::Context PublishContext();
 				bool uiPointer = false; // Outside edit mode with UI buttons on the screen: a free pointer (right mouse looks)

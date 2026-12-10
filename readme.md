@@ -204,6 +204,8 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   own textures. Built with Dear ImGui.
 * **Scene Editing** Click an object to select it, then move, rotate or scale it with gizmos while the image keeps
   path tracing. Moved objects carry their lights along and get motion vectors, so the denoisers follow them.
+* **3D model generation (plugin)** A textured model from a description or from images of it, with TRELLIS.2 on your own
+  graphics card. See *Plugins: generating 3D models* below.
 * **Real-time at 4K** 60 fps in 4K fullscreen with the default scene: about 4 ms of GPU time per frame on an RTX 5090
   (DLSS Quality, 1440p path tracing, ~4 M displaced triangles). See *Performance* below.
 
@@ -1139,6 +1141,33 @@ there is no console window, and what the engine prints goes to `Game.log` in the
  with its time, errors in red and warnings in orange, a filter, **Clear**, **Copy** (the lines shown), **Auto-scroll**,
  and **Timings** to show the renderer's `[GPU]` lines, hidden by default.) Its scripts are compiled when it starts,
 so the computer running it needs the .NET runtime, as the editor does, and an RTX GPU for the path tracer.
+
+### Plugins: generating 3D models
+
+**Window > Plugins** lists the parts of the editor that are off until you turn them on. Which are on is kept for you, for
+all projects, in `%LOCALAPPDATA%/FoxEngine/Plugins.json`. Published games have none.
+
+The **TRELLIS.2 Model Generator** makes a textured 3D model from a description, from images, or both. It can only be
+enabled on an NVIDIA graphics card with at least **24 GB** of video memory; on others the window says what is missing. It
+then opens from **Window > Generate 3D Model** or **Create > Generate 3D Model...**, and by MCP (`generate_model`).
+
+* **First use:** the window's **Download** gets the models and libraries (about 25 GB) from GitHub and Hugging Face into
+  `%LOCALAPPDATA%/FoxEngine/Plugins/Trellis2`, checks them, and goes on from where it was if it is stopped.
+* **Describe the model:** TRELLIS.2 itself only takes images, so the front is first drawn from the text (FLUX.2 klein 4B).
+* **Front, Side, Back:** images of the model (PNG, JPG, BMP or TGA; backgrounds are cut out). Only the front is needed, or
+  the text instead of it. For the side, say at which side of the image the model's front is.
+* **Redraw the images to match the description:** with both, the images are changed to what the text says first. Turn it
+  off to use the images as they are.
+* **Quality:** Fast (a 512 grid, about 2 minutes on an RTX 5090), Standard (1024, about 5 minutes, up to 10 with three images) or High (1536).
+  **Triangles** limits the model's, **Seed** makes another model of the same.
+
+The model goes to the project's `Models/` folder, or the engine's when no separate project is open, as a new file, and
+into the scene (unless turned off). The editor can be used meanwhile, and **Cancel** stops it.
+
+The generator is C++ throughout, run as programs of their own so their video memory is freed afterwards:
+`FoxTrellis.exe` ([trellis.cpp](https://github.com/pwilkin/trellis.cpp) in `ThirdParty/trellis`, built with the solution)
+and `sd-cli.exe` ([stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), downloaded). To see how the
+editor is on a smaller card, set the environment variable `FOX_VIDEO_MEMORY_GB`.
 
 ### Scripting (C#)
 

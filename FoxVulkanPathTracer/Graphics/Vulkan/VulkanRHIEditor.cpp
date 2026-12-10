@@ -177,6 +177,25 @@ namespace Fox {
 					publisher.Draw(&publishOpen, PublishContext(), uiScale);
 				}
 				projectWindow.Draw(uiScale);
+				if (shell.IsOpen(Window::Plugins)) {
+					shell.Place(Window::Plugins, uiScale);
+					Fox::Editor::Plugins::Draw(shell.OpenFlag(Window::Plugins), [&](const std::string& id) {
+						if (id == Fox::Editor::Plugins::TRELLIS) shell.SetOpen(Window::Trellis, true);
+					}, uiScale);
+				}
+				if (!Fox::Editor::Plugins::IsEnabled(Fox::Editor::Plugins::TRELLIS)) {
+					shell.SetOpen(Window::Trellis, false);
+					if (trellis.IsBusy()) trellis.Cancel(); // Turned off while it was making one
+				}
+				if (shell.IsOpen(Window::Trellis)) {
+					shell.Place(Window::Trellis, uiScale);
+				}
+				// Also when it is closed: what it was making goes on
+				trellisWindow.Draw(shell.OpenFlag(Window::Trellis), trellis, [&](const std::string& file) { AddGeneratedModel(file, spawn); },
+					[&](const std::string& file) {
+						contentBrowser.Refresh();
+						sceneEditor.SetStatus("Made " + file, false);
+					}, uiScale);
 				if (shell.IsOpen(Window::Log)) {
 					shell.Place(Window::Log, uiScale);
 					Fox::Editor::Log::Draw(shell.OpenFlag(Window::Log));
@@ -230,6 +249,15 @@ namespace Fox {
 				}
 				hint += "   |   F1 find   Ctrl+Space content   E leave edit mode";
 				shell.DrawStatusBar(status, isError, hint, uiScale);
+			}
+
+			void VulkanRHI::AddGeneratedModel(const std::string& file, const glm::vec3& spawn) {
+				auto& scene = *raytracingScene;
+				// Its origin is in its middle: up by what is below that
+				glm::vec3 position = spawn;
+				position.y -= scene.GetModelBottom(file, false);
+				gizmo.Select(scene.AddModel(file, false, position));
+				sceneEditor.SetStatus("Added " + file, false);
 			}
 
 			Fox::Editor::GamePublisher::Context VulkanRHI::PublishContext() {
@@ -722,6 +750,9 @@ namespace Fox {
 					contentBrowser.ShowFolder("Models");
 					shell.SetOpen(Window::ContentBrowser, true);
 				}, "", true, -1, "gltf glb mesh content");
+				if (Fox::Editor::Plugins::IsEnabled(Fox::Editor::Plugins::TRELLIS)) {
+					shell.Add("Create/Generate 3D Model...", [&] { shell.SetOpen(Window::Trellis, true); }, "", true, -1, "trellis ai text image to 3d glb mesh");
+				}
 				for (int i = 0; i < Fox::Editor::SceneEditor::SPHERE_PRESET_COUNT; i++) {
 					shell.Add(std::string("Create/Sphere/") + Fox::Editor::SceneEditor::SPHERE_PRESETS[i], [&, i] {
 						gizmo.Select(scene.AddSphereObject(spawn + glm::vec3(0.0f, 1.0f, 0.0f), 1.0f, Fox::Editor::SceneEditor::SpherePreset(i)));
@@ -928,6 +959,11 @@ namespace Fox {
 				windowItem(Window::Input, "Input Actions", "", "keys bindings controls jump axis rebind");
 				windowItem(Window::Log, "Log", "", "console output messages errors warnings print editor.log");
 				windowItem(Window::Mcp, "AI Agent (MCP)", "", "mcp model context protocol claude ai agent llm server automation tools");
+				shell.Separator("Window");
+				windowItem(Window::Plugins, "Plugins", "", "extensions enable disable trellis model generator ai");
+				if (Fox::Editor::Plugins::IsEnabled(Fox::Editor::Plugins::TRELLIS)) {
+					windowItem(Window::Trellis, "Generate 3D Model", "", "trellis ai generator text image to 3d glb mesh make create");
+				}
 				shell.Separator("Window");
 				shell.Add("Window/Close All", [&shell] {
 					for (int i = 0; i < static_cast<int>(Window::Count); i++) {

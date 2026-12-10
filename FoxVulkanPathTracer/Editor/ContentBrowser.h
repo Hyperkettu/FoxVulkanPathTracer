@@ -46,6 +46,8 @@ namespace Fox {
 
 			// Shows this folder (e.g. "Scenes") the next time it is drawn
 			void ShowFolder(const std::string& folder);
+			// Looks at the folder again (files were made in it)
+			void Refresh() { scanned = false; }
 
 		private:
 			enum class Kind { Folder, Model, Material, Scene, Image, Font, Other };

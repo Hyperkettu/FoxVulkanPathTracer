@@ -358,6 +358,11 @@ namespace Fox {
 					}
 				}
 
+				if (physicalDevice != VK_NULL_HANDLE) {
+					VkPhysicalDeviceProperties properties{};
+					vkGetPhysicalDeviceProperties(physicalDevice, &properties);
+					Fox::Editor::Plugins::SetUp(gpuName, gpuMemory, properties.vendorID == 0x10DE);
+				}
 				return physicalDevice != VK_NULL_HANDLE;
 			}
 

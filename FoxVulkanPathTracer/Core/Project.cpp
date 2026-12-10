@@ -596,17 +596,22 @@ namespace Fox {
 				return folders;
 			}
 
-			std::future<fs::path> PickFolder(const std::string& title, const fs::path& start) {
+			namespace {
+				// The system's dialog for a folder, or for a file of these types ("*.png;*.jpg"; their name shown)
+				std::future<fs::path> Pick(const std::string& title, const fs::path& start, bool folder, const std::string& typesName, const std::string& types) {
 #ifdef _WIN32
 				const HWND owner = GetActiveWindow();
-				return std::async(std::launch::async, [title, start, owner] {
+				return std::async(std::launch::async, [title, start, folder, typesName, types, owner] {
 				const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
 				fs::path picked;
 				IFileOpenDialog* dialog = nullptr;
 				if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog)))) {
 					DWORD options = 0;
 					dialog->GetOptions(&options);
-					dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+					dialog->SetOptions(options | (folder ? FOS_PICKFOLDERS : FOS_FILEMUSTEXIST) | FOS_FORCEFILESYSTEM);
+					const std::wstring wideName = fs::path(typesName).native(), wideTypes = fs::path(types).native();
+					const COMDLG_FILTERSPEC filter{ wideName.c_str(), wideTypes.c_str() };
+					if (!folder && !types.empty()) dialog->SetFileTypes(1, &filter);
 					const std::wstring wideTitle = fs::path(title).native();
 					dialog->SetTitle(wideTitle.c_str());
 					std::error_code error;
@@ -636,8 +641,20 @@ namespace Fox {
 #else
 				(void)title;
 				(void)start;
+				(void)folder;
+				(void)typesName;
+				(void)types;
 				return std::async(std::launch::deferred, [] { return fs::path(); });
 #endif
+			}
+			}
+
+			std::future<fs::path> PickFolder(const std::string& title, const fs::path& start) {
+				return Pick(title, start, true, {}, {});
+			}
+
+			std::future<fs::path> PickFile(const std::string& title, const fs::path& start, const std::string& typesName, const std::string& types) {
+				return Pick(title, start, false, typesName, types);
 			}
 		}
 	}

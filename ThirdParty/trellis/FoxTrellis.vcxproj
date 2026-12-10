@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FoxTrellis.exe: the image to 3D model generator of the editor's TRELLIS.2 plugin (Editor/TrellisPlugin), from the
+     sources of trellis.cpp (see README.md). A program of its own: the plugin runs it, so that its video memory is freed when
+     it ends and that it cannot take the editor down. It is always built optimized: the CUDA libraries it uses (ggml*.dll,
+     downloaded by the plugin's Install) are release builds. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{7B1B7E52-0C33-4C1B-9D0E-3E0D5A8B6F21}</ProjectGuid>
+    <RootNamespace>FoxTrellis</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetName>FoxTrellis</TargetName>
+    <!-- Beside FoxEngine.exe -->
+    <OutDir>$(ProjectDir)..\..\x64\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)x64\$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <Optimization>MaxSpeed</Optimization>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
+      <PreprocessorDefinitions>WIN32_LEAN_AND_MEAN;NOMINMAX;NDEBUG;_CRT_SECURE_NO_WARNINGS;GGML_MAX_NAME=128;GGML_SHARED;GGML_BACKEND_SHARED;TRELLIS_USE_CUDA;TRELLIS_HAVE_VK_DECIMATE;TRELLIS_DEFORM_VULKAN;TRELLIS_DEFORM_SPV_HEADER="deform_conv_comp.h";TRELLIS_DECIMATE_SPV_HEADER="decimate_qem_comp.h";TRELLIS_BUILD_BACKEND="cuda";TRELLIS_GIT_COMMIT="7c600c64b547";TRELLIS_GIT_DIRTY=0;TRELLIS_BUILD_TIMESTAMP="";TRELLIS_APP_VERSION="v0.8.1-multiview";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(ProjectDir)include;$(ProjectDir)ggml\include;$(ProjectDir)thirdparty\cgltf;$(ProjectDir)thirdparty\stb;$(ProjectDir)thirdparty\xatlas;$(ProjectDir)thirdparty\meshoptimizer;$(ProjectDir)thirdparty\fqms;$(IntDir);$(VULKAN_SDK)\Include</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <PreBuildEvent>
+      <Command>"$(VULKAN_SDK)\Bin\glslc.exe" -O -mfmt=c --target-env=vulkan1.2 -o "$(IntDir)deform_conv_comp.h" "$(ProjectDir)shaders\deform_conv.comp" || exit /b 1
+"$(VULKAN_SDK)\Bin\glslc.exe" -O -mfmt=c --target-env=vulkan1.2 -o "$(IntDir)decimate_qem_comp.h" "$(ProjectDir)shaders\decimate_qem.comp" || exit /b 1</Command>
+      <Message>trellis: compiling its shaders</Message>
+    </PreBuildEvent>
+    <PreLinkEvent>
+      <Command>lib /nologo /machine:x64 "/def:$(ProjectDir)ggml\ggml.def" "/out:$(IntDir)ggml.lib" || exit /b 1
+lib /nologo /machine:x64 "/def:$(ProjectDir)ggml\ggml-base.def" "/out:$(IntDir)ggml-base.lib" || exit /b 1
+lib /nologo /machine:x64 "/def:$(ProjectDir)ggml\ggml-cpu.def" "/out:$(IntDir)ggml-cpu.lib" || exit /b 1
+lib /nologo /machine:x64 "/def:$(ProjectDir)ggml\ggml-cuda.def" "/out:$(IntDir)ggml-cuda.lib" || exit /b 1</Command>
+      <Message>trellis: import libraries of the ggml runtime</Message>
+    </PreLinkEvent>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <AdditionalLibraryDirectories>$(IntDir);$(VULKAN_SDK)\Lib</AdditionalLibraryDirectories>
+      <AdditionalDependencies>ggml.lib;ggml-base.lib;ggml-cpu.lib;ggml-cuda.lib;vulkan-1.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\birefnet.cpp" />
+    <ClCompile Include="src\decimate_qem.cpp" />
+    <ClCompile Include="src\decimate_qem_vk.cpp" />
+    <ClCompile Include="src\deform_conv_cpu.cpp" />
+    <ClCompile Include="src\deform_conv_vk.cpp" />
+    <ClCompile Include="src\dinov3.cpp" />
+    <ClCompile Include="src\dit.cpp" />
+    <ClCompile Include="src\dual_grid.cpp" />
+    <ClCompile Include="src\flow_runner.cpp" />
+    <ClCompile Include="src\mesh_glb.cpp" />
+    <ClCompile Include="src\mesh_io.cpp" />
+    <ClCompile Include="src\mesh_shape.cpp" />
+    <ClCompile Include="src\mesh_voxelize.cpp" />
+    <ClCompile Include="src\multiview.cpp" />
+    <ClCompile Include="src\naf.cpp" />
+    <ClCompile Include="src\pixal3d.cpp" />
+    <ClCompile Include="src\preprocess.cpp" />
+    <ClCompile Include="src\quad_component_cover.cpp" />
+    <ClCompile Include="src\quad_components.cpp" />
+    <ClCompile Include="src\quad_refinement.cpp" />
+    <ClCompile Include="src\quad_refinement_gates.cpp" />
+    <ClCompile Include="src\quad_refinement_io.cpp" />
+    <ClCompile Include="src\quad_topology.cpp" />
+    <ClCompile Include="src\remesh_dc.cpp" />
+    <ClCompile Include="src\shape_decoder.cpp" />
+    <ClCompile Include="src\shape_encoder.cpp" />
+    <ClCompile Include="src\sparse.cpp" />
+    <ClCompile Include="src\ss_decoder.cpp" />
+    <ClCompile Include="src\trellis_args.cpp" />
+    <ClCompile Include="src\trellis_cli.cpp" />
+    <ClCompile Include="src\trellis_cli_main.cpp" />
+    <ClCompile Include="src\trellis_debug.cpp" />
+    <ClCompile Include="src\trellis_model.cpp" />
+    <ClCompile Include="src\trellis_sched.cpp" />
+    <ClCompile Include="src\tri_bvh.cpp" />
+    <ClCompile Include="src\uv_bake.cpp" />
+    <ClCompile Include="src\uv_overlap_cover.cpp" />
+    <ClCompile Include="thirdparty\xatlas\xatlas.cpp" />
+    <ClCompile Include="thirdparty\meshoptimizer\simplifier.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" />
+    <None Include="shaders\deform_conv.comp" />
+    <None Include="shaders\decimate_qem.comp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

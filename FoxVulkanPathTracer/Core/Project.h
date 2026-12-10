@@ -68,6 +68,9 @@ namespace Fox {
 			// Shown on a thread of its own: Windows' dialogs need a single-threaded COM apartment, and the main thread is
 			// multithreaded (the audio's). The future holds the folder, or nothing if cancelled.
 			std::future<std::filesystem::path> PickFolder(const std::string& title, const std::filesystem::path& start = {});
+			// The same for a file of these types ("*.png;*.jpg"), called typesName in the dialog
+			std::future<std::filesystem::path> PickFile(const std::string& title, const std::filesystem::path& start, const std::string& typesName,
+				const std::string& types);
 		}
 	}
 }
