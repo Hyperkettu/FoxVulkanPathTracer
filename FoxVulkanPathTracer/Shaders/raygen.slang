@@ -222,8 +222,13 @@ float3 ShadowTransmittance(float3 origin, float3 direction, float distance, bool
     // test the texture here, as the any-hit shader does for traced rays
     while (query.Proceed())
     {
+#ifdef FOX_CLUSTERS
+        int clusterID = query.CandidateClusterID();
+#else
+        int clusterID = -1;
+#endif
         if (query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE
-            && !IsAlphaHole(query.CandidateInstanceID() + query.CandidateGeometryIndex(), query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(),
+            && !IsAlphaHole(SubmeshOfHit(query.CandidateInstanceID(), query.CandidateGeometryIndex(), clusterID), query.CandidatePrimitiveIndex(), query.CandidateTriangleBarycentrics(),
                 AlphaNoise(origin, direction, query.CandidateTriangleRayT(), query.CandidatePrimitiveIndex())))
         {
             query.CommitNonOpaqueTriangleHit();

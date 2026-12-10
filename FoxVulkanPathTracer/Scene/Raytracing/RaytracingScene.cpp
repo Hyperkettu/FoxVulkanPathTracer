@@ -1022,7 +1022,7 @@ namespace Fox {
                 const bool clustered = lod && clusterLodEnabled && !lod->clusters.empty();
                 if (clustered) {
                     // One submesh per cluster (the shaders find a hit's triangle as for any submesh: the instance's
-                    // custom index is the first, the geometry index the cluster), the levels' triangles as its indices
+                    // custom index is the first, the cluster ID the cluster), the levels' triangles as its indices
                     ClusterMesh clusterMesh;
                     clusterMesh.firstCluster = static_cast<uint32_t>(clusterContent.clusters.size());
                     clusterMesh.clusterCount = static_cast<uint32_t>(lod->clusters.size());
@@ -1070,11 +1070,11 @@ namespace Fox {
 
                         // Its build: 8 bit indices into its gathered vertices (addresses as offsets until the upload)
                         VkClusterAccelerationStructureBuildTriangleClusterInfoNV info{};
-                        info.clusterID = static_cast<uint32_t>(clusterContent.templates.size());
+                        info.clusterID = j; // What a hit finds the cluster's submesh by (SubmeshOfHit in common.slang)
                         info.triangleCount = cluster.triangleCount;
                         info.vertexCount = cluster.vertexCount;
                         info.indexType = VK_CLUSTER_ACCELERATION_STRUCTURE_INDEX_FORMAT_8BIT_NV;
-                        info.baseGeometryIndexAndGeometryFlags.geometryIndex = j;
+                        info.baseGeometryIndexAndGeometryFlags.geometryIndex = 0; // Not j: see ClusterLodPass::Upload
                         info.baseGeometryIndexAndGeometryFlags.geometryFlags = cluster.foliage ? 0u : VK_CLUSTER_ACCELERATION_STRUCTURE_GEOMETRY_OPAQUE_BIT_NV;
                         info.indexBufferStride = 1;
                         info.vertexBufferStride = sizeof(float) * 3;

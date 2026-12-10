@@ -550,6 +550,27 @@
     <SlangShader Include="Shaders\closest_hit.slang">
       <Stage>closesthit</Stage>
     </SlangShader>
+    <!-- Variants that read the cluster ID of hits, used when the GPU supports cluster acceleration structures -->
+    <SlangShader Include="Shaders\raygen.slang">
+      <Stage>raygeneration</Stage>
+      <Suffix>_clusters</Suffix>
+      <Defines>-DFOX_CLUSTERS=1</Defines>
+    </SlangShader>
+    <SlangShader Include="Shaders\raygen.slang">
+      <Stage>raygeneration</Stage>
+      <Suffix>_ser_clusters</Suffix>
+      <Defines>-DFOX_SER=1 -DFOX_CLUSTERS=1</Defines>
+    </SlangShader>
+    <SlangShader Include="Shaders\any_hit.slang">
+      <Stage>anyhit</Stage>
+      <Suffix>_clusters</Suffix>
+      <Defines>-DFOX_CLUSTERS=1</Defines>
+    </SlangShader>
+    <SlangShader Include="Shaders\closest_hit.slang">
+      <Stage>closesthit</Stage>
+      <Suffix>_clusters</Suffix>
+      <Defines>-DFOX_CLUSTERS=1</Defines>
+    </SlangShader>
     <SlangShader Include="Shaders\tonemapping_mesh.slang">
       <Stage>mesh</Stage>
     </SlangShader>

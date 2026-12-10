@@ -15,6 +15,11 @@ rem Variant with shader execution reordering, used on GPUs that support it
 %SLANGC% shadowmiss.slang -stage miss %OPTIONS% -o shadowmiss.spv || goto :error
 %SLANGC% closest_hit.slang -stage closesthit %OPTIONS% -o closest_hit.spv || goto :error
 %SLANGC% any_hit.slang -stage anyhit %OPTIONS% -o any_hit.spv || goto :error
+rem Variants that read the cluster ID of hits, used on GPUs with cluster acceleration structures
+%SLANGC% raygen.slang -stage raygeneration %OPTIONS% -DFOX_CLUSTERS=1 -o raygen_clusters.spv || goto :error
+%SLANGC% raygen.slang -stage raygeneration %OPTIONS% -DFOX_SER=1 -DFOX_CLUSTERS=1 -o raygen_ser_clusters.spv || goto :error
+%SLANGC% closest_hit.slang -stage closesthit %OPTIONS% -DFOX_CLUSTERS=1 -o closest_hit_clusters.spv || goto :error
+%SLANGC% any_hit.slang -stage anyhit %OPTIONS% -DFOX_CLUSTERS=1 -o any_hit_clusters.spv || goto :error
 
 rem Tone mapping
 %SLANGC% tonemapping_mesh.slang -stage mesh %OPTIONS% -o tonemapping_mesh.spv || goto :error

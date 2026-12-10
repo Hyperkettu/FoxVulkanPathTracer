@@ -714,7 +714,7 @@ Every frame (`Graphics/Vulkan/Raytracing/ClusterLodPass`, `Shaders/cluster_lod.s
    its top level instance before the top level build.
 
 Hit shading needs no changes: each cluster is a submesh, the instance's custom index its tree's first cluster and
-the geometry index the cluster. **Render > Tree Detail** sets the error allowed, in pixels of the displayed image (1 by
+the cluster ID the cluster. **Render > Tree Detail** sets the error allowed, in pixels of the displayed image (1 by
 default; larger is coarser and faster). The window title shows how many clusters were built and traced, and the GPU
 times break the scene update down (skin, lod select, clusters, instances, tlas).
 

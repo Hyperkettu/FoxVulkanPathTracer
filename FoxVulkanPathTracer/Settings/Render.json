@@ -1,7 +1,7 @@
 {
   "occlusionCulling": true,
   "pipeline": "Real-time path-tracing",
-  "preset": "Laptop 25 fps",
+  "preset": "Quality",
   "rasterLod": true,
   "screenTraces": true,
   "softwareRaster": true

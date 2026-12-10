@@ -8,6 +8,6 @@
 void main(inout HitPayload payload, BuiltInTriangleIntersectionAttributes attribs)
 {
     float noise = AlphaNoise(WorldRayOrigin(), WorldRayDirection(), RayTCurrent(), PrimitiveIndex());
-    if (IsAlphaHole(InstanceID() + GeometryIndex(), PrimitiveIndex(), attribs.barycentrics, noise))
+    if (IsAlphaHole(SubmeshOfHit(InstanceID(), GeometryIndex(), HIT_CLUSTER_ID), PrimitiveIndex(), attribs.barycentrics, noise))
         IgnoreHit();
 }

@@ -144,7 +144,9 @@ namespace Fox {
 					// The limits of every cluster build
 					triangleInput = { VK_STRUCTURE_TYPE_CLUSTER_ACCELERATION_STRUCTURE_TRIANGLE_CLUSTER_INPUT_NV };
 					triangleInput.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
-					triangleInput.maxGeometryIndexValue = std::max(content.maxClustersPerMesh, 1u) - 1;
+					// Every cluster is geometry 0; hits find theirs by its cluster ID. A geometry index per cluster hung the GPU
+					// (device lost) with more than 8192 clusters in a mesh (RTX 5090, driver 610.88), whatever maxClusterGeometryIndex says
+					triangleInput.maxGeometryIndexValue = 0;
 					triangleInput.maxClusterUniqueGeometryCount = 1;
 					triangleInput.maxClusterTriangleCount = content.maxTrianglesPerCluster;
 					triangleInput.maxClusterVertexCount = content.maxVerticesPerCluster;

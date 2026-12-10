@@ -212,9 +212,34 @@ float2 TransformUV(float2 uv, Material material)
 [[vk::binding(5, 0)]] StructuredBuffer<Submesh> gAllSubmeshes;
 [[vk::binding(6, 0)]] StructuredBuffer<Material> gAllMaterials;
 
+// The submesh a ray hit: the instance's custom index is its first, the geometry index which of them. In a tree traced
+// through clusters (a submesh each, all geometry 0) the cluster ID is which; it is -1 for other hits.
+uint SubmeshOfHit(uint instanceID, uint geometryIndex, int clusterID)
+{
+    return instanceID + geometryIndex + uint(max(clusterID, 0));
+}
+
+// The hit's cluster ID, in the closest hit and any hit shaders. Only the _clusters variants of the shaders (FOX_CLUSTERS,
+// used on GPUs with cluster acceleration structures) may ask for it.
+#ifdef FOX_CLUSTERS
+// (Not Slang's GetClusterID: slangc 2025.17 leaves out the capability and the extension it needs)
+int HitClusterID()
+{
+    return spirv_asm
+    {
+        OpCapability RayTracingClusterAccelerationStructureNV;
+        OpExtension "SPV_NV_cluster_acceleration_structure";
+        result:$$int = OpLoad builtin(ClusterIDNV:int);
+    };
+}
+#define HIT_CLUSTER_ID HitClusterID()
+#else
+#define HIT_CLUSTER_ID (-1)
+#endif
+
 // Alpha testing: is this point of a triangle a hole (alpha below the material's cutoff)? Used by the
 // any-hit shader and by shadow ray queries, for the parts of leaves the opacity micromaps leave undecided.
-// submeshIndex: InstanceID() + GeometryIndex(); barycentrics: of vertices 1 and 2.
+// submeshIndex: as SubmeshOfHit gives; barycentrics: of vertices 1 and 2.
 // A negative cutoff makes it soft (smoke, flames): the point is there with the probability of its alpha, decided
 // by noise (AlphaNoise: different for every ray and every layer along it), so over many samples a ray sees
 // through it in proportion to how transparent it is, and layers of it blend in any order.

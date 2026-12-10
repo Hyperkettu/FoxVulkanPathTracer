@@ -11,13 +11,13 @@
 void main(inout HitPayload payload, BuiltInTriangleIntersectionAttributes attribs)
 {
     // Each submesh is one geometry of its acceleration structure, and the instance's custom index is the
-    // index of its first submesh (see RayTracingScene::UploadGeometry)
+    // index of its first submesh (see RayTracingScene::UploadGeometry; trees' clusters: SubmeshOfHit)
     float3 barycentrics = float3(
         1.0f - attribs.barycentrics.x - attribs.barycentrics.y,
         attribs.barycentrics.x,
         attribs.barycentrics.y);
 
-    DescribeSurface(payload, InstanceID() + GeometryIndex(), PrimitiveIndex(), barycentrics,
+    DescribeSurface(payload, SubmeshOfHit(InstanceID(), GeometryIndex(), HIT_CLUSTER_ID), PrimitiveIndex(), barycentrics,
         (float3x3)ObjectToWorld3x4(), (float3x3)WorldToObject3x4(),
         WorldRayOrigin() + WorldRayDirection() * RayTCurrent(), InstanceIndex(), RayTCurrent(), WorldRayDirection());
 }

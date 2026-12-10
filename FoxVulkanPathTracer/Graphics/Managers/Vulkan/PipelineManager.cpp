@@ -22,11 +22,13 @@ namespace Fox {
 							std::vector<VkPushConstantRange>{});
 
 						// The shader binding table layout in RayTracingPipeline::CreateSBT depends on this order.
+						// Trees traced through cluster acceleration structures: the variants that read a hit's cluster ID
+						const std::string variant = Fox::Scene::RayTracing::RayTracingScene::ClusterLodEnabled() ? "_clusters.spv" : ".spv";
 						Fox::Graphics::Vulkan::RayTracing::RaytracingPipelineBuilder builder(device, physicalDevice);
-						builder.AddShader(shaderExecutionReordering ? "Shaders/raygen_ser.spv" : "Shaders/raygen.spv", VK_SHADER_STAGE_RAYGEN_BIT_KHR)
+						builder.AddShader((shaderExecutionReordering ? "Shaders/raygen_ser" : "Shaders/raygen") + variant, VK_SHADER_STAGE_RAYGEN_BIT_KHR)
 							.AddShader("Shaders/miss.spv", VK_SHADER_STAGE_MISS_BIT_KHR)
-							.AddShader("Shaders/closest_hit.spv", VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR)
-							.AddShader("Shaders/any_hit.spv", VK_SHADER_STAGE_ANY_HIT_BIT_KHR) // Alpha testing, same hit group
+							.AddShader("Shaders/closest_hit" + variant, VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR)
+							.AddShader("Shaders/any_hit" + variant, VK_SHADER_STAGE_ANY_HIT_BIT_KHR) // Alpha testing, same hit group
 							.AddShader("Shaders/shadowmiss.spv", VK_SHADER_STAGE_MISS_BIT_KHR)
 							.SetLayout(rayTracingPipelineLayout->Get())
 							.SetMaxRecursionDepth(MAX_RAY_RECURSION_DEPTH)
