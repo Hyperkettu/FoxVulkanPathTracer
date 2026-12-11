@@ -1253,7 +1253,7 @@ namespace Fox {
 					std::vector<glm::mat4>& items = EditObjectItems(clutter.object);
 					const glm::mat4 toPlaced = glm::inverse(GetObjectTransform(clutter.object).Matrix());
 					const glm::vec3 view = glm::vec3(toPlaced * glm::vec4(camera, 1.0f)); // The camera where the copies were placed
-					std::unordered_map<uint32_t, glm::vec3> tilts(pushed.begin(), pushed.end());
+					const std::unordered_map<uint32_t, glm::vec3> tilts(pushed.begin(), pushed.end());
 					// A pushed copy tilts about its base, away from the pusher (its world axis, turned into the placed space)
 					auto pushTilt = [&](size_t i) {
 						auto found = tilts.find(static_cast<uint32_t>(i));
@@ -1265,7 +1265,9 @@ namespace Fox {
 					};
 					const bool onlyPushed = !clutter.faceCamera && clutter.sway <= 0.0f;
 					const size_t count = onlyPushed ? pushed.size() : std::min(items.size(), clutter.positions.size());
-					for (size_t k = 0; k < count; k++) {
+					// On several threads: there are thousands, each on its own
+					Fox::Core::ParallelRanges(count, 512, [&](size_t begin, size_t end) {
+					for (size_t k = begin; k < end; k++) {
 						const size_t i = onlyPushed ? pushed[k].first : k;
 						if (i >= items.size() || i >= clutter.positions.size()) {
 							continue;
@@ -1273,23 +1275,31 @@ namespace Fox {
 						const glm::vec3& p = clutter.positions[i];
 						const float distanceSquared = glm::dot(p - view, p - view);
 						const bool sways = clutter.sway > 0.0f && distanceSquared < SWAY_RANGE * SWAY_RANGE;
-						const bool tilted = tilts.count(static_cast<uint32_t>(i)) > 0;
+						const bool tilted = !tilts.empty() && tilts.count(static_cast<uint32_t>(i)) > 0;
 						if (!clutter.faceCamera && !sways && !tilted) {
 							continue;
 						}
 						const float turn = clutter.faceCamera ? std::atan2(view.x - p.x, view.z - p.z) : clutter.turns[i];
-						glm::mat4 matrix = clutter.shapes[i] * glm::rotate(glm::mat4(1.0f), turn, glm::vec3(0.0f, 1.0f, 0.0f));
+						// (Its shape has no translation, so rotations do for 3 x 3 matrices.) Turned about its up axis
+						const glm::mat3 shape(clutter.shapes[i]);
+						const float turnCos = std::cos(turn), turnSin = std::sin(turn);
+						glm::mat3 matrix(shape[0] * turnCos - shape[2] * turnSin, shape[1], shape[0] * turnSin + shape[2] * turnCos);
 						if (sways) {
 							// Leaning with the gusts (light: no spring), and a flutter of its own
 							const float lean = clutter.sway * (2.5f * Fox::Animation::WindSkeleton::LeanTarget(wind, p, time)
 								+ 0.05f * std::sin(glm::two_pi<float>() * 1.4f * time + clutter.phases[i]));
-							matrix = glm::rotate(glm::mat4(1.0f), lean, leanAxis) * matrix;
+							// About the horizontal axis (leanAxis.y is 0)
+							const float c = std::cos(lean), s = std::sin(lean), x = leanAxis.x, z = leanAxis.z;
+							const glm::mat3 leaning(glm::vec3(c + (1.0f - c) * x * x, s * z, (1.0f - c) * x * z),
+								glm::vec3(-s * z, c, s * x), glm::vec3((1.0f - c) * x * z, -s * x, c + (1.0f - c) * z * z));
+							matrix = leaning * matrix;
 						}
 						if (tilted) {
-							matrix = pushTilt(i) * matrix;
+							matrix = glm::mat3(pushTilt(i)) * matrix;
 						}
-						items[i] = glm::translate(glm::mat4(1.0f), p) * matrix;
+						items[i] = glm::mat4(glm::vec4(matrix[0], 0.0f), glm::vec4(matrix[1], 0.0f), glm::vec4(matrix[2], 0.0f), glm::vec4(p, 1.0f));
 					}
+					});
 				});
 			}
 
@@ -1527,6 +1537,14 @@ namespace Fox {
 						objectEntities[GetSurfaceObject(slot.surface)] = Entity{};
 					}
 				}
+				// First what changes the scene (surfaces and lights given and taken), one emitter at a time; then they all
+				// move, on several threads: each writes only its own particles, surface and lights
+				struct Simulated {
+					Entity entity;
+					Fox::Scene::ParticleComponent* emitter;
+					float step;
+				};
+				std::vector<Simulated> simulated;
 				graph.GetRegistry().Each<Fox::Scene::ParticleComponent>([&](Entity entity, Fox::Scene::ParticleComponent& emitter) {
 					// A copy of another emitter (a duplicated entity) has its settings but not its surface and lights
 					if (emitter.surface != SIZE_MAX && !OwnsParticleSurface(entity, emitter)) {
@@ -1565,15 +1583,24 @@ namespace Fox {
 						emitter.idle = false;
 					}
 					const float step = emitter.paused ? 0.0f : dt * std::clamp(emitter.playSpeed, 0.0f, 10.0f);
-					if (emitter.effect == Fox::Scene::ParticleComponent::Effect::Custom) {
-						SimulateCustomParticles(entity, emitter, step);
-						return;
+					simulated.push_back({ entity, &emitter, step });
+				});
+				// The largest first, so none of them is left for last
+				std::sort(simulated.begin(), simulated.end(), [](const Simulated& a, const Simulated& b) {
+					return a.emitter->particles.size() > b.emitter->particles.size(); });
+				Fox::Core::ParallelRanges(simulated.size(), 1, [&](size_t begin, size_t end) {
+					for (size_t i = begin; i < end; i++) {
+						Fox::Scene::ParticleComponent& emitter = *simulated[i].emitter;
+						if (emitter.effect == Fox::Scene::ParticleComponent::Effect::Custom) {
+							SimulateCustomParticles(simulated[i].entity, emitter, simulated[i].step);
+							continue;
+						}
+						if (emitter.burstNow > 0) {
+							emitter.spawnCarry += emitter.burst > 0 ? 1.0f : static_cast<float>(emitter.burstNow);
+							emitter.burstNow = 0;
+						}
+						SimulateParticles(simulated[i].entity, emitter, simulated[i].step);
 					}
-					if (emitter.burstNow > 0) {
-						emitter.spawnCarry += emitter.burst > 0 ? 1.0f : static_cast<float>(emitter.burstNow);
-						emitter.burstNow = 0;
-					}
-					SimulateParticles(entity, emitter, step);
 				});
 			}
 
@@ -1903,7 +1930,10 @@ namespace Fox {
 
 				// --- Nothing to show (an emitter switched off, like rain that has stopped): once its surface shows nothing,
 				// it is left as it is: no quads, no upload, no rebuilt structure, and its lights stay dark ---
-				const bool anyAlive = std::any_of(emitter.particles.begin(), emitter.particles.end(), [](const Particle& p) { return p.alive; });
+				// (Particles are born into the first free places, so past the last one alive none show)
+				size_t places = emitter.particles.size();
+				while (places > 0 && !emitter.particles[places - 1].alive) places--;
+				const bool anyAlive = places > 0;
 				if (!anyAlive && emitter.idle) {
 					return;
 				}
@@ -1912,9 +1942,11 @@ namespace Fox {
 				// --- The quads ---
 				const glm::vec3 camera = GetClusterLodView().cameraPosition;
 				const float hidden = std::numeric_limits<float>::quiet_NaN();
-				const size_t count = emitter.particles.size();
-				std::vector<Fox::Graphics::Vulkan::Vertex> quads(count * 4);
-				std::vector<glm::vec4> previous(count * 4);
+				const size_t count = std::min(TakeShownQuads(emitter.surface, places), emitter.particles.size());
+				thread_local std::vector<Fox::Graphics::Vulkan::Vertex> quads; // Kept: the room for them, frame after frame
+				thread_local std::vector<glm::vec4> previous;
+				quads.resize(count * 4);
+				previous.resize(count * 4);
 				std::vector<float> glows(count, 0.0f);          // Each particle's brightness now (light emitting particles)
 				std::vector<glm::vec3> glowColors(count, glm::vec3(0.0f));
 				const glm::vec2 corners[4] = { { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f } };

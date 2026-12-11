@@ -744,7 +744,10 @@ namespace Fox {
 					SetLight(emitter.lights[0], light);
 				}
 
-				const bool anyAlive = std::any_of(emitter.particles.begin(), emitter.particles.end(), [](const Particle& p) { return p.alive; });
+				// (Particles are born into the first free places, so past the last one alive none show)
+				size_t places = emitter.particles.size();
+				while (places > 0 && !emitter.particles[places - 1].alive) places--;
+				const bool anyAlive = places > 0;
 				if (!anyAlive && emitter.idle) {
 					return;
 				}
@@ -752,9 +755,11 @@ namespace Fox {
 
 				// --- The quads ---
 				const float hidden = std::numeric_limits<float>::quiet_NaN();
-				const size_t count = emitter.particles.size();
-				std::vector<Fox::Graphics::Vulkan::Vertex> quads(count * 4);
-				std::vector<glm::vec4> previous(count * 4);
+				const size_t count = std::min(TakeShownQuads(emitter.surface, places), emitter.particles.size());
+				thread_local std::vector<Fox::Graphics::Vulkan::Vertex> quads; // Kept: the room for them, frame after frame
+				thread_local std::vector<glm::vec4> previous;
+				quads.resize(count * 4);
+				previous.resize(count * 4);
 				std::vector<float> glows(count, 0.0f);
 				std::vector<glm::vec3> glowColors(count, glm::vec3(0.0f));
 				const glm::vec2 corners[4] = { { -0.5f, -0.5f }, { 0.5f, -0.5f }, { 0.5f, 0.5f }, { -0.5f, 0.5f } };

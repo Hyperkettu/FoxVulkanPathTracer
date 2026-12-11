@@ -1400,6 +1400,7 @@ namespace Fox {
                 placement.transform = transform;
                 placement.transform.rotation = glm::normalize(transform.rotation);
                 tlasDirty = true;
+                placement.lightsChanged = true;
                 lightsDirty = lightsDirty || !placement.localLights.empty();
             }
 
@@ -1419,6 +1420,7 @@ namespace Fox {
                 for (Fox::Graphics::Vulkan::Light& light : placement.localLights) {
                     light.color = emission;
                 }
+                placement.lightsChanged = true;
                 lightsDirty = lightsDirty || !placement.localLights.empty();
             }
 
@@ -1433,6 +1435,7 @@ namespace Fox {
                         lights[placement.firstLight + i].oneSided = placement.localLights[i].oneSided;
                     }
                 }
+                placement.lightsChanged = true;
                 lightsDirty = lightsDirty || !placement.localLights.empty();
             }
 
@@ -1469,6 +1472,7 @@ namespace Fox {
                     instances[placement.instances[i]].mask = visible ? placement.masks[i] : 0u;
                 }
                 tlasDirty = true;
+                placement.lightsChanged = true;
                 lightsDirty = lightsDirty || !placement.localLights.empty();
             }
 
@@ -1500,7 +1504,11 @@ namespace Fox {
                 }
 
                 if (lightsDirty) {
-                    for (const Placement& placement : placements) {
+                    for (Placement& placement : placements) {
+                        if (!placement.lightsChanged) {
+                            continue;
+                        }
+                        placement.lightsChanged = false;
                         for (size_t i = 0; i < placement.localLights.size(); i++) {
                             lights[placement.firstLight + i] = TransformLight(placement.localLights[i], placement.transform.Matrix());
                             if (!placement.visible) {
@@ -1533,10 +1541,17 @@ namespace Fox {
                 }
                 uploadedMotion = std::move(motion);
                 if (uploadLights) {
+                    // The pieces that changed, again: few lights do (flickering fires, fireflies)
+                    const VkDeviceSize uploaded = sizeof(Fox::Graphics::Vulkan::Light) * uploadedLights.size();
                     for (VkDeviceSize done = 0; done < lightsSize; done += 65536) {
-                        vkCmdUpdateBuffer(cmd, lightsSSBO->GetBuffer().Get(), done, std::min<VkDeviceSize>(65536, lightsSize - done),
-                            reinterpret_cast<const uint8_t*>(lights.data()) + done);
+                        const VkDeviceSize size = std::min<VkDeviceSize>(65536, lightsSize - done);
+                        const uint8_t* data = reinterpret_cast<const uint8_t*>(lights.data()) + done;
+                        if (done + size <= uploaded && std::memcmp(data, reinterpret_cast<const uint8_t*>(uploadedLights.data()) + done, size) == 0) {
+                            continue;
+                        }
+                        vkCmdUpdateBuffer(cmd, lightsSSBO->GetBuffer().Get(), done, size, data);
                     }
+                    uploadedLights = lights;
                 }
                 if (decalsDirty && decalsSSBO) {
                     std::vector<GpuDecal> upload = decalList;
@@ -1905,6 +1920,7 @@ namespace Fox {
                     std::vector<GpuDecal>(MAX_DECALS + 1));
                 decalsDirty = true;
 
+                uploadedLights.clear(); // A new buffer
                 // Room for more: lights of placements added later without a rebuild (AddLivePlacement)
                 std::vector<Fox::Graphics::Vulkan::Light> lightRoom = lights;
                 lightRoom.resize(lights.size() + LIVE_LIGHT_ROOM);
@@ -2467,6 +2483,13 @@ namespace Fox {
                 else {
                     s.refit = true;
                 }
+            }
+
+            size_t RayTracingScene::TakeShownQuads(size_t surface, size_t shown) {
+                EditableSurface& s = editableSurfaces[surface];
+                const size_t count = std::min(std::max(shown, s.shownQuads), static_cast<size_t>(s.vertexCount) / 4);
+                s.shownQuads = shown;
+                return count;
             }
 
             void RayTracingScene::UpdateSurfaceVertices(size_t surfaceIndex, uint32_t first, const Fox::Graphics::Vulkan::Vertex* data, uint32_t count) {

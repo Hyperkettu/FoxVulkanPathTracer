@@ -384,6 +384,10 @@ expensive, on GPUs with slower ray tracing, or for many paths per pixel.
   2 seconds. In my_yard the UI used to take 86 ms a frame (10 fps whatever the GPU did): every text read its font
   file again each frame, and the world canvases were drawn pixel by pixel on the main thread. Fonts now stay loaded,
   and canvas pictures are drawn on other threads, a row span at a time, and uploaded a frame later.
+  The enchanted forest took about 20 ms of CPU time a frame on a Ryzen 7 5800H and now takes about 6 ms: the water
+  is read back from memory the CPU caches, particles and swaying grass are worked out on several threads
+  (`Core/Parallel.h`, `ParallelRanges`: threads kept for the frame's work), only particles that show are uploaded, and
+  only lights that changed are worked out again.
 * **Auto** (the default) picks **Balanced** on laptop GPUs (a name with "Laptop"), integrated GPUs and GPUs with less
   than 10 GB of their own memory, and **Quality** on the others.
 * **The frame cap** keeps a laptop's GPU cooler, so it keeps its clocks: uncapped, an RTX 3070 Laptop reached 86 °C

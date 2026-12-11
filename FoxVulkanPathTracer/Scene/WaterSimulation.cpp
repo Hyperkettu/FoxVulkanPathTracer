@@ -356,8 +356,20 @@ namespace Fox {
 				const uint32_t uFaces = (grid.width + 1) * grid.depth;
 				const uint32_t vFaces = grid.width * (grid.depth + 1);
 				if (!readback[slot]) {
+					// In memory the CPU caches, where the GPU has such a kind: reading it back from the usual, write-combined
+					// kind took many milliseconds of every frame for a river
+					VkMemoryPropertyFlags kind = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+					const VkMemoryPropertyFlags cached = kind | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
+					VkPhysicalDeviceMemoryProperties memory{};
+					vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memory);
+					for (uint32_t i = 0; i < memory.memoryTypeCount; i++) {
+						if ((memory.memoryTypes[i].propertyFlags & cached) == cached) {
+							kind = cached;
+							break;
+						}
+					}
 					readback[slot] = std::make_unique<Fox::Graphics::Vulkan::Buffer>(device, physicalDevice, sizeof(float) * (cells + uFaces + vFaces + 1),
-						VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+						VK_BUFFER_USAGE_TRANSFER_DST_BIT, kind);
 				}
 				const VkBufferCopy copies[3] = {
 					{ 0, 0, sizeof(float) * cells },

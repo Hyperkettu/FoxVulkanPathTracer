@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <vulkan/vulkan.h>
 #include <vector>
@@ -241,6 +242,9 @@ namespace Fox {
                 SimulatedRange GetSimulatedRange(size_t surface) const;
                 // rebuild: built anew this frame (for geometry that moves too much to refit, e.g. particles)
                 void MarkSurfaceDeformed(size_t surface, bool rebuild = false);
+                // Particles: of the surface's quads, how many (the first ones) to write this frame when only the first
+                // shown show anything: these, and those to hide again that showed the last time
+                size_t TakeShownQuads(size_t surface, size_t shown);
                 // The buffers a simulation writes (valid after Build)
                 VkBuffer GetVertexStorageBuffer() const { return vertexSSBO ? vertexSSBO->GetBuffer().Get() : VK_NULL_HANDLE; }
                 VkBuffer GetBuildVertexBuffer() const { return vertexBuffers.empty() ? VK_NULL_HANDLE : vertexBuffers.back()->Get(); }
@@ -663,6 +667,7 @@ namespace Fox {
                     std::vector<glm::vec4> previousUpload;          // Previous positions to upload (UpdateSurfacePrevious)
                     bool refit = false;
                     bool rebuild = false;
+                    size_t shownQuads = SIZE_MAX; // Particles: quads that may show (TakeShownQuads); SIZE_MAX: any
                 };
                 std::vector<EditableSurface> editableSurfaces;
                 struct TextureUpdate {
@@ -741,6 +746,7 @@ namespace Fox {
                     // Its lights: entries [firstLight, firstLight + localLights.size()) of the light buffer
                     uint32_t firstLight = 0;
                     std::vector<Fox::Graphics::Vulkan::Light> localLights;
+                    bool lightsChanged = true; // They moved, or were shown, hidden or recoloured since they were last placed
 
                     std::vector<uint32_t> instances;  // Its TLAS instances
                     std::vector<uint32_t> masks;      // Their visibility masks while visible
@@ -778,7 +784,8 @@ namespace Fox {
                 std::vector<uint8_t> activeCells;
                 GridCullStats gridCullStats;
                 void ComputeRecordBounds(); // Records without bounds get them (while the vertices are still in memory)
-                bool lightsDirty = false;
+                std::atomic<bool> lightsDirty{ false }; // (SetLight: several threads at once, each its own lights)
+                std::vector<Fox::Graphics::Vulkan::Light> uploadedLights; // As the light buffer has them
                 uint32_t clutterInstances = 0; // Top level instances taken by instanced objects
                 size_t AddInstancedPlacement(size_t record, std::vector<glm::mat4> items, const std::string& name);
                 size_t livePlacements = 0; // Added by AddLivePlacement since the last rebuild
