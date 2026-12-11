@@ -378,6 +378,13 @@ expensive, on GPUs with slower ray tracing, or for many paths per pixel.
 | Laptop 30 fps | DLSS Performance (50 %); Ultra Performance (33 %) above 1200 display lines | 2 | 30 fps at most | On |
 | Laptop 25 fps | DLSS Ultra Performance (33 %) | 1 | 25 fps at most | On |
 
+* **Lighter on battery** (**Render > Lighter on Battery**, on by default; `"lighterOnBattery"` in `Settings/Render.json`):
+  unplugged, a laptop's GPU is held to a fraction of its power and memory speed (an RTX 3070 Laptop: 40 W instead of
+  115, its memory at 810 MHz instead of 7001), and the same picture takes 6 times as long. For as long as a laptop or
+  mid-range GPU runs on battery, the preset is turned down: the image is made at most 720 lines high and stretched to
+  the window, with DLSS Performance (or the preset's own, if lower), at most 2 bounces, 60 fps at most and the wind's
+  level of detail. Plugged in or out, it changes within 2 seconds. The falling ball scene on battery, in Balanced:
+  20 -> 52 fps at 1920x1080, 11 -> 49 at 2560x1500.
 * **Laptop 30 fps and Laptop 25 fps** are for keeping a laptop cool and quiet: the GPU rests for a larger part of
   each frame. Laptop 25 fps also renders a ninth of the pixels and traces one bounce.
 * **CPU time:** `FOX_CPU_PROFILE=1` prints where each frame's CPU time goes (UI, scene update, command recording) every
@@ -1361,7 +1368,7 @@ with Q (an overlap).
 The ground is the terrain (a 512 x 512 height field resampled from it) or the ground plane. Mass comes from
 **Density** and the shape's volume unless **Mass** is set; friction, bounciness and damping are per body;
 **Continuous collision** sweeps fast, small bodies so they do not pass through others. Steps are a fixed 1/60 s
-(at most four a frame), on Jolt's job system threads.
+(at most seven a frame: down to 10 fps it keeps up), on Jolt's job system threads.
 
 **Water**: a dynamic body that **Floats** is lifted by the water it displaces (the plane of the surface under it,
 tilted with the waves), slowed by **Water drag** and carried by the flow. Its buoyancy is water's density over its

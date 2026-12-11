@@ -1005,6 +1005,8 @@ namespace Fox {
 					shell.Add(label, [this, p] { Defer([this, p] { SetRenderPreset(p); }); }, "", true, preset == p ? 1 : 0,
 						"render speed laptop bounces frame cap fps");
 				}
+				shell.Add("Render/Lighter on Battery", [this] { Defer([this] { lighterOnBattery = !lighterOnBattery; SaveRenderSettings(); UpdateBatteryMode(true); }); }, "",
+					modestGpu, lighterOnBattery ? 1 : 0, "laptop power unplugged charger saver performance fps");
 				for (RenderPipeline p : { RenderPipeline::RealTime, RenderPipeline::Hybrid }) {
 					shell.Add(std::string("Render/Pipeline/") + PipelineName(p), [this, p] { Defer([this, p] { SetRenderPipeline(p); }); }, "", true,
 						renderPipeline == p ? 1 : 0, "path tracing hybrid nanite lumen raster rasterize visibility buffer pipeline");
@@ -1075,10 +1077,10 @@ namespace Fox {
 				cpuAverage /= static_cast<float>(cpuHistory.size());
 				ImGui::Text("%s", gpuName.c_str());
 				ImGui::Text("GPU %.2f ms busy   |   frame %.2f ms (%.0f fps)", gpu, cpuAverage, cpuAverage > 0.0f ? 1000.0f / cpuAverage : 0.0f);
-				ImGui::TextDisabled("%ux%u -> %ux%u, %s, %s, %u spp, %u bounces, preset %s%s",
+				ImGui::TextDisabled("%ux%u -> %ux%u, %s, %s, %u spp, %u bounces, preset %s%s%s",
 					gbuffer->extent.width, gbuffer->extent.height, capabilities.currentExtent.width, capabilities.currentExtent.height,
 					denoisers[activeDenoiser]->GetName(), RayTracing::UpscalingModeName(upscalingMode), samplesPerPixel, maxBounces,
-					PresetName(EffectivePreset()), vsync ? ", vsync" : "");
+					PresetName(EffectivePreset()), batteryMode ? " (lighter: on battery)" : "", vsync ? ", vsync" : "");
 
 				if (profiler && profiler->IsSupported()) {
 					const std::vector<float> history = profiler->GetHistory();

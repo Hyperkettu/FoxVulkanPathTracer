@@ -686,17 +686,15 @@ namespace Fox {
 			}
 
 			void VulkanRHI::CreateGBuffer() {
-				const VkExtent2D displayExtent = capabilities.currentExtent;
-
 				// Until the user picks a mode (U), the render preset's
 				if (!presetLoaded) {
 					LoadRenderSettings();
 				}
 				if (!upscalingModeChosenByUser) {
-					upscalingMode = SettingsOf(EffectivePreset()).upscaling;
+					upscalingMode = CurrentSettings().upscaling;
 				}
 
-				gbuffer = std::make_unique<RayTracing::GBuffer>(deviceContext, RayTracing::RenderExtentFor(displayExtent, upscalingMode));
+				gbuffer = std::make_unique<RayTracing::GBuffer>(deviceContext, RayTracing::RenderExtentFor(ImageExtent(), upscalingMode));
 				ResetHistory();
 			}
 
@@ -746,6 +744,54 @@ namespace Fox {
 				}
 			}
 
+			VulkanRHI::PresetSettings VulkanRHI::CurrentSettings() const {
+				PresetSettings settings = SettingsOf(EffectivePreset());
+				if (batteryMode) {
+					using Mode = RayTracing::UpscalingMode;
+					if (settings.upscaling != Mode::UltraPerformance) {
+						settings.upscaling = Mode::Performance;
+					}
+					settings.bounces = std::min(settings.bounces, 2u);
+					settings.frameCap = settings.frameCap > 0.0f ? std::min(settings.frameCap, 60.0f) : 60.0f;
+					settings.windLevelOfDetail = true;
+				}
+				return settings;
+			}
+
+			bool VulkanRHI::WantsBatteryMode() const {
+				// (Laptop and mid-range GPUs: a desktop's uninterruptible power supply is a battery too)
+				return lighterOnBattery && modestGpu && SDL_GetPowerInfo(nullptr, nullptr) == SDL_POWERSTATE_ON_BATTERY;
+			}
+
+			VkExtent2D VulkanRHI::ImageExtent() const {
+				VkExtent2D extent = capabilities.currentExtent;
+				if (batteryMode && extent.height > BATTERY_LINES) {
+					extent.width = std::max(static_cast<uint32_t>(static_cast<uint64_t>(extent.width) * BATTERY_LINES / extent.height), 1u);
+					extent.height = BATTERY_LINES;
+				}
+				return extent;
+			}
+
+			void VulkanRHI::UpdateBatteryMode(bool force) {
+				const auto now = std::chrono::steady_clock::now();
+				if (!force && now - batteryChecked < std::chrono::seconds(2)) {
+					return;
+				}
+				batteryChecked = now;
+				const bool wanted = WantsBatteryMode();
+				if (wanted == batteryMode) {
+					return;
+				}
+				batteryMode = wanted;
+				const PresetSettings settings = CurrentSettings();
+				ApplyPresetSettings(settings);
+				vkDeviceWaitIdle(device); // The G-buffer and the denoisers' images are about to be replaced
+				CreateGBuffer();
+				BindGBuffer();
+				std::cout << (batteryMode ? "On battery: lighter rendering" : "Battery mode off: the preset's rendering again") << " ("
+					<< gbuffer->extent.width << "x" << gbuffer->extent.height << " -> " << ImageExtent().width << "x" << ImageExtent().height << ")\n";
+			}
+
 			void VulkanRHI::LoadRenderSettings() {
 				presetLoaded = true;
 				try {
@@ -761,6 +807,7 @@ namespace Fox {
 							if (pipeline == PipelineName(p)) renderPipeline = p;
 						}
 						screenTraces = j.value("screenTraces", true);
+						lighterOnBattery = j.value("lighterOnBattery", true);
 						occlusionCulling = j.value("occlusionCulling", true);
 						rasterLod = j.value("rasterLod", true);
 						softwareRaster = j.value("softwareRaster", true);
@@ -769,7 +816,9 @@ namespace Fox {
 				catch (const std::exception& e) {
 					std::cout << "Settings/Render.json: " << e.what() << "\n";
 				}
-				const PresetSettings settings = SettingsOf(EffectivePreset());
+				batteryMode = WantsBatteryMode();
+				batteryChecked = std::chrono::steady_clock::now();
+				const PresetSettings settings = CurrentSettings();
 				ApplyPresetSettings(settings);
 				std::cout << "Render pipeline: " << PipelineName(renderPipeline)
 					<< (renderPipeline == RenderPipeline::Hybrid ? (screenTraces ? " (screen traces on)" : " (screen traces off)") : "") << "\n";
@@ -796,7 +845,7 @@ namespace Fox {
 					std::filesystem::create_directories("Settings");
 					std::ofstream out("Settings/Render.json");
 					out << nlohmann::json{ { "preset", PresetName(preset) }, { "pipeline", PipelineName(renderPipeline) },
-						{ "screenTraces", screenTraces }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
+						{ "screenTraces", screenTraces }, { "lighterOnBattery", lighterOnBattery }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
  							{ "softwareRaster", softwareRaster } }.dump(2) << "\n";
 				}
 				catch (const std::exception& e) {
@@ -862,7 +911,7 @@ if (!gbuffer) {
 			void VulkanRHI::SetRenderPreset(RenderPreset newPreset) {
 				preset = newPreset;
 				SaveRenderSettings();
-				const PresetSettings settings = SettingsOf(EffectivePreset());
+				const PresetSettings settings = CurrentSettings();
 				ApplyPresetSettings(settings);
 				std::cout << "Render preset: " << PresetName(preset) << (preset == RenderPreset::Auto ? std::string(" (") + PresetName(EffectivePreset()) + ")" : "")
 					<< " - " << settings.bounces << " bounces";
@@ -981,7 +1030,7 @@ if (!gbuffer) {
 
 				// A denoiser that cannot work at this size (DLSS: its feature is made here, and an old driver refuses it)
 				// leaves the list; the others carry on, so the renderer still starts
-				const RayTracing::OutputSettings output{ capabilities.currentExtent, upscalingMode };
+				const RayTracing::OutputSettings output{ ImageExtent(), upscalingMode };
 				for (size_t i = 0; i < denoisers.size();) {
 					try {
 						denoisers[i]->Resize(*gbuffer, output);
@@ -1160,9 +1209,14 @@ if (!gbuffer) {
 			}
 
 			void VulkanRHI::Render(float deltaTime) {
-				// Nothing to draw into while the window is minimized
+				// Nothing to draw into while the window is minimized: it is looked at again until it is restored (nothing
+				// else says when), resting in between rather than keeping a core busy
 				if (capabilities.currentExtent.width == 0 || capabilities.currentExtent.height == 0) {
-					return;
+					Resize(0, 0);
+					if (capabilities.currentExtent.width == 0 || capabilities.currentExtent.height == 0) {
+						std::this_thread::sleep_for(std::chrono::milliseconds(20));
+						return;
+					}
 				}
 
 				// A published game plays from its first frame
@@ -1178,6 +1232,7 @@ if (!gbuffer) {
 
 				// Menu commands of the previous frame that replace rendering resources (as their keys do)
 				RunDeferredCommands();
+				UpdateBatteryMode(); // The charger plugged in, or out
 
 				HandleCameraInput(deltaTime);
 				UpdateWindowTitle(deltaTime);
@@ -1439,7 +1494,7 @@ if (!gbuffer) {
 						static_cast<float>(capabilities.currentExtent.width) / std::max(static_cast<float>(capabilities.currentExtent.height), 1.0f));
 					raytracingScene->UpdateViewObjects();
 					// The preset's (the scene may be newer than the settings)
-					raytracingScene->SetWindLevelOfDetail(SettingsOf(EffectivePreset()).windLevelOfDetail);
+					raytracingScene->SetWindLevelOfDetail(CurrentSettings().windLevelOfDetail);
 				}
 
 				// Objects moved since the last frame: acceleration structure, lights, motion (timed as "scene": skinning,

@@ -565,8 +565,9 @@ namespace Fox {
 		}
 
 		int PhysicsWorld::Step(float deltaTime, const std::function<void(float)>& beforeStep) {
-			// A long frame (a hitch, the scene rebuilding) is not caught up on: at most 4 steps a frame
-			impl->accumulated = std::min(impl->accumulated + std::max(deltaTime, 0.0f), 4.0f * STEP);
+			// A long frame (a hitch, the scene rebuilding) is not caught up on: at most 7 steps a frame. Enough for the
+			// longest frame time there is (Application::Run: 0.1 s), so down to 10 fps things fall as fast as they should
+			impl->accumulated = std::min(impl->accumulated + std::max(deltaTime, 0.0f), 7.0f * STEP);
 			int steps = 0;
 			while (impl->accumulated >= STEP) {
 				if (beforeStep) {

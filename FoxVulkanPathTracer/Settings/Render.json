@@ -1,7 +1,7 @@
 {
   "occlusionCulling": true,
   "pipeline": "Real-time path-tracing",
-  "preset": "Quality",
+  "preset": "Balanced",
   "rasterLod": true,
   "screenTraces": true,
   "softwareRaster": true

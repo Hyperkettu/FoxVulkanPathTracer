@@ -1,0 +1,521 @@
+{
+  "activeCameraPath": -1,
+  "camera": {
+    "position": [
+      32.48678,
+      1.5370424,
+      9.761998
+    ],
+    "target": [
+      32.25488,
+      1.4159455,
+      8.796825
+    ]
+  },
+  "cameraPaths": [],
+  "cutscenes": [],
+  "entities": [
+    {
+      "active": true,
+      "components": {
+        "light": {
+          "angularRadius": 1.2,
+          "color": [
+            1.0,
+            0.58,
+            0.3
+          ],
+          "enabled": true,
+          "intensity": 18.0,
+          "type": "directional"
+        },
+        "transform": {
+          "position": [
+            0.0,
+            20.0,
+            0.0
+          ],
+          "rotation": [
+            -24.668852,
+            58.963863,
+            -14.094705
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Sun",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "mesh": {
+          "enabled": true,
+          "material": {
+            "attenuationColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "attenuationDistance": 0.0,
+            "color": [
+              0.85,
+              0.85,
+              0.85
+            ],
+            "emission": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissionMap": "",
+            "emissionStrength": 0.0,
+            "ior": 1.5,
+            "metallic": 0.0,
+            "roughness": 0.4,
+            "transmission": 0.0
+          },
+          "radius": 1.0,
+          "type": "sphere"
+        },
+        "physics": {
+          "angularDamping": 0.05,
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "continuous": false,
+          "density": 500.0,
+          "enabled": true,
+          "floats": true,
+          "friction": 0.5,
+          "halfExtents": [
+            0.5,
+            0.5,
+            0.5
+          ],
+          "halfHeight": 0.5,
+          "layer": 0,
+          "linearDamping": 0.05,
+          "mass": 0.0,
+          "motion": 1,
+          "radius": 0.5,
+          "restitution": 0.34,
+          "shape": 0,
+          "trigger": false,
+          "waterDrag": 0.5
+        },
+        "transform": {
+          "position": [
+            31.137201,
+            2.1155784,
+            5.6854186
+          ],
+          "rotation": [
+            0.0,
+            -0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Ball",
+      "parent": -1
+    }
+  ],
+  "environment": {
+    "clouds": {
+      "albedo": 0.98,
+      "anisotropy": 0.7,
+      "bottom": 250.0,
+      "coverage": 0.5,
+      "density": 0.05,
+      "enabled": false,
+      "shadows": true,
+      "size": 700.0,
+      "top": 700.0,
+      "wind": [
+        8.0,
+        0.0,
+        3.0
+      ]
+    },
+    "cullingGrid": {
+      "cellSizeX": 32.0,
+      "cellSizeZ": 32.0,
+      "columns": 16,
+      "enabled": false,
+      "keepOutside": true,
+      "margin": 1,
+      "mode": 0,
+      "originX": -256.0,
+      "originZ": -256.0,
+      "player": "Player",
+      "rows": 16,
+      "show": true,
+      "viewDistance": 300.0
+    },
+    "cursor": {
+      "hotspotX": 0,
+      "hotspotY": 0,
+      "image": "",
+      "scaleWithUI": true,
+      "size": 32.0
+    },
+    "environmentIntensity": 1.0,
+    "environmentMap": "Textures/environment_map.hdr",
+    "fog": {
+      "anisotropy": 0.6,
+      "baseHeight": -3.73,
+      "color": [
+        0.92,
+        0.92,
+        0.92
+      ],
+      "density": 0.02,
+      "enabled": false,
+      "falloff": 0.08
+    },
+    "ground": true,
+    "groundHeight": -3.73,
+    "groundMaterial": {
+      "attenuationColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "attenuationDistance": 0.0,
+      "color": [
+        0.07,
+        0.07,
+        0.08
+      ],
+      "emission": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionMap": "",
+      "emissionStrength": 0.0,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "roughness": 0.12,
+      "transmission": 0.0
+    },
+    "image": {
+      "bloom": 0.0,
+      "brightness": 0.0,
+      "contrast": 1.0,
+      "exposure": 0.0,
+      "saturation": 1.0
+    },
+    "layers": {
+      "collides": [
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535
+      ],
+      "names": [
+        "Default",
+        "Ground",
+        "Player",
+        "Enemy",
+        "Projectile",
+        "Trigger",
+        "Debris",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "terrain": true,
+    "timeOfDay": {
+      "dayLength": 1200.0,
+      "dayOfYear": 100,
+      "enabled": false,
+      "hour": 10.0,
+      "latitude": 45.0,
+      "moonColor": [
+        0.55,
+        0.68,
+        1.0
+      ],
+      "moonIntensity": 0.35,
+      "nightExposure": 1.5,
+      "nightSky": 0.03,
+      "nightTint": [
+        0.35,
+        0.48,
+        1.0
+      ],
+      "north": 0.0,
+      "runInEditor": false,
+      "sun": "Sun",
+      "sunColor": [
+        1.0,
+        0.95,
+        0.88
+      ],
+      "sunIntensity": 18.0,
+      "twilightTint": [
+        1.0,
+        0.62,
+        0.42
+      ]
+    },
+    "ui": {
+      "match": 0.5,
+      "referenceHeight": 1080.0,
+      "referenceWidth": 1920.0
+    },
+    "windDirection": 19.3
+  },
+  "terrain": {
+    "blend": "Scenes/fallingball.terrain-blend.png",
+    "blendMaps": [
+      "Scenes/fallingball.terrain-blend.png",
+      "Scenes/fallingball.terrain-blend-2.png",
+      "Scenes/fallingball.terrain-blend-3.png"
+    ],
+    "blendResolution": 1024,
+    "blendSoftness": 0.15,
+    "heights": "Scenes/fallingball.terrain-heights.bin",
+    "layers": [
+      {
+        "albedo": "Textures/terrain/grasss/albedo.png",
+        "height": "Textures/terrain/grasss/displacement.png",
+        "metallic": "Textures/terrain/grasss/metallic.png",
+        "name": "Grass",
+        "normal": "Textures/terrain/grasss/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/grasss/ao.png",
+        "roughness": "Textures/terrain/grasss/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 2.5,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "albedo": "Textures/terrain/rocky/albedo.png",
+        "height": "Textures/terrain/rocky/displacement.png",
+        "metallic": "Textures/terrain/rocky/metallic.png",
+        "name": "Rock",
+        "normal": "Textures/terrain/rocky/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/rocky/ao.png",
+        "roughness": "Textures/terrain/rocky/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 4.0,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "albedo": "Textures/terrain/badland/albedo.png",
+        "height": "Textures/terrain/badland/displacement.png",
+        "metallic": "Textures/terrain/badland/metallic.png",
+        "name": "Badland",
+        "normal": "Textures/terrain/badland/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/badland/ao.png",
+        "roughness": "Textures/terrain/badland/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 4.0,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "albedo": "Textures/terrain/bumpy/albedo.png",
+        "height": "Textures/terrain/bumpy/displacement.png",
+        "metallic": "Textures/terrain/bumpy/metallic.png",
+        "name": "Bumpy ground",
+        "normal": "Textures/terrain/bumpy/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/bumpy/ao.png",
+        "roughness": "Textures/terrain/bumpy/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 3.0,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "albedo": "Textures/terrain/elengant-stone/albedo.png",
+        "height": "Textures/terrain/elengant-stone/displacement.png",
+        "metallic": "Textures/terrain/elengant-stone/metallic.png",
+        "name": "Elengant stone",
+        "normal": "Textures/terrain/elengant-stone/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/elengant-stone/ao.png",
+        "roughness": "Textures/terrain/elengant-stone/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 3.0,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "albedo": "Textures/terrain/gold/albedo.png",
+        "height": "Textures/terrain/gold/displacement.png",
+        "metallic": "Textures/terrain/gold/metallic.png",
+        "name": "Gold",
+        "normal": "Textures/terrain/gold/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/gold/ao.png",
+        "roughness": "Textures/terrain/gold/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 3.0,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "albedo": "Textures/terrain/mud/albedo.png",
+        "height": "Textures/terrain/mud/displacement.png",
+        "metallic": "Textures/terrain/mud/metallic.png",
+        "name": "Mud",
+        "normal": "Textures/terrain/mud/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/mud/ao.png",
+        "roughness": "Textures/terrain/mud/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 3.0,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "albedo": "Textures/terrain/ravine-rock/albedo.png",
+        "height": "Textures/terrain/ravine-rock/displacement.png",
+        "metallic": "Textures/terrain/ravine-rock/metallic.png",
+        "name": "Ravine rock",
+        "normal": "Textures/terrain/ravine-rock/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/ravine-rock/ao.png",
+        "roughness": "Textures/terrain/ravine-rock/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 3.0,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "albedo": "Textures/terrain/sand/albedo.png",
+        "height": "Textures/terrain/sand/displacement.png",
+        "metallic": "Textures/terrain/sand/metallic.png",
+        "name": "Sand",
+        "normal": "Textures/terrain/sand/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/sand/ao.png",
+        "roughness": "Textures/terrain/sand/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 3.0,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "albedo": "Textures/terrain/wasteland/albedo.png",
+        "height": "Textures/terrain/wasteland/displacement.png",
+        "metallic": "Textures/terrain/wasteland/metallic.png",
+        "name": "Wasteland",
+        "normal": "Textures/terrain/wasteland/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/wasteland/ao.png",
+        "roughness": "Textures/terrain/wasteland/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 3.0,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      {
+        "albedo": "Textures/terrain/wedged-cobblestone/albedo.png",
+        "height": "Textures/terrain/wedged-cobblestone/displacement.png",
+        "metallic": "Textures/terrain/wedged-cobblestone/metallic.png",
+        "name": "Wedged cobblestone",
+        "normal": "Textures/terrain/wedged-cobblestone/normal.png",
+        "normalGreenUp": true,
+        "normalStrength": 1.0,
+        "occlusion": "Textures/terrain/wedged-cobblestone/ao.png",
+        "roughness": "Textures/terrain/wedged-cobblestone/roughness.png",
+        "roughnessScale": 1.0,
+        "tiling": 3.0,
+        "tint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    ],
+    "position": [
+      0.0,
+      -3.73,
+      0.0
+    ],
+    "resolution": 513,
+    "size": 400.0
+  },
+  "treeAssets": [],
+  "version": 4
+}

@@ -125,6 +125,17 @@ namespace Fox {
 				bool modestGpu = false;      // A laptop or mid-range GPU (Auto: Balanced)
 				RenderPreset EffectivePreset() const;
 				PresetSettings SettingsOf(RenderPreset preset) const;
+				PresetSettings CurrentSettings() const; // The preset's, lighter while on battery
+
+				// Lighter on battery (Render > Lighter on Battery): a laptop's GPU, unplugged, has a fraction of its power and
+				// memory speed, so the preset is turned down for as long as it is
+				static constexpr uint32_t BATTERY_LINES = 720; // The image's height at most; the window shows it stretched
+				bool lighterOnBattery = true;
+				bool batteryMode = false;
+				std::chrono::steady_clock::time_point batteryChecked{};
+				bool WantsBatteryMode() const;
+				void UpdateBatteryMode(bool force = false);
+				VkExtent2D ImageExtent() const; // The upscaled image's size: the window's, or smaller on battery
 				void LoadRenderSettings();
 				void SaveRenderSettings() const;
 				// Picks a preset: its resolution (unless the user picked one since: U), bounces and frame cap
