@@ -74,7 +74,7 @@
     },
     "mesh": {
      "type": "model",
-     "file": "Models/Hyperfox_character_enhanced.glb",
+     "file": "Models/Hyperfox_character_enhanced_light.glb",
      "enabled": true,
      "displacement": false
     },

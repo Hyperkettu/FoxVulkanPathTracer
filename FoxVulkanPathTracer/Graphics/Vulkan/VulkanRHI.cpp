@@ -763,6 +763,16 @@ namespace Fox {
 					settings.frameCap = settings.frameCap > 0.0f ? std::min(settings.frameCap, 60.0f) : 60.0f;
 					settings.windLevelOfDetail = true;
 				}
+				if (hotLevel >= 1) {
+					settings.bounces = std::max(settings.bounces, 2u) - 1;
+				}
+				if (hotLevel >= 2) {
+					settings.frameCap *= 5.0f / 6.0f;
+				}
+				if (hotLevel >= 3) {
+					using Mode = RayTracing::UpscalingMode;
+					settings.upscaling = static_cast<Mode>(std::min(static_cast<int>(settings.upscaling) + 1, static_cast<int>(Mode::UltraPerformance)));
+				}
 				return settings;
 			}
 
@@ -800,6 +810,60 @@ namespace Fox {
 					<< gbuffer->extent.width << "x" << gbuffer->extent.height << " -> " << ImageExtent().width << "x" << ImageExtent().height << ")\n";
 			}
 
+			void VulkanRHI::SetHotLevel(int level) {
+				hotTime = coolTime = stallTime = 0.0f;
+				if (level == hotLevel) {
+					return;
+				}
+				const PresetSettings before = CurrentSettings();
+				hotLevel = level;
+				const PresetSettings settings = CurrentSettings();
+				ApplyPresetSettings(settings);
+				if (settings.upscaling != before.upscaling && !upscalingModeChosenByUser) {
+					vkDeviceWaitIdle(device); // The G-buffer and the denoisers' images are about to be replaced
+					CreateGBuffer();
+					BindGBuffer();
+				}
+				std::cout << "Lighter when hot: step " << hotLevel << " of " << HOT_LEVELS << " (" << settings.bounces << " bounces, "
+					<< gbuffer->extent.width << "x" << gbuffer->extent.height << ", " << settings.frameCap << " fps at most)\n";
+			}
+
+			void VulkanRHI::UpdateHotMode(float deltaTime) {
+				const float cap = SettingsOf(EffectivePreset()).frameCap;
+				if (!lighterWhenHot || !modestGpu || cap <= 0.0f) {
+					SetHotLevel(0);
+					return;
+				}
+				const float gpu = raytracingScene && raytracingScene->gpuTime ? raytracingScene->gpuTime("") : 0.0f;
+				if (gpu <= 0.0f) {
+					return;
+				}
+				const float step = std::min(deltaTime, 0.25f);
+				// Suddenly over the preset's whole frame: the driver has slowed the GPU down hard. All the way at once, and for
+				// minutes, as it happens again as soon as the GPU is back at its limit
+				const bool sudden = gpu * cap > 1000.0f && gpu * frameCap / 1000.0f > gpuLoad * 1.4f;
+				stallTime = sudden ? stallTime + step : 0.0f;
+				const bool stalled = (stallTime > 0.4f && gpuLoad > 0.4f) || gpuLoad > 1.1f;
+				// A single slow frame counts for little
+				gpuLoad += (std::min(gpu * frameCap / 1000.0f, 1.5f) - gpuLoad) * std::min(step, 1.0f);
+				hotTime = gpuLoad > 0.75f ? hotTime + step : 0.0f;
+				coolTime = gpuLoad < 0.5f ? coolTime + step : 0.0f;
+				if ((hotTime > 4.0f || stalled) && hotLevel < HOT_LEVELS) {
+					if (wentBack) {
+						coolWait = std::min(coolWait * 2.0f, 480.0f);
+					}
+					if (stalled) {
+						coolWait = std::max(coolWait, 240.0f);
+					}
+					wentBack = false;
+					SetHotLevel(stalled ? HOT_LEVELS : hotLevel + 1);
+				}
+				else if (coolTime > coolWait && hotLevel > 0) { // Slowly: a change shows, and it may heat up again
+					wentBack = true;
+					SetHotLevel(hotLevel - 1);
+				}
+			}
+
 			void VulkanRHI::LoadRenderSettings() {
 				presetLoaded = true;
 				try {
@@ -816,6 +880,7 @@ namespace Fox {
 						}
 						screenTraces = j.value("screenTraces", true);
 						lighterOnBattery = j.value("lighterOnBattery", true);
+						lighterWhenHot = j.value("lighterWhenHot", true);
 						highQualityWater = j.value("highQualityWater", false);
 						occlusionCulling = j.value("occlusionCulling", true);
 						rasterLod = j.value("rasterLod", true);
@@ -854,7 +919,7 @@ namespace Fox {
 					std::filesystem::create_directories("Settings");
 					std::ofstream out("Settings/Render.json");
 					out << nlohmann::json{ { "preset", PresetName(preset) }, { "pipeline", PipelineName(renderPipeline) },
-						{ "screenTraces", screenTraces }, { "lighterOnBattery", lighterOnBattery }, { "highQualityWater", highQualityWater }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
+						{ "screenTraces", screenTraces }, { "lighterOnBattery", lighterOnBattery }, { "lighterWhenHot", lighterWhenHot }, { "highQualityWater", highQualityWater }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
  							{ "softwareRaster", softwareRaster } }.dump(2) << "\n";
 				}
 				catch (const std::exception& e) {
@@ -919,6 +984,10 @@ if (!gbuffer) {
 
 			void VulkanRHI::SetRenderPreset(RenderPreset newPreset) {
 				preset = newPreset;
+				hotLevel = 0; // From the top
+				hotTime = coolTime = gpuLoad = 0.0f;
+				coolWait = 30.0f;
+				wentBack = false;
 				SaveRenderSettings();
 				const PresetSettings settings = CurrentSettings();
 				ApplyPresetSettings(settings);
@@ -1242,6 +1311,7 @@ if (!gbuffer) {
 				// Menu commands of the previous frame that replace rendering resources (as their keys do)
 				RunDeferredCommands();
 				UpdateBatteryMode(); // The charger plugged in, or out
+				UpdateHotMode(deltaTime);
 
 				HandleCameraInput(deltaTime);
 				UpdateWindowTitle(deltaTime);

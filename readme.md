@@ -385,6 +385,11 @@ expensive, on GPUs with slower ray tracing, or for many paths per pixel.
   the window, with DLSS Performance (or the preset's own, if lower), at most 2 bounces, 60 fps at most and the wind's
   level of detail. Plugged in or out, it changes within 2 seconds. The falling ball scene on battery, in Balanced:
   20 -> 52 fps at 1920x1080, 11 -> 49 at 2560x1500.
+* **Lighter when hot** (**Render > Lighter When Hot**, on by default; `"lighterWhenHot"` in `Settings/Render.json`):
+  at its 87 °C limit, an RTX 3070 Laptop's driver drops the memory clock to 810 MHz for seconds, and a 37 ms frame takes
+  207 ms. On a laptop or mid-range GPU with a frame-capped preset, when a frame takes the GPU over 75 % of its time for
+  4 seconds, the preset goes down a step: one bounce less, then five sixths of the frame rate, then the next lower
+  resolution. After a sudden stall, all the way. With room to spare it goes back up.
 * **Laptop 30 fps and Laptop 25 fps** are for keeping a laptop cool and quiet: the GPU rests for a larger part of
   each frame. Laptop 25 fps also renders a ninth of the pixels and traces one bounce.
 * **CPU time:** `FOX_CPU_PROFILE=1` prints where each frame's CPU time goes (UI, scene update, command recording) every

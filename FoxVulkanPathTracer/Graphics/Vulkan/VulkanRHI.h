@@ -139,6 +139,21 @@ namespace Fox {
 				std::chrono::steady_clock::time_point batteryChecked{};
 				bool WantsBatteryMode() const;
 				void UpdateBatteryMode(bool force = false);
+				// Lighter when hot (Render > Lighter When Hot): a laptop GPU near full load heats up and slows down, and at its
+				// temperature limit the driver drops its memory clock for seconds at a time (an RTX 3070 Laptop: frames of
+				// 200 ms). Under a frame cap, the preset is turned down a step at a time while a frame takes the GPU most of
+				// the time it has, and back up when there is plenty to spare: the GPU keeps resting between frames
+				static constexpr int HOT_LEVELS = 3; // One bounce less; a lower frame cap; a lower resolution
+				bool lighterWhenHot = true;
+				int hotLevel = 0;
+				float gpuLoad = 0.0f;        // Smoothed: the GPU's time for a frame, of what the frame cap gives it
+				float hotTime = 0.0f;        // Seconds it has been too high...
+				float stallTime = 0.0f;      // Seconds of frames suddenly over the whole frame's time
+				float coolTime = 0.0f;       // ...or low enough
+				float coolWait = 30.0f;      // How long it has to be, longer each time going back up did not last
+				bool wentBack = false;       // The last step was back up
+				void UpdateHotMode(float deltaTime);
+				void SetHotLevel(int level);
 				VkExtent2D ImageExtent() const; // The upscaled image's size: the window's, or smaller on battery
 				void LoadRenderSettings();
 				void SaveRenderSettings() const;

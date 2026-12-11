@@ -1009,6 +1009,8 @@ namespace Fox {
 					true, highQualityWater ? 1 : 0, "water lake river reflection refraction ripples waves quality performance");
 				shell.Add("Render/Lighter on Battery", [this] { Defer([this] { lighterOnBattery = !lighterOnBattery; SaveRenderSettings(); UpdateBatteryMode(true); }); }, "",
 					modestGpu, lighterOnBattery ? 1 : 0, "laptop power unplugged charger saver performance fps");
+				shell.Add("Render/Lighter When Hot", [this] { lighterWhenHot = !lighterWhenHot; SaveRenderSettings(); }, "",
+					modestGpu, lighterWhenHot ? 1 : 0, "laptop heat thermal throttle temperature cool spike performance fps");
 				for (RenderPipeline p : { RenderPipeline::RealTime, RenderPipeline::Hybrid }) {
 					shell.Add(std::string("Render/Pipeline/") + PipelineName(p), [this, p] { Defer([this, p] { SetRenderPipeline(p); }); }, "", true,
 						renderPipeline == p ? 1 : 0, "path tracing hybrid nanite lumen raster rasterize visibility buffer pipeline");
