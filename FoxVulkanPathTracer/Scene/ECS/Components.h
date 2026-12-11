@@ -382,6 +382,7 @@ namespace Fox {
 			glm::vec3 color{ 0.62f, 0.85f, 0.86f }; // What white light is tinted to after `clarity` metres in it
 			float clarity = 3.0f;                   // Metres
 			float roughness = 0.02f;
+			float waves = 1.0f;       // Strength of the waves a metre long and longer that move its surface
 			float ripples = 1.0f;     // Strength of the wind's ripples finer than the simulation (shading)
 
 			// Its motion

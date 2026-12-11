@@ -562,7 +562,7 @@ namespace Fox {
 				json WaterToJson(const Fox::Scene::WaterComponent& water) {
 					return {
 						{ "enabled", water.enabled }, { "size", water.size }, { "cellSize", water.cellSize },
-						{ "color", water.color }, { "clarity", water.clarity }, { "roughness", water.roughness }, { "ripples", water.ripples },
+						{ "color", water.color }, { "clarity", water.clarity }, { "roughness", water.roughness }, { "ripples", water.ripples }, { "waves", water.waves },
 						{ "viscosity", water.viscosity }, { "friction", water.friction },
 						{ "windSpeed", water.windSpeed }, { "windDirection", water.windDirection }, { "gust", water.gust },
 						{ "rain", water.rain }, { "dropSize", water.dropSize }, { "dropStrength", water.dropStrength },
@@ -583,6 +583,7 @@ namespace Fox {
 					water.clarity = j.value("clarity", water.clarity);
 					water.roughness = j.value("roughness", water.roughness);
 					water.ripples = j.value("ripples", water.ripples);
+					water.waves = j.value("waves", water.waves);
 					water.viscosity = j.value("viscosity", water.viscosity);
 					water.friction = j.value("friction", water.friction);
 					water.windSpeed = j.value("windSpeed", water.windSpeed);

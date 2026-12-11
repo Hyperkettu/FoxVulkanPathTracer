@@ -753,7 +753,7 @@ placed): it fills hollows, runs down slopes and leaves dry land dry, so the shor
 ground. On flat ground it stands as a sheet whose edges show; in a terrain basin it makes a lake.
 
 **Motion** (`Scene/WaterSimulation`, `Shaders/water.slang`): the shallow water equations, the Navier-Stokes equations
-averaged over the depth, on a staggered grid on the GPU. Each step the velocity is carried along by itself
+averaged over the depth, on a staggered grid on the GPU. Waves the wind raises are added to it (below). Each step the velocity is carried along by itself
 (semi-Lagrangian advection), spread by viscosity, pushed down the slope of the surface by gravity (the pressure
 term), slowed by bed friction and driven by the wind's stress; then each cell's depth changes by what flows in and
 out, with each cell's outflow limited to what it holds. Steps are small enough for waves (sqrt(g h)) to cross at most
@@ -761,27 +761,38 @@ a third of a cell, so a frame takes a few. The grid's edges are walls. Rain drop
 mode (with **Splash where clicked** on) add dips with a ring around them, which the water carries away as waves. The
 volume is read back every second and what rounding took is put back, so the water level holds.
 
+**Waves** (`WaterSwell` in `Shaders/water_waves.slang`): shallow water equations move every wave at one speed and make
+no wind waves themselves, so a sum of them is added to the mesh: from a little over a metre (what the cells can show)
+to several metres with more wind (at most a fifth of the water's size), around the wind's direction, each at its own
+speed (omega^2 = g k). They grow steeper with the wind, flatten in the shallows, ride on the current, and floating
+bodies bob on them. **Gusts** (cat's paws) are ruffled patches running over the water with the wind, which show its
+movement from afar.
+
 **Current** (a river): with **Flows** on, the water is held **Rise** above its level around the **Inflow** and **Drop**
 below it around the **Outflow** (points in the riverbed, metres from the water's centre). The fall between them drives
 a real current along the bed, as fast as the slope and the bed's friction allow, round every bend. Water then comes
 and goes, so the volume is not held. The shading shows the current: ripples 20 cm to 3 m long, and thin streaks of
-bubbles drawn out along the flow, the more the faster it runs, both carried downstream. They are moved along the flow
+bubbles drawn out along the flow (seen from afar), the more the faster it runs, both carried downstream. They are moved along the flow
 in two phases half a cycle apart, each fading out before it would stretch (a flow map). They show the motion from
 afar, where the wind's ripples are too fine to.
 
 **Look**: water is a dielectric with an index of refraction of 1.333. The path tracer reflects and refracts it by
 Fresnel and absorbs light along each path through it (**Colour in depth** after **Clarity** metres: shallow water
 looks clear, deep water blue-green), and the sun lights the bed through it. The wind's ripples finer than the
-simulation's cells (1.5 cm to 60 cm, `Shaders/water_waves.slang`) are added to the shading normal: waves spread
+simulation's cells (1.5 cm to 1 m, `Shaders/water_waves.slang`) are added to the shading normal: waves spread
 around the wind, each travelling at its own speed (omega^2 = g k + (sigma / rho) k^3: capillary and gravity waves),
 the short ones rising in a light breeze and the long ones with more wind. Waves too fine to show at the distance turn
-into roughness instead of flickering. The surface keeps where it was a frame ago, for motion vectors.
+into roughness instead of flickering (a third of it: all would blur what the water reflects). The sun and lamps glint
+on it. Where the camera sees water, one path follows its reflection and another what is seen through it. The denoiser
+(DLSS) is told of the surface with the bed's colour, not of the bed as with other glass: the bed stands still, and the
+waves would be averaged away. The surface keeps where it was a frame ago, for motion vectors.
 
 | Setting | What it does |
 | --- | --- |
 | Size, Cell size | Extent and resolution (at most 512 cells a side); changing them places the water anew |
 | Colour in depth, Clarity | Absorption: the colour white light keeps after that many metres |
 | Roughness, Ripples | Micro roughness of the surface; strength of the fine wind ripples |
+| Waves | Strength of the waves a metre long and longer (0: none) |
 | Wind, Wind towards, Gusts | The wind: its stress drives the flow, its gusts ruffle the surface, its ripples shade it |
 | Rain, Drop size, Drop strength | Raindrops per square metre and second |
 | Viscosity, Bed friction | How quickly motion smooths out, and how much the bed slows it (shallow water more) |

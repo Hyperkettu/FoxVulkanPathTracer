@@ -843,7 +843,7 @@
           "sprayDroplets": 16384,
           "viscosity": 0.001,
           "windDirection": 35.0,
-          "windSpeed": 1.5
+          "windSpeed": 4.0
         }
       },
       "name": "River",
@@ -909,7 +909,7 @@
           "sprayDroplets": 16384,
           "viscosity": 0.001,
           "windDirection": 35.0,
-          "windSpeed": 1.5
+          "windSpeed": 4.0
         }
       },
       "name": "Upper river",

@@ -188,10 +188,17 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
     {
         float footprint = length(position - camera.camPos) * 2.0f * camera.tanHalfFov / max(camera.resolution.y, 1.0f);
         float2 wind = float2(material.uvScale[0], material.uvScale[1]);
-        N = WaterRipples(N, position, wind, material.normalScale, camera.time, footprint, roughness);
+        // What a pixel covers, stretched along the view by the slant (half as much as it truly is, so that water seen
+        // at a low angle keeps some of its waves instead of turning smooth)
+        float3 toPoint = position - camera.camPos;
+        float2 viewing = length(toPoint.xz) > 1e-3f ? normalize(toPoint.xz) : float2(1.0f, 0.0f);
+        float slant = clamp(2.0f * abs(toPoint.y) / max(length(toPoint), 1e-3f), 0.15f, 1.0f);
+        float2 across = float2(-viewing.y, viewing.x) * footprint;
+        float2 along = viewing * (footprint / slant);
+        N = WaterRipples(N, position, wind, material.normalScale, camera.time, across, along, roughness);
         // A current (the simulation's, in the tangent's x and z): its ripples, carried downstream
         float2 flow = v0.tangent.xy * barycentrics.x + v1.tangent.xy * barycentrics.y + v2.tangent.xy * barycentrics.z;
-        N = WaterFlowRipples(N, position, flow, material.normalScale, camera.time, footprint, roughness);
+        N = WaterFlowRipples(N, position, flow, material.normalScale, camera.time, across, along, roughness);
 
         // Foam is a froth of bubbles: it scatters light every way, so it is white, rough and opaque
         float foamAmount = v0.padding.x * barycentrics.x + v1.padding.x * barycentrics.y + v2.padding.x * barycentrics.z;
@@ -226,6 +233,8 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
     // Emissive triangles are lights each, in order from the submesh's first (pad2 - 1). The index is that of the
     // mesh's first object; raygen adds the offset of this instance's object.
     payload.lightIndex = submesh.pad2 > 0 ? int(submesh.pad2 - 1 + primitive) : material.lightIndex;
+    if (material.layerMaterial == WATER_MATERIAL)
+        payload.lightIndex = WATER_LIGHT_INDEX; // No light; tells raygen it is water
     payload.instanceIndex = instanceIndex;
     payload.occlusion = occlusion;
 

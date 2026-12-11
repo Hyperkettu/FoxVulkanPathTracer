@@ -25,7 +25,7 @@ namespace Fox {
 				uint32_t particleCount, particleFirstVertex, particleFirstPrevious, frameIndex;
 				float windSpeed, windAngle, inflowX, inflowZ;
 				float inflowLevel, outflowX, outflowZ, outflowLevel;
-				float flowRadius, pad0, pad1, pad2;
+				float flowRadius, waveStrength, waveShortest, waveLongest;
 			};
 			static_assert(sizeof(Constants) == 160, "Constants must match water.slang");
 
@@ -208,6 +208,60 @@ namespace Fox {
 			}
 		}
 
+		namespace {
+			float Fract(float x) { return x - std::floor(x); }
+
+			// As in Shaders/water_waves.slang
+			float NoiseHash(float x, float y) {
+				x = Fract(x * 0.1031f);
+				y = Fract(y * 0.1030f);
+				const float d = x * (y + 33.33f) + y * (x + 33.33f);
+				x += d;
+				y += d;
+				return Fract((x + y) * x);
+			}
+
+			float Noise(const glm::vec2& p) {
+				const glm::vec2 i = glm::floor(p), f = p - i, w = f * f * (3.0f - 2.0f * f);
+				return glm::mix(glm::mix(NoiseHash(i.x, i.y), NoiseHash(i.x + 1.0f, i.y), w.x),
+					glm::mix(NoiseHash(i.x, i.y + 1.0f), NoiseHash(i.x + 1.0f, i.y + 1.0f), w.x), w.y);
+			}
+		}
+
+		// WaterSwell of Shaders/water_waves.slang
+		float WaterSimulation::SwellAt(const glm::vec2& position, const glm::vec2& flow, glm::vec2& slope) const {
+			constexpr int SWELLS = 12;
+			constexpr float FLOW_PERIOD = 1.6f;
+			slope = glm::vec2(0.0f);
+			const float speed = glm::length(wind);
+			if (waveStrength <= 0.0f || speed < 0.05f) {
+				return 0.0f;
+			}
+			const glm::vec2 direction = wind / speed;
+			const float steepness = waveStrength * std::min(0.13f + 0.014f * speed, 0.28f) / std::sqrt(static_cast<float>(SWELLS));
+			float height = 0.0f;
+			const bool flows = glm::dot(flow, flow) > 0.0025f;
+			for (int phase = 0; phase < (flows ? 2 : 1); phase++) {
+				const float cycle = Fract(time / FLOW_PERIOD + 0.5f * phase);
+				const float weight = flows ? 1.0f - std::abs(2.0f * cycle - 1.0f) : 1.0f;
+				const glm::vec2 p = flows ? position - flow * ((cycle - 0.5f) * FLOW_PERIOD) : position;
+				for (int w = 0; w < SWELLS; w++) {
+					const float t = (w + 0.5f) / SWELLS;
+					const float k = 6.2831853f / (waveShortest * std::pow(waveLongest / waveShortest, t));
+					const float angle = (Fract(w * 0.61803399f + 0.37f) - 0.5f) * glm::mix(2.8f, 1.5f, t);
+					const glm::vec2 d(direction.x * std::cos(angle) - direction.y * std::sin(angle), direction.x * std::sin(angle) + direction.y * std::cos(angle));
+					const float a = k * glm::dot(d, p) - std::sqrt(9.81f * k) * time + Fract(w * 0.75487767f + 0.21f) * 6.2831853f;
+					height += weight * steepness / k * std::cos(a);
+					slope -= weight * steepness * std::sin(a) * d;
+				}
+			}
+			const glm::vec2 q = position - wind * (std::max(speed, 1.5f) / speed * 0.8f * time);
+			const float n = 0.6f * Noise(q * 0.11f) + 0.4f * Noise(q * 0.31f + 40.0f);
+			const float gust = 0.55f + 0.45f * glm::mix(0.3f, 1.6f, glm::smoothstep(0.28f, 0.72f, n));
+			slope *= gust;
+			return height * gust;
+		}
+
 		bool WaterSimulation::SampleSurface(float worldX, float worldZ, float& height, glm::vec3& normal, glm::vec2& velocity) const {
 			if (cpuDepth.empty()) {
 				return false;
@@ -234,11 +288,15 @@ namespace Fox {
 			height = glm::mix(glm::mix(level(i0, j0), level(i0 + 1, j0), tx), glm::mix(level(i0, j0 + 1), level(i0 + 1, j0 + 1), tx), tz);
 			const float slopeX = (level(i + 1, j) - level(i - 1, j)) / (2.0f * grid.cellSize);
 			const float slopeZ = (level(i, j + 1) - level(i, j - 1)) / (2.0f * grid.cellSize);
-			normal = glm::normalize(glm::vec3(-slopeX, 1.0f, -slopeZ));
 			// The cell's velocity: the average of its faces
 			const size_t su = grid.width + 1;
 			velocity.x = 0.5f * (cpuU[j * su + i] + cpuU[j * su + i + 1]);
 			velocity.y = 0.5f * (cpuV[static_cast<size_t>(j) * W + i] + cpuV[static_cast<size_t>(j + 1) * W + i]);
+			// The waves on it, lower in the shallows
+			glm::vec2 slope;
+			const float room = glm::smoothstep(0.05f, 0.5f, h);
+			height += SwellAt(glm::vec2(worldX, worldZ), velocity, slope) * room;
+			normal = glm::normalize(glm::vec3(-slopeX - slope.x * room, 1.0f, -slopeZ - slope.y * room));
 			return true;
 		}
 
@@ -305,6 +363,15 @@ namespace Fox {
 			constants.outflowZ = parameters.outflow.y;
 			constants.outflowLevel = parameters.outflowLevel;
 			constants.flowRadius = parameters.flowRadius;
+			// Waves from what the mesh can show to what the wind raises on a body of water this big
+			wind = glm::vec2(std::cos(parameters.windAngle), std::sin(parameters.windAngle)) * parameters.windSpeed;
+			waveStrength = parameters.waves;
+			waveShortest = std::max(3.5f * grid.cellSize, 0.8f);
+			waveLongest = std::max(std::min(1.8f + 1.2f * parameters.windSpeed, 0.2f * grid.cellSize * std::min(grid.width, grid.depth)), 1.6f * waveShortest);
+			constants.waveStrength = waveStrength;
+			constants.waveShortest = waveShortest;
+			constants.waveLongest = waveLongest;
+			constants.time = time;
 			flowing = parameters.flowRadius > 0.0f;
 
 			const uint32_t cells = grid.width * grid.depth;

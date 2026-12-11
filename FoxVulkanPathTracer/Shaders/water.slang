@@ -17,6 +17,8 @@
 // Depth h lives at cell centres; the velocity's x component u on the faces between cells along x, its z
 // component v on the faces along z. Cell (i, j) covers [i, i+1] x [j, j+1] cells from the water's corner.
 
+#include "water_waves.slang"
+
 // Mirrors Fox::Graphics::Vulkan::Vertex (Vertex.h)
 struct Vertex
 {
@@ -67,9 +69,9 @@ struct Constants
     float outflowZ;
     float outflowLevel;
     float flowRadius;
-    float pad0;
-    float pad1;
-    float pad2;
+    float waveStrength;  // The waves added to the mesh (water_waves.slang): strength, shortest and longest (metres)
+    float waveShortest;
+    float waveLongest;
 };
 
 [[vk::push_constant]] ConstantBuffer<Constants> constants;
@@ -321,8 +323,8 @@ void main(uint3 id : SV_DispatchThreadID)
     gDepthOut[id.x] = max(h, 0.0f);
 
 #elif PASS == 3
-    // --- Surface: a vertex per cell centre. Dry cells sink just under the ground, so the shore is where the
-    // water meets it ---
+    // --- Surface: a vertex per cell centre. Dry cells sink under the ground (next to water, to the water's level, so
+    // it runs on level into the bank): the shore is where the water meets it ---
     if (id.x >= uint(W * D))
         return;
     int i = int(id.x % uint(W)), j = int(id.x / uint(W));
@@ -330,6 +332,21 @@ void main(uint3 id : SV_DispatchThreadID)
     bool wet = h > WET;
     float bed = gBed[id.x];
     float level = wet ? bed + h : bed - 0.05f;
+
+    if (!wet)
+    {
+        float around = 0.0f;
+        int count = 0;
+        for (int dj = -1; dj <= 1; dj++)
+            for (int di = -1; di <= 1; di++)
+                if (Depth(i + di, j + dj) > WET)
+                {
+                    around += Surface(i + di, j + dj);
+                    count++;
+                }
+        if (count > 0)
+            level = min(around / count, bed - 0.01f);
+    }
 
     // The normal from the slope of the water around it (dry neighbours count as level with it)
     float own = bed + h;
@@ -339,13 +356,27 @@ void main(uint3 id : SV_DispatchThreadID)
     float front = Depth(i, j + 1) > WET ? Surface(i, j + 1) : own;
     float3 normal = normalize(float3((left - right) / (2.0f * dx), 1.0f, (back - front) / (2.0f * dx)));
 
+    // The waves on it, lower in the shallows (they must not lay the bed bare)
+    float2 current = wet ? CellVelocity(i, j) : float2(0.0f, 0.0f);
+    if (wet && constants.waveStrength > 0.0f)
+    {
+        float2 wind = float2(cos(constants.windAngle), sin(constants.windAngle)) * constants.windSpeed;
+        float2 world = float2(constants.originX + (i + 0.5f) * dx, constants.originZ + (j + 0.5f) * dx);
+        float2 slope;
+        float height = WaterSwell(world, current, wind, constants.waveStrength, constants.waveShortest, constants.waveLongest, constants.time, slope);
+        float room = smoothstep(0.05f, 0.5f, h);
+        level += height * room;
+        slope *= room;
+        normal = normalize(normal / normal.y - float3(slope.x, 0.0f, slope.y));
+    }
+
     Vertex vertex;
     vertex.position = float4(constants.originX + (i + 0.5f) * dx, level, constants.originZ + (j + 0.5f) * dx, 1.0f);
     vertex.normal = float4(normal, 0.0f);
     vertex.uv = float2((i + 0.5f) / W, (j + 0.5f) / D);
     vertex.padding = float2(wet ? gFoamIn[id.x] : 0.0f, 0.0f); // Foam, for the closest hit shader
     // The current (m/s, x and z), for the shading's flowing ripples (water has no normal map to need a tangent)
-    vertex.tangent = wet ? float4(CellVelocity(i, j), 0.0f, 0.0f) : float4(0.0f, 0.0f, 0.0f, 0.0f);
+    vertex.tangent = float4(current, 0.0f, 0.0f);
 
     uint index = constants.firstVertex + id.x;
     gPrevious[constants.firstPrevious + id.x] = float4(gVertices[index].position.xyz, 1.0f);

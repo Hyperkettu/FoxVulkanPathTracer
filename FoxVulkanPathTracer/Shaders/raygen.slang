@@ -583,6 +583,31 @@ float3 MirrorLightReflection(Surface surface, float3 position, float3 geometricN
     return reflectance * radiance * transmittance / light.selection;
 }
 
+// The sun and lamps glinting on water. Its reflection and refraction are followed as rays, which never hit these
+// lights, so without this water would show no glitter at all. One light is picked as light sampling picks them; area
+// lights and emissive surfaces are left out: the reflected rays find them themselves.
+float3 WaterGlint(Surface surface, float3 position, float3 geometricNormal, float3 V, inout uint rng)
+{
+    if (camera.lightCount == 0 || !surface.entering || surface.transmission <= 0.0f)
+        return float3(0.0f);
+    LightSample light = SampleLight(position, camera.lightCount, rng);
+    if (!light.valid || !light.isDelta || dot(geometricNormal, light.L) <= 0.0f)
+        return float3(0.0f);
+    float NdotL = dot(surface.N, light.L);
+    if (NdotL <= 0.0f)
+        return float3(0.0f);
+
+    float3 H = normalize(V + light.L);
+    float alpha = max(surface.alpha, 0.015f); // Never so sharp that a glint is a lone, blinding pixel
+    float F = FresnelDielectric(saturate(dot(V, H)), surface.eta);
+    float brdf = F * GGX_D(saturate(dot(surface.N, H)), alpha) * GGX_Visibility(NdotL, surface.NdotV, alpha);
+    float3 glint = light.radiance * (brdf * NdotL * surface.transmission / light.pdf);
+    if (MaxComponent(glint) <= 1e-4f)
+        return float3(0.0f);
+    return glint * ShadowTransmittance(OffsetRayOrigin(position, geometricNormal, light.L), light.L,
+        light.distance * (1.0f - 1e-3f) - RAY_OFFSET, true);
+}
+
 // Light arriving at a point in fog, clouds or smoke directly from the light sources, scattered on along the
 // direction travelled (the phase function in place of a BSDF). One light sample, as DirectLighting.
 float3 DirectLightingInMedium(float3 position, float3 travel, float g, bool inCloud, inout uint rng)
@@ -643,10 +668,13 @@ float3 ClampIndirect(float3 radiance)
 
 // Radiance arriving at origin from direction. firstHit is the result of tracing that ray when the
 // caller already has it (hasFirstHit), which saves tracing the primary ray twice.
-float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload firstHit, bool hasFirstHit)
+// split: at a first hit on water, follow only its reflection (and only that: the other path gathers all the rest) or
+// only what is not reflected.
+float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload firstHit, bool hasFirstHit, int split = SPLIT_NONE)
 {
     float3 radiance = float3(0.0f);
     float3 throughput = float3(1.0f);
+    const bool reflectionOnly = split == SPLIT_REFLECTION;
 
     // How the current direction was chosen, to weight lights that the path runs into
     float bsdfPdf = 0.0f;
@@ -681,7 +709,11 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
         HitPayload hit = (segment == 0 && hasFirstHit) ? firstHit : TraceSurface(origin, direction, segment > 0);
 
         // --- Fog, clouds, smoke: scattered on the way to the surface (or out of the scene)? ---
-        if (media)
+        if (media && reflectionOnly && segment == 0)
+        {
+            throughput *= MediaTransmittance(origin, direction, hit.hitT, true, rng);
+        }
+        else if (media)
         {
             MediumHit medium = SampleMedia(origin, direction, hit.hitT < 0.0f ? VOLUME_FAR : hit.hitT, bounce + volumeBounce > 1, rng);
 
@@ -776,14 +808,20 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
         Surface surface = MakeSurface(hit, N, V);
 
         // --- Direct light ---
-        float3 direct = throughput * DirectLighting(surface, position, geometricNormal, V, hit.occlusion, rng);
-        radiance += isIndirect ? ClampIndirect(direct) : direct;
-        // The sun and lamps in a mirror-smooth surface
-        float3 mirrored = throughput * MirrorLightReflection(surface, position, geometricNormal, V, rng);
-        radiance += isIndirect ? ClampIndirect(mirrored) : mirrored;
+        const bool split0 = split != SPLIT_NONE && segment == 0;
+        if (!(split0 && reflectionOnly))
+        {
+            float3 direct = throughput * DirectLighting(surface, position, geometricNormal, V, hit.occlusion, rng);
+            radiance += isIndirect ? ClampIndirect(direct) : direct;
+            // The sun and lamps in a mirror-smooth surface
+            float3 mirrored = throughput * MirrorLightReflection(surface, position, geometricNormal, V, rng);
+            radiance += isIndirect ? ClampIndirect(mirrored) : mirrored;
+            if (hit.lightIndex == WATER_LIGHT_INDEX && segment == 0)
+                radiance += ClampIndirect(throughput * WaterGlint(surface, position, geometricNormal, V, rng));
+        }
 
         // --- Continue the path ---
-        BsdfSample scatter = SampleBsdf(surface, V, rng);
+        BsdfSample scatter = SampleBsdf(surface, V, rng, split0 ? split : SPLIT_NONE);
         if (!scatter.valid)
             break;
 
@@ -911,6 +949,44 @@ PrimarySurface FindPrimarySurface(float3 origin, float3 direction, HitPayload fi
         // filter reject its history every frame. The glass surface itself is stable to filter on.
         bool opaqueToDenoiser = isGlass && surface.isSolid && followReflections;
         isGlass = isGlass && !opaqueToDenoiser;
+
+        // Water, for a denoiser that tracks reflections (DLSS): the surface itself, with the bed seen through it as
+        // its colour. Described as its bed, like other glass, it would be a still surface to the denoiser, and the
+        // waves moving over it noise to average away.
+        if (isGlass && !followReflections && surface.entering && hit.lightIndex == WATER_LIGHT_INDEX)
+        {
+            float3 refracted = refract(direction, N, surface.eta);
+            float3 bedColor = float3(0.1f);
+            if (dot(refracted, refracted) > 1e-6f)
+            {
+                refracted = normalize(refracted);
+                HitPayload bed = TraceSurface(OffsetRayOrigin(position, geometricNormal, refracted), refracted);
+                if (bed.hitT >= 0.0f)
+                {
+                    float3 bedGeometricNormal, bedN;
+                    OrientNormals(bed, -refracted, bedGeometricNormal, bedN);
+                    bedColor = MakeSurface(bed, bedN, -refracted).diffuseColor * exp(-hit.absorption * bed.hitT);
+                }
+            }
+            float2 envBRDF = EnvironmentBRDF(surface.roughness, surface.NdotV);
+            float3 reflectance = surface.F0 * envBRDF.x + envBRDF.y;
+            result.isFirstHit = i == 0;
+            result.normal = N;
+            result.distance = pathLength;
+            result.roughness = surface.roughness;
+            result.specularAlbedo = reflectance * tint;
+            // Never quite black: the denoiser divides by it
+            result.diffuseAlbedo = max(surface.diffuseColor + surface.transmitColor * bedColor * (1.0f - reflectance), 0.01f) * tint;
+            float3 reflected = reflect(direction, N);
+            if (dot(reflected, geometricNormal) > 0.0f)
+            {
+                HitPayload reflection = TraceSurface(OffsetRayOrigin(position, geometricNormal, reflected), reflected);
+                if (reflection.hitT >= 0.0f)
+                    result.specularHitDistance = reflection.hitT;
+            }
+            return result;
+        }
+
         bool isMirror = followReflections && surface.roughness < LOOK_THROUGH_ROUGHNESS
             && Luminance(surface.specularAlbedo) > Luminance(surface.diffuseColor);
 
@@ -1089,7 +1165,12 @@ void main()
         }
         else
         {
-            color += TracePath(camera.camPos, primaryDirection, rng, primaryHit, true);
+            // Water: a path for its reflection and one for what is seen through it
+            bool splits = primaryHit.hitT >= 0.0f && primaryHit.lightIndex == WATER_LIGHT_INDEX
+                && dot(primaryHit.geometricNormal, primaryDirection) < 0.0f && primaryHit.transmission > 0.05f;
+            color += TracePath(camera.camPos, primaryDirection, rng, primaryHit, true, splits ? SPLIT_REFRACTION : SPLIT_NONE);
+            if (splits)
+                color += TracePath(camera.camPos, primaryDirection, rng, primaryHit, true, SPLIT_REFLECTION);
         }
     }
 

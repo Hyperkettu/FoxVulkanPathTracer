@@ -886,6 +886,8 @@ namespace Fox {
 				if (look) {
 					scene.WaterLookChanged(entity);
 				}
+				ImGui::SliderFloat("Waves", &water.waves, 0.0f, 2.5f, "%.2f");
+				ImGui::SetItemTooltip("Strength of the waves a metre long and longer: longer and steeper with more wind");
 				ImGui::SliderFloat("Gusts", &water.gust, 0.0f, 1.0f, "%.2f");
 				ImGui::SliderFloat("Rain", &water.rain, 0.0f, 5.0f, "%.2f drops/m2/s", ImGuiSliderFlags_Logarithmic);
 				ImGui::SliderFloat("Drop size (m)", &water.dropSize, 0.05f, 2.0f, "%.2f");

@@ -238,7 +238,13 @@ struct BsdfSample
     bool valid;
 };
 
-BsdfSample SampleBsdf(Surface s, float3 V, inout uint rng)
+// Which half of a solid's surface a sample follows: either, chosen by the Fresnel term, or one of them weighted by it
+// (a path for each has far less noise than one that chooses)
+static const int SPLIT_NONE = 0;
+static const int SPLIT_REFLECTION = 1;
+static const int SPLIT_REFRACTION = 2; // And what is not glass (foam)
+
+BsdfSample SampleBsdf(Surface s, float3 V, inout uint rng, int split = SPLIT_NONE)
 {
     BsdfSample result;
     result.L = float3(0.0f);
@@ -256,7 +262,7 @@ BsdfSample SampleBsdf(Surface s, float3 V, inout uint rng)
     BuildBasis(s.N, tangent, bitangent);
 
     // Solid glass: reflect or refract, chosen by the Fresnel term of the (micro)facet
-    if (lobe < s.pTransmission && s.isSolid)
+    if ((lobe < s.pTransmission || split == SPLIT_REFLECTION) && s.isSolid)
     {
         float3 H = s.N;
         if (!s.isMirror)
@@ -272,7 +278,12 @@ BsdfSample SampleBsdf(Surface s, float3 V, inout uint rng)
 
         float F = FresnelDielectric(VdotH, s.eta);
         float3 refracted = refract(-V, H, s.eta);
-        bool reflects = NextRandomFloat(rng) < F || dot(refracted, refracted) < 1e-6f;
+        bool mustReflect = dot(refracted, refracted) < 1e-6f;
+        float chosen = NextRandomFloat(rng);
+        bool reflects = split == SPLIT_REFLECTION || (split == SPLIT_NONE && (chosen < F || mustReflect));
+        if (split == SPLIT_REFRACTION && mustReflect)
+            return result;
+        float share = split == SPLIT_REFLECTION ? F * s.pTransmission : split == SPLIT_REFRACTION ? 1.0f - F : 1.0f;
 
         result.L = reflects ? reflect(-V, H) : normalize(refracted);
         float NdotL = dot(s.N, result.L);
@@ -283,7 +294,7 @@ BsdfSample SampleBsdf(Surface s, float3 V, inout uint rng)
         // what remains of the microfacet BTDF/BRDF is the masking of the outgoing direction.
         float masking = s.isMirror ? 1.0f : GGX_G1(abs(NdotL), s.alpha);
         float3 tint = reflects ? float3(s.transmission) : s.transmitColor;
-        result.weight = tint * (masking / s.pTransmission);
+        result.weight = tint * (masking * share / s.pTransmission);
 
         // Light sampling never evaluates this lobe, so a light it finds counts in full (as for a mirror)
         result.isDelta = true;

@@ -52,6 +52,7 @@ namespace Fox {
 				float windSpeed = 0.0f;       // m/s, and where it blows to (radians): spray drifts with it
 				float windAngle = 0.0f;
 				float timeScale = 1.0f;
+				float waves = 1.0f;           // Strength of the waves added to the surface
 				float foamAmount = 1.0f;
 				float foamLifetime = 6.0f;    // Seconds to fade to a third
 				float sprayAmount = 1.0f;
@@ -104,6 +105,10 @@ namespace Fox {
 			uint32_t particleCount = 0, particleFirstVertex = 0, particleFirstPrevious = 0; // Spray droplets
 			float maxDepth = 1.0f;
 			float time = 0.0f;
+			// The waves added to the surface (Shaders/water_waves.slang): the same on the CPU, for what floats on it
+			glm::vec2 wind{ 0.0f }; // m/s
+			float waveStrength = 0.0f, waveShortest = 1.0f, waveLongest = 2.0f;
+			float SwellAt(const glm::vec2& position, const glm::vec2& flow, glm::vec2& slope) const;
 			uint32_t lastSubsteps = 0;
 
 			std::unique_ptr<Fox::Graphics::Vulkan::Buffer> bed, depth[2], u[2], v[2], outflow, drops;

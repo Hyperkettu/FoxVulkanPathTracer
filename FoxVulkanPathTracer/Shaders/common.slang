@@ -72,6 +72,9 @@ struct HitPayload
     float coneSpread;
 };
 
+// HitPayload.lightIndex of water (the Water component's): its surface is what moves, so it is treated apart
+static const int WATER_LIGHT_INDEX = -2;
+
 // Mirrors Fox::Graphics::Vulkan::Submesh (Vertex.h)
 struct Submesh
 {

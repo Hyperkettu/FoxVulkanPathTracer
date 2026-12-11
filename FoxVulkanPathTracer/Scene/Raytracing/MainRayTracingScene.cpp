@@ -3069,6 +3069,7 @@ namespace Fox {
 					parameters.gust = water.gust;
 					parameters.windSpeed = water.windSpeed;
 					parameters.windAngle = angle;
+					parameters.waves = water.waves;
 					parameters.foamAmount = water.foam;
 					parameters.foamLifetime = water.foamLifetime;
 					parameters.sprayAmount = water.spray;
