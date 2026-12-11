@@ -11,7 +11,7 @@
 // Plain macros only: the resource compiler reads this file too.
 
 #define FOX_ENGINE_VERSION_MAJOR 1
-#define FOX_ENGINE_VERSION_MINOR 1
+#define FOX_ENGINE_VERSION_MINOR 2
 #define FOX_ENGINE_VERSION_PATCH 0
 
 #define FOX_ENGINE_NAME "Fox Engine"

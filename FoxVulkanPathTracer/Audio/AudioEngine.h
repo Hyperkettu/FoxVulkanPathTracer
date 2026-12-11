@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace Fox {
 
@@ -54,6 +55,8 @@ namespace Fox {
 			Handle PlayMusic(const std::string& file, bool loop, float volume, float fadeSeconds);
 			void StopMusic(float fadeSeconds);
 			Handle GetMusic() const;
+			// The file of the music playing (empty: none)
+			std::string GetMusicFile() const;
 
 			void SetBusVolume(Bus bus, float volume);
 			float GetBusVolume(Bus bus) const;
@@ -61,6 +64,8 @@ namespace Fox {
 			// Where sounds are heard from (the camera)
 			void SetListener(const Vec3& position, const Vec3& forward, const Vec3& up);
 
+			// Every sound but the music and these stops (another scene)
+			void StopSounds(const std::vector<Handle>& keep);
 			// Everything stops (play mode ended)
 			void StopAll();
 			// Pauses and resumes all sound (the game paused)

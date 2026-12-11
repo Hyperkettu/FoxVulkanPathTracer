@@ -44,6 +44,7 @@ namespace Fox {
 			std::unordered_map<Handle, Voice> voices;
 			Handle next = 1;
 			Handle musicVoice = 0;
+			std::string musicFile;
 
 			ma_sound* Find(Handle handle) {
 				auto found = voices.find(handle);
@@ -173,6 +174,7 @@ namespace Fox {
 				ma_sound_set_fade_in_milliseconds(impl->Find(handle), 0.0f, std::max(volume, 0.0f), static_cast<ma_uint64>(fadeSeconds * 1000.0f));
 			}
 			impl->musicVoice = handle;
+			impl->musicFile = file;
 			return handle;
 		}
 
@@ -212,6 +214,18 @@ namespace Fox {
 			ma_engine_listener_set_position(&impl->engine, 0, position.x, position.y, position.z);
 			ma_engine_listener_set_direction(&impl->engine, 0, forward.x, forward.y, forward.z);
 			ma_engine_listener_set_world_up(&impl->engine, 0, up.x, up.y, up.z);
+		}
+
+		std::string AudioEngine::GetMusicFile() const {
+			return GetMusic() != 0 ? impl->musicFile : std::string();
+		}
+
+		void AudioEngine::StopSounds(const std::vector<Handle>& keep) {
+			std::vector<Handle> stopping;
+			for (const auto& [handle, voice] : impl->voices) {
+				if (handle != impl->musicVoice && std::find(keep.begin(), keep.end(), handle) == keep.end()) stopping.push_back(handle);
+			}
+			for (Handle handle : stopping) impl->Release(handle);
 		}
 
 		void AudioEngine::StopAll() {

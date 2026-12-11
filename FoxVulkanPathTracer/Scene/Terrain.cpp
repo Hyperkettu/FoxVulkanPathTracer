@@ -177,6 +177,7 @@ namespace Fox {
 		}
 
 		void Terrain::Resize(int resolution, int blendResolution) {
+			edits++;
 			resolution = std::clamp(resolution, 2, 4097);
 			blendResolution = std::clamp(blendResolution, 2, 4096);
 			if (resolution != settings.resolution) {
@@ -381,6 +382,7 @@ namespace Fox {
 			if (!IsCreated() || brush.radius <= 0.0f || deltaTime <= 0.0f) {
 				return;
 			}
+			edits++;
 			const float half = settings.size * 0.5f;
 			const glm::vec2 center(point.x - settings.position.x, point.z - settings.position.z);
 

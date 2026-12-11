@@ -13,6 +13,7 @@ namespace Fox {
 			bool enabled = false;          // Game.json was found
 			std::string name = "Fox Engine";
 			std::string scene;             // The start scene (relative to the game's folder)
+			std::string sceneSource;       // The project's scene file it was made from (what scripts call it); "": itself
 			bool fullscreen = true;
 			std::string version;           // The game's ("1.2.0"), shown on its splash screen
 			std::string splash;            // The splash screen's image (relative to the game's folder); "": the engine's

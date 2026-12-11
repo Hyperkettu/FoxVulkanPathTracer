@@ -1289,14 +1289,16 @@ namespace Fox {
 			bool MainRayTracingScene::SaveToFile(const std::string& path, const CameraPose& camera, std::string& error) {
 				// While the game plays, the scene is saved as it was when play started
 				const bool fromSnapshot = physicsPlaying && playScene;
+				const bool away = fromSnapshot && playScene->switched; // The game is in another scene
+				const Fox::Scene::Terrain& ground = away ? playScene->terrain : terrain;
 
 				json file;
 				file["version"] = FILE_VERSION;
 				file["camera"] = camera;
 				file["environment"] = fromSnapshot ? playScene->environment : environment;
 				// The terrain's heights and blend map go in files of their own beside the scene file
-				if (terrain.IsCreated()) {
-					json entry = terrain.settings;
+				if (ground.IsCreated()) {
+					json entry = ground.settings;
 					const std::string base = std::filesystem::path(path).replace_extension("").generic_string();
 					const std::string heightsFile = base + ".terrain-heights.bin";
 					const std::string blendFile = base + ".terrain-blend.png";
@@ -1305,8 +1307,8 @@ namespace Fox {
 						std::filesystem::create_directories(target.parent_path());
 					}
 					// One blend map per four layers: the first named "blend" (as before), all of them in "blendMaps"
-					const std::vector<std::string> blendFiles = terrain.BlendFiles(blendFile);
-					if (!terrain.SaveHeights(heightsFile, error) || !terrain.SaveBlend(blendFiles, error)) {
+					const std::vector<std::string> blendFiles = ground.BlendFiles(blendFile);
+					if (!ground.SaveHeights(heightsFile, error) || !ground.SaveBlend(blendFiles, error)) {
 						return false;
 					}
 					entry["heights"] = heightsFile;
@@ -1314,9 +1316,9 @@ namespace Fox {
 					entry["blendMaps"] = blendFiles;
 					file["terrain"] = entry;
 				}
-				file["cameraPaths"] = cameraManager.GetPaths();
-				file["activeCameraPath"] = cameraManager.GetActivePath();
-				file["cutscenes"] = cutscenes;
+				file["cameraPaths"] = away ? playScene->paths : cameraManager.GetPaths();
+				file["activeCameraPath"] = away ? playScene->activePath : cameraManager.GetActivePath();
+				file["cutscenes"] = away ? playScene->cutscenes : cutscenes;
 				if (fromSnapshot) {
 					file["entities"] = json::parse(playScene->entities);
 					file["treeAssets"] = json::parse(playScene->treeAssets);
@@ -1550,6 +1552,18 @@ namespace Fox {
 					|| before.groundHeight != environment.groundHeight || before.groundMaterial.color != environment.groundMaterial.color
 					|| before.groundMaterial.roughness != environment.groundMaterial.roughness;
 				environment = before;
+				if (snapshot.switched) {
+					// The game was in another scene
+					quick = false;
+					ReplaceTerrain(std::move(snapshot.terrain));
+					cameraManager.Clear();
+					cameraManager.GetPaths() = std::move(snapshot.paths);
+					cameraManager.SetActivePath(snapshot.activePath);
+					cutscenes = std::move(snapshot.cutscenes);
+					cutscenePlayer = CutscenePlayer{};
+					scenePath = snapshot.scenePath;
+					sunBefore = SunBefore{};
+				}
 
 				if (quick) {
 					for (const auto& restore : snapshot.restores) {
@@ -1578,6 +1592,7 @@ namespace Fox {
 					std::cout << "Play: could not restore the scene (" << e.what() << "): it stays as it is\n";
 					return;
 				}
+				vkDeviceWaitIdle(device); // The last frame may still use what goes with the entities (water)
 				graph = std::move(restored);
 				objectEntities.clear();
 				structureChanged = true;
@@ -1629,10 +1644,22 @@ namespace Fox {
 				}
 				playScene.reset();
 				clock = GameClock{};
+				StopSceneSwitching();
 			}
 
 			bool MainRayTracingScene::LoadFromFile(const std::string& path, CameraPose& camera, std::string& error) {
 				StopPlay(false);
+				SceneContents contents;
+				if (!ReadSceneFile(path, contents, error)) {
+					return false;
+				}
+				camera = contents.camera;
+				ReplaceContents(std::move(contents));
+				scenePath = path;
+				return true;
+			}
+
+			bool MainRayTracingScene::ReadSceneFile(const std::string& path, SceneContents& contents, std::string& error) {
 				json file;
 				try {
 					std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(path)));
@@ -1654,13 +1681,8 @@ namespace Fox {
 				}
 
 				// Read everything first: a broken file leaves the current scene as it is
-				Fox::Scene::SceneGraph newGraph;
-				Environment newEnvironment;
-				CameraPose newCamera;
-				std::vector<Fox::Scene::CameraPath> newPaths;
-				std::vector<Fox::Scene::Cutscene> newCutscenes;
-				int newActivePath = 0;
-				Fox::Scene::Terrain newTerrain;
+				Fox::Scene::SceneGraph& newGraph = contents.graph;
+				Fox::Scene::Terrain& newTerrain = contents.terrain;
 				try {
 					if (file.contains("terrain")) {
 						const json& entry = file.at("terrain");
@@ -1678,11 +1700,11 @@ namespace Fox {
 							return false;
 						}
 					}
-					newPaths = file.value("cameraPaths", std::vector<Fox::Scene::CameraPath>{});
-					newActivePath = file.value("activeCameraPath", 0);
-					newCutscenes = file.value("cutscenes", std::vector<Fox::Scene::Cutscene>{});
-					newCamera = file.value("camera", CameraPose{});
-					newEnvironment = file.value("environment", Environment{});
+					contents.paths = file.value("cameraPaths", std::vector<Fox::Scene::CameraPath>{});
+					contents.activePath = file.value("activeCameraPath", 0);
+					contents.cutscenes = file.value("cutscenes", std::vector<Fox::Scene::Cutscene>{});
+					contents.camera = file.value("camera", CameraPose{});
+					contents.environment = file.value("environment", Environment{});
 
 					if (file.contains("entities")) {
 						TreeAssets assets;
@@ -1712,10 +1734,10 @@ namespace Fox {
 					return false;
 				}
 
-				graph = std::move(newGraph);
-				objectEntities.clear();
-				environment = newEnvironment;
-				sunBefore = SunBefore{}; // Of the scene before
+				return true;
+			}
+
+			void MainRayTracingScene::ReplaceTerrain(Fox::Scene::Terrain&& newTerrain) {
 				ResetTerrain();
 				if (newTerrain.IsCreated()) {
 					newTerrain.blendTextures = terrain.blendTextures; // Reused when the size matches
@@ -1723,17 +1745,84 @@ namespace Fox {
 					terrain = std::move(newTerrain);
 					terrain.MarkAllDirty();
 				}
+			}
+
+			void MainRayTracingScene::ReplaceContents(SceneContents&& contents) {
+				vkDeviceWaitIdle(device); // The last frame may still use what goes with the entities (water)
+				graph = std::move(contents.graph);
+				objectEntities.clear();
+				environment = contents.environment;
+				sunBefore = SunBefore{}; // Of the scene before
+				ReplaceTerrain(std::move(contents.terrain));
 				cameraManager.Clear();
-				cameraManager.GetPaths() = std::move(newPaths);
-				cutscenes = std::move(newCutscenes);
+				cameraManager.GetPaths() = std::move(contents.paths);
+				cutscenes = std::move(contents.cutscenes);
 				cutscenePlayer = CutscenePlayer{};
-				cameraManager.SetActivePath(newActivePath);
-				camera = newCamera;
-				pendingCamera = newCamera; // The renderer moves the camera there (TakePendingCamera)
+				cameraManager.SetActivePath(contents.activePath);
+				pendingCamera = contents.camera; // The renderer moves the camera there (TakePendingCamera)
 				hasPendingCamera = true;
 				structureChanged = true;
 				treesChanged = true;
-				return true;
+			}
+
+			// --- Unsaved changes ---
+
+			std::string MainRayTracingScene::ContentText() {
+				const bool fromSnapshot = physicsPlaying && playScene;
+				const bool away = fromSnapshot && playScene->switched; // The game is in another scene
+				json content;
+				content["environment"] = fromSnapshot ? playScene->environment : environment;
+				if (json& time = content["environment"]["timeOfDay"]; time.is_object() && time.value("dayLength", 0.0f) > 0.0f) {
+					time.erase("hour"); // Passes by itself
+				}
+				const Fox::Scene::Terrain& ground = away ? playScene->terrain : terrain;
+				if (ground.IsCreated()) {
+					content["terrain"] = ground.settings;
+					content["terrainEdits"] = ground.edits;
+				}
+				content["cameraPaths"] = away ? playScene->paths : cameraManager.GetPaths();
+				content["cutscenes"] = away ? playScene->cutscenes : cutscenes;
+				if (fromSnapshot) {
+					content["entities"] = json::parse(playScene->entities);
+					content["treeAssets"] = json::parse(playScene->treeAssets);
+				}
+				else {
+					RefreshPrefabOverrides();
+					TreeAssets assets;
+					treeAssets = &assets;
+					content["entities"] = EntitiesToJson(graph);
+					treeAssets = nullptr;
+					content["treeAssets"] = std::move(assets.list);
+				}
+				return content.dump();
+			}
+
+			bool MainRayTracingScene::SameContent(const std::string& a, const std::string& b) {
+				if (a == b) {
+					return true;
+				}
+				// Rotations go through quaternions and back: the same one may come out as other Euler angles (180 or -180),
+				// so they are compared as matrices, loosely (Same's tolerance is relative)
+				std::function<void(json&)> coarse = [&](json& value) {
+					for (json& child : value) {
+						if (child.is_structured()) coarse(child);
+					}
+					if (!value.is_object() || !value.contains("rotation")) {
+						return;
+					}
+					json& rotation = value["rotation"];
+					if (rotation.is_array() && rotation.size() == 3 && rotation[0].is_number() && rotation[1].is_number() && rotation[2].is_number()) {
+						const glm::mat3 matrix = glm::mat3_cast(glm::quat(glm::radians(glm::vec3(rotation[0].get<float>(), rotation[1].get<float>(), rotation[2].get<float>()))));
+						rotation = json::array();
+						for (int i = 0; i < 9; i++) {
+							rotation.push_back(20.0 + matrix[i / 3][i % 3]);
+						}
+					}
+				};
+				json first = json::parse(a, nullptr, false), second = json::parse(b, nullptr, false);
+				coarse(first);
+				coarse(second);
+				return Same(first, second);
 			}
 
 			// --- Prefabs ---

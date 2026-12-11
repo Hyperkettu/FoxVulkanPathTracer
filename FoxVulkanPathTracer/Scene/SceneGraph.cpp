@@ -43,6 +43,38 @@ namespace Fox {
 			roots.clear();
 		}
 
+		SceneGraph::Entity SceneGraph::CopyFrom(SceneGraph& other, Entity entity, std::vector<std::pair<Entity, Entity>>& copies) {
+			if (!other.IsValid(entity)) {
+				return {};
+			}
+			const Transform world = other.GetWorldTransform(entity);
+			std::function<Entity(Entity, Entity)> copy = [&](Entity source, Entity parent) {
+				const Entity target = registry.Create();
+				other.registry.CopyComponentsTo(source, registry, target);
+				HierarchyComponent& hierarchy = registry.Get<HierarchyComponent>(target);
+				hierarchy.parent = parent;
+				hierarchy.children.clear();
+				if (IsValid(parent)) {
+					registry.Get<HierarchyComponent>(parent).children.push_back(target);
+				}
+				else {
+					roots.push_back(target);
+				}
+				copies.emplace_back(source, target);
+				const std::vector<Entity> children = other.GetChildren(source);
+				for (Entity child : children) {
+					copy(child, target);
+				}
+				return target;
+			};
+			const Entity root = copy(entity, Entity{});
+			if (HasTransform(root)) {
+				SetWorldTransform(root, world);
+			}
+			UpdateSubtree(root, glm::mat4(1.0f));
+			return root;
+		}
+
 		SceneGraph::Entity SceneGraph::Duplicate(Entity entity) {
 			if (!IsValid(entity)) {
 				return {};

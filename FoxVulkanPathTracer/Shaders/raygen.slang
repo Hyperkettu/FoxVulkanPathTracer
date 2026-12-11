@@ -223,7 +223,13 @@ float3 ShadowTransmittance(float3 origin, float3 direction, float distance, bool
     while (query.Proceed())
     {
 #ifdef FOX_CLUSTERS
-        int clusterID = query.CandidateClusterID();
+        // (Not Slang's CandidateClusterID: Vulkan SDK 1.4.313's slangc does not have it)
+        int clusterID = spirv_asm
+        {
+            OpCapability RayTracingClusterAccelerationStructureNV;
+            OpExtension "SPV_NV_cluster_acceleration_structure";
+            result:$$int = OpRayQueryGetClusterIdNV &query $(uint(0)); // 0: the candidate's
+        };
 #else
         int clusterID = -1;
 #endif

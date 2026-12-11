@@ -372,6 +372,11 @@ namespace Fox {
 					queue.push_back(file);
 				}
 
+				// Not an asset of the game, whatever names it
+				void Skip(const std::string& file) {
+					seen.insert(file);
+				}
+
 				void Run() {
 					while (!queue.empty()) {
 						const std::string file = queue.front();
@@ -442,18 +447,19 @@ namespace Fox {
 					}
 				}
 
-				void Walk(const nlohmann::json& value) {
+				// fromScript: a script's fields, as set in the Inspector (which name scenes and such by name, as scripts do)
+				void Walk(const nlohmann::json& value, bool fromScript = false) {
 					if (value.is_string()) {
-						Consider(value.get<std::string>(), false);
+						Consider(value.get<std::string>(), fromScript);
 					}
 					else if (value.is_object()) {
 						for (const auto& [key, item] : value.items()) {
 							if (key == "particles" && item.is_object()) particles = true;
-							Walk(item);
+							Walk(item, fromScript || key == "fields");
 						}
 					}
 					else if (value.is_array()) {
-						for (const auto& item : value) Walk(item);
+						for (const auto& item : value) Walk(item, fromScript);
 					}
 				}
 
@@ -818,6 +824,10 @@ namespace Fox {
 			ImGui::TextDisabled(onlyUsedAssets ? "A script loading a file from a path it builds at run time (not written out in it) needs it switched off."
 				: "Every asset of the project goes in.");
 
+			ImGui::Checkbox("All the project's scenes", &allScenes);
+			ImGui::SetItemTooltip("Scenes the game goes to with Scene.Load go in when a script (or a script's field in the Inspector) "
+				"names them.\nOn: every scene of the project with its assets, for names made at run time (\"level\" + number).");
+
 			ImGui::SeparatorText("Installer");
 			ImGui::BeginDisabled(innoSetup.empty());
 			ImGui::Checkbox("Make an installer for the game", &installer);
@@ -844,6 +854,7 @@ namespace Fox {
 				options.fullscreen = fullscreen;
 				options.preset = preset;
 				options.onlyUsedAssets = onlyUsedAssets;
+				options.allScenes = allScenes;
 				options.installer = installer;
 				options.version = version;
 				options.publisher = publisherName;
@@ -884,6 +895,11 @@ namespace Fox {
 						ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.45f, 0.35f, 1.0f));
 						ImGui::TextWrapped("%s", status.message.c_str());
 						ImGui::PopStyleColor();
+					}
+					if (status.succeeded && !status.otherScenes.empty()) {
+						std::string names;
+						for (const std::string& scene : status.otherScenes) names += (names.empty() ? "" : ", ") + fs::path(scene).stem().string();
+						ImGui::TextWrapped("Other scenes in it: %s", names.c_str());
 					}
 					if (status.succeeded && !status.missing.empty()) {
 						ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.75f, 0.35f, 1.0f));
@@ -1090,6 +1106,12 @@ namespace Fox {
 			{
 				AssetCollector collector;
 				collector.Add(startScene);
+				if (startScene != openScene && SameFile(plan.summary.startScene, openScene)) {
+					collector.Skip(openScene); // The start scene is it, as it is now
+				}
+				if (options.allScenes) {
+					for (const std::string& scene : ProjectScenes()) collector.Add(scene);
+				}
 				for (const std::string& script : scripts) collector.Scan(script);
 				collector.Run();
 				// The engine's own: the environment map, the splash image, the font text falls back to
@@ -1099,6 +1121,11 @@ namespace Fox {
 				const std::string font = Fox::Text::DefaultFont();
 				if (!font.empty()) collector.AddIfThere(font);
 				assets = collector.files;
+				for (const std::string& file : assets) {
+					if (file.rfind("Scenes/", 0) == 0 && Lower(fs::path(file).extension().string()) == ".json" && file != startScene) {
+						plan.summary.otherScenes.push_back(file);
+					}
+				}
 				plan.summary.missing.assign(collector.missing.begin(), collector.missing.end());
 			}
 			if (!options.onlyUsedAssets) {
@@ -1136,6 +1163,7 @@ namespace Fox {
 			nlohmann::json game;
 			game["name"] = gameName;
 			game["scene"] = startScene;
+			if (!openScene.empty() && SameFile(plan.summary.startScene, openScene)) game["sceneSource"] = openScene; // What its scripts call it
 			game["fullscreen"] = options.fullscreen;
 			game["version"] = options.version.empty() ? std::string("1.0.0") : options.version;
 			if (!splashAsset.empty()) game["splash"] = splashAsset;

@@ -22,15 +22,10 @@ namespace Fox {
 				static inline MainRayTracingScene* scene = nullptr;
 
 				static uint64_t Id(Entity entity) {
-					return entity.IsNull() ? 0 : (static_cast<uint64_t>(entity.generation) << 32) | (static_cast<uint64_t>(entity.index) + 1);
+					return scene->ScriptId(entity);
 				}
 				static Entity From(uint64_t id) {
-					Entity entity;
-					if (id != 0) {
-						entity.index = static_cast<uint32_t>(id & 0xffffffffu) - 1;
-						entity.generation = static_cast<uint32_t>(id >> 32);
-					}
-					return entity;
+					return scene ? scene->FromScriptId(id) : Entity{};
 				}
 				static SceneGraph& Graph() { return scene->graph; }
 				// The entity, if it still exists
@@ -1341,6 +1336,48 @@ namespace Fox {
 					return 0.0f;
 				}
 
+				// Scenes
+				static int32_t LoadScene(const char* file, const char* at, int32_t keep, float fade, const char* text) {
+					MainRayTracingScene::SceneRequest request;
+					request.file = file ? file : "";
+					request.at = at ? at : "";
+					request.keep = keep != 0;
+					request.fade = fade;
+					request.text = text ? text : "";
+					std::string error;
+					if (!scene->RequestScene(request, error)) {
+						Log(2, ("Scene.Load: " + error).c_str());
+						return 0;
+					}
+					return 1;
+				}
+				static int32_t SceneControl(int32_t action, uint64_t id, const char* file) {
+					using Fox::Scripting::SceneAction;
+					Entity e;
+					const std::string name = file ? file : "";
+					switch (static_cast<SceneAction>(action)) {
+					case SceneAction::Keep:
+					case SceneAction::DontKeep:
+						if (!Valid(id, e)) return 0;
+						scene->KeepEntity(e, static_cast<SceneAction>(action) == SceneAction::Keep);
+						return 1;
+					case SceneAction::IsKept: return Valid(id, e) && scene->IsEntityKept(e) ? 1 : 0;
+					case SceneAction::IsLoading: return scene->IsSwitchingScene() ? 1 : 0;
+					case SceneAction::IsWaiting: return scene->IsSceneWaiting(name) ? 1 : 0;
+					case SceneAction::Forget: scene->ForgetScene(name); return 1;
+					}
+					return 0;
+				}
+				static int32_t GetSceneFile(char* buffer, int32_t capacity) {
+					const std::string& file = scene->GetScenePath();
+					if (buffer && capacity > 0) {
+						const size_t length = std::min(file.size(), static_cast<size_t>(capacity - 1));
+						std::memcpy(buffer, file.data(), length);
+						buffer[length] = 0;
+					}
+					return static_cast<int32_t>(file.size());
+				}
+
 				static uint64_t UIElement(int32_t what, uint64_t id, const float* xy) {
 					Entity e{};
 					const bool valid = Valid(id, e);
@@ -1455,6 +1492,9 @@ namespace Fox {
 				api.ListFonts = ScriptBindings::ListFonts;
 				api.UIControl = ScriptBindings::UIControl;
 				api.UIElement = ScriptBindings::UIElement;
+				api.LoadScene = ScriptBindings::LoadScene;
+				api.SceneControl = ScriptBindings::SceneControl;
+				api.GetSceneFile = ScriptBindings::GetSceneFile;
 
 				// The game's named input
 				std::string inputError;

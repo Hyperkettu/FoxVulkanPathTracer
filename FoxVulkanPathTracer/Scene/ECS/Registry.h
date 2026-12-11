@@ -160,9 +160,22 @@ namespace Fox {
 				}
 			}
 
+			// The same onto an entity of another registry
+			void CopyComponentsTo(Entity from, Registry& target, Entity to) {
+				if (!IsValid(from) || !target.IsValid(to)) {
+					return;
+				}
+				for (auto& pool : pools) {
+					if (pool) {
+						pool->CopyTo(from.index, target, to);
+					}
+				}
+			}
+
 		private:
 			struct PoolBase {
 				virtual ~PoolBase() = default;
+				virtual void CopyTo(uint32_t from, Registry& target, Entity to) = 0;
 				virtual void Remove(uint32_t index) = 0;
 				virtual void Copy(uint32_t from, Entity to) = 0;
 			};
@@ -207,6 +220,12 @@ namespace Fox {
 					components.pop_back();
 					entities.pop_back();
 					sparse[index] = NONE;
+				}
+
+				void CopyTo(uint32_t from, Registry& target, Entity to) override {
+					if (T* source = Find(from)) {
+						target.PoolOf<T>().Add(to, T(*source));
+					}
 				}
 
 				void Copy(uint32_t from, Entity to) override {

@@ -25,6 +25,10 @@ namespace Fox {
 			// (e.g. a click on an editor window), so the rest of the application should ignore it.
 			virtual bool HandleEvent(const SDL_Event& event) { return false; }
 
+			// The program is about to end: false when it has something to ask first (unsaved changes); it then quits
+			// with an SDL_QUIT of its own.
+			virtual bool ConfirmQuit() { return true; }
+
 		};
 
 

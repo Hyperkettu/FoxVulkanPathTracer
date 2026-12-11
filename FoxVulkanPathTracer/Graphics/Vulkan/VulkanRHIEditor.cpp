@@ -40,6 +40,10 @@ namespace Fox {
 				Scene::CameraPose pose;
 				pose.position = camera->GetPosition();
 				pose.target = camera->GetPosition() + camera->GetForward();
+				if (scene.IsPlaying()) {
+					pose.position = editorView.position; // Saved with the scene: not the game's view
+					pose.target = editorView.position + editorView.forward;
+				}
 
 				// New entities stand on the ground in front of the camera
 				glm::vec3 forward = camera->GetForward();
@@ -99,7 +103,7 @@ namespace Fox {
 						gizmo.Select(scene.AddText(glm::vec3(0.0f), Fox::Scene::TextComponent::Space::Screen, Fox::Scene::TextComponent::Style::Flat, false, file));
 					};
 					actions.openScene = [&](const std::string& file) {
-						sceneEditor.Open(scene, gizmo, file);
+						sceneEditor.AskUnsaved(scene, "Opening " + file, {}, [this, file] { sceneEditor.Open(*raytracingScene, gizmo, file); });
 					};
 					actions.openMaterial = [&](const std::string& file) {
 						materialEditor.Open(file);
@@ -216,6 +220,7 @@ namespace Fox {
 					inputCapture = InputCapture{};
 				}
 				sceneEditor.DrawSaveAs(scene, pose, uiScale);
+				sceneEditor.DrawUnsaved(scene, pose, uiScale);
 
 				// A material dragged from the Content Browser onto an object in the view
 				HandleViewportMaterialDrop();
@@ -656,7 +661,9 @@ namespace Fox {
 				shell.BeginFrame();
 
 				// --- File ---
-				shell.Add("File/New Scene", [&] { sceneEditor.NewScene(scene, gizmo); }, "", true, -1, "clear empty");
+				shell.Add("File/New Scene", [this, &scene] {
+					sceneEditor.AskUnsaved(scene, "A new scene", {}, [this] { sceneEditor.NewScene(*raytracingScene, gizmo); });
+				}, "", true, -1, "clear empty");
 				shell.Add("File/Open Scene...", [&] {
 					contentBrowser.ShowFolder("Scenes");
 					shell.SetOpen(Window::ContentBrowser, true);

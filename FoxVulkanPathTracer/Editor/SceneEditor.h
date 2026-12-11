@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,16 @@ namespace Fox {
 			void RequestSaveAs();
 			void DrawSaveAs(Scene& scene, const Scene::CameraPose& camera, float uiScale);
 
+			// --- Unsaved changes ---
+
+			// Each frame: remembers the scene as it was loaded, to compare with
+			void TrackSaved(Scene& scene);
+			bool HasUnsavedChanges(Scene& scene);
+			// Before something that replaces the scene: runs action now (after unchanged, if given) when nothing is
+			// unsaved, else asks (DrawUnsaved) and runs it on Save or Don't Save
+			void AskUnsaved(Scene& scene, const std::string& what, const std::function<void()>& unchanged, std::function<void()> action);
+			void DrawUnsaved(Scene& scene, const Scene::CameraPose& camera, float uiScale);
+
 			// After the renderer rebuilt the scene (or failed to load part of it)
 			void Rebuilt(bool succeeded, const std::string& error, float seconds);
 
@@ -59,6 +70,12 @@ namespace Fox {
 			bool saveAsOpen = false;
 			bool saveAsFocus = false;
 			char saveAsPath[260] = {};
+
+			std::string savedContent;   // As loaded or last saved (Scene::ContentText)
+			int trackIn = 5;            // Frames until it is taken, once a scene has loaded
+			std::string unsavedWhat;    // What would lose the changes
+			std::function<void()> unsavedAction;
+			bool unsavedAsk = false;
 		};
 	}
 }

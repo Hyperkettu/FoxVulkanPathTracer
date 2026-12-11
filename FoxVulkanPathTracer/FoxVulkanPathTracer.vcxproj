@@ -301,7 +301,9 @@
     <ClCompile Include="Scene\Cutscene.cpp" />
     <ClCompile Include="Scene\Terrain.cpp" />
     <ClCompile Include="Editor\TerrainEditor.cpp" />
-    <ClCompile Include="Scene\SceneFile.cpp" />
+    <ClCompile Include="Scene\SceneFile.cpp">
+      <AdditionalOptions>/bigobj %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
     <ClCompile Include="Scene\SceneGraph.cpp" />
     <ClCompile Include="Scene\WaterSimulation.cpp" />
     <ClCompile Include="Editor\SceneGraphEditor.cpp" />
@@ -380,6 +382,7 @@
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneIK.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneFoliage.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneCutscene.cpp" />
+    <ClCompile Include="Scene\Raytracing\MainRayTracingSceneSwitch.cpp" />
     <ClCompile Include="Scene\Raytracing\RaytracingSceneCulling.cpp" />
     <ClCompile Include="Scene\Fracture.cpp" />
     <ClCompile Include="Scene\Cloth.cpp" />

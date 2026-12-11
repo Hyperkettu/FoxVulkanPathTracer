@@ -48,6 +48,7 @@ namespace Fox {
 					config.enabled = true;
 					config.name = j.value("name", config.name);
 					config.scene = j.value("scene", config.scene);
+					config.sceneSource = j.value("sceneSource", config.sceneSource);
 					config.fullscreen = j.value("fullscreen", config.fullscreen);
 					config.version = j.value("version", config.version);
 					config.splash = j.value("splash", config.splash);

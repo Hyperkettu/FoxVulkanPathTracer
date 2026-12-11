@@ -190,6 +190,9 @@ namespace Fox {
 		// Shapes for casts and overlaps: size4 = radius (sphere), half extents (box), radius and half height (capsule, along y)
 		enum class QueryShapeType : int32_t { Sphere = 0, Box, Capsule };
 
+		// NativeApi::SceneControl: what (Scene in Engine.cs)
+		enum class SceneAction : int32_t { Keep = 0, DontKeep, IsKept, IsLoading, IsWaiting, Forget };
+
 		// The engine's functions (ScriptBindings in MainRayTracingSceneScripting.cpp)
 		struct NativeApi {
 			void (*Log)(int32_t level, const char* message); // 0 info, 1 warning, 2 error
@@ -319,6 +322,12 @@ namespace Fox {
 			// topmost at xy, not the entity; 1: what the entity was dropped on this frame; 2: the one the player drags)
 			float (*UIControl)(uint64_t entity, int32_t action, float* xy);
 			uint64_t (*UIElement)(int32_t what, uint64_t entity, const float* xy);
+			// Another scene: at, an entity of it the first kept entity is placed at; keep: the scene left waits as it is;
+			// fade in seconds; text, shown while it loads. 0: there is no such scene.
+			int32_t (*LoadScene)(const char* file, const char* at, int32_t keep, float fade, const char* text);
+			int32_t (*SceneControl)(int32_t action, uint64_t entity, const char* file); // SceneAction
+			// The scene the game is in (Scenes/....json); its length
+			int32_t (*GetSceneFile)(char* buffer, int32_t capacity);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)
@@ -334,6 +343,7 @@ namespace Fox {
 			void (*Contact)(uint64_t entity, int32_t kind, uint64_t other, const float* data7);
 			// A named event of the entity: kind 0, an animation event (name; detail: the clip); kind 1, a cutscene's
 			// event (detail: the cutscene); 2 a cutscene started (name), 3 it ended (detail "skipped" if it was).
+			// Kind 4: the game is in another scene now (name), for the scripts that came along or waited in it.
 			// entity 0: every script hears it
 			void (*Event)(uint64_t entity, int32_t kind, const char* name, const char* detail);
 		};

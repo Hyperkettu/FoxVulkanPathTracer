@@ -48,6 +48,11 @@ namespace Fox
         public virtual void OnCutsceneStart(string cutscene) { }
         /// <summary>A cutscene ended: played to its end, stopped, or skipped by the player</summary>
         public virtual void OnCutsceneEnd(string cutscene, bool skipped) { }
+        /// <summary>
+        /// The game is in another scene now (Scene.Load), and this script was running before: its entity came along
+        /// (Scene.Keep), or waited in the scene the game is back in (Scene.Load with keep). scene: "Scenes/name.json".
+        /// </summary>
+        public virtual void OnSceneChanged(string scene) { }
 
         // Shortcuts to its entity
         public Vector3 Position { get => Entity.Position; set => Entity.Position = value; }
@@ -940,6 +945,111 @@ namespace Fox
 
         /// <summary>The entity the game looks through (its Camera component)</summary>
         public static Entity GameCamera => new Entity(Native.Api->GetGameCamera());
+
+        // --- Other scenes ---
+
+        /// <summary>
+        /// The game goes on in another scene, "level2" or "Scenes/level2.json": the screen fades out, it loads, and the
+        /// screen fades in again (fade: seconds, each way). The scripts of the scene left stop (OnStop); entities kept
+        /// with Scene.Keep come along, and what GameData holds stays.
+        /// keep: the scene left waits as it is (opened doors, collected things, its scripts and their fields), and the
+        /// next Scene.Load of it continues there. Otherwise it starts over from its file.
+        /// at: the name of an entity of the new scene ("Entrance") the first kept entity is placed at.
+        /// False when there is no such scene.
+        /// </summary>
+        public static bool Load(string scene, string at = null, bool keep = false, float fade = 0.5f)
+        {
+            fixed (byte* s = Native.Utf8(scene), a = Native.Utf8(at), t = Native.Utf8(LoadingText))
+            {
+                return Native.Api->LoadScene(s, a, keep ? 1 : 0, fade, t) != 0;
+            }
+        }
+
+        /// <summary>The scene the game is in: "Scenes/level1.json"</summary>
+        public static string Current
+        {
+            get
+            {
+                byte* buffer = stackalloc byte[1024];
+                int length = Native.Api->GetSceneFile(buffer, 1024);
+                return System.Text.Encoding.UTF8.GetString(buffer, Math.Min(length, 1023));
+            }
+        }
+
+        /// <summary>Starts the scene the game is in over from its file</summary>
+        public static bool Restart(float fade = 0.5f) => Load(Current, null, false, fade);
+
+        /// <summary>The next scene was asked for and is not there yet</summary>
+        public static bool Loading => Native.Api->SceneControl(3, 0, null) != 0;
+
+        /// <summary>On the black screen while a scene loads ("" for none)</summary>
+        public static string LoadingText { get; set; } = DefaultLoadingText;
+        internal const string DefaultLoadingText = "Loading...";
+
+        /// <summary>
+        /// The entity and all under it come along to other scenes (the player, its camera, the score on the screen), with
+        /// their scripts running on: OnStop and OnStart are not called, and handles to it stay valid. An entity of
+        /// the same name in the next scene is replaced by it, and it takes that one's place.
+        /// </summary>
+        public static void Keep(Entity entity, bool keep = true) => Native.Api->SceneControl(keep ? 0 : 1, entity.Id, null);
+
+        public static bool IsKept(Entity entity) => Native.Api->SceneControl(2, entity.Id, null) != 0;
+
+        /// <summary>Whether the scene was left with keep and waits as it was left</summary>
+        public static bool IsWaiting(string scene)
+        {
+            fixed (byte* s = Native.Utf8(scene)) return Native.Api->SceneControl(4, 0, s) != 0;
+        }
+
+        /// <summary>A scene that waits starts over the next time after all</summary>
+        public static void Forget(string scene)
+        {
+            fixed (byte* s = Native.Utf8(scene)) Native.Api->SceneControl(5, 0, s);
+        }
+    }
+
+    /// <summary>
+    /// Values the game keeps from scene to scene (score, inventory, which doors are open), by name, until play stops:
+    /// GameData.Set("coins", 5), GameData.Get("coins", 0), GameData.Add("coins", 1). Any type: numbers, strings,
+    /// lists, the scripts' own classes.
+    /// </summary>
+    public static class GameData
+    {
+        private static readonly System.Collections.Generic.Dictionary<string, object> values = new();
+
+        public static void Set<T>(string name, T value) => values[name] = value;
+
+        /// <summary>The value, or fallback when there is none of that name (or it is of another type)</summary>
+        public static T Get<T>(string name, T fallback = default)
+        {
+            if (!values.TryGetValue(name, out object value) || value == null) return fallback;
+            if (value is T same) return same;
+            try
+            {
+                if (value is IConvertible && typeof(IConvertible).IsAssignableFrom(typeof(T)))
+                {
+                    return (T)Convert.ChangeType(value, typeof(T), System.Globalization.CultureInfo.InvariantCulture);
+                }
+                // A class of the scripts' own, from before they were reloaded: its fields into the new one
+                var options = new System.Text.Json.JsonSerializerOptions { IncludeFields = true };
+                return System.Text.Json.JsonSerializer.Deserialize<T>(System.Text.Json.JsonSerializer.Serialize(value, value.GetType(), options), options);
+            }
+            catch (Exception)
+            {
+                return fallback;
+            }
+        }
+
+        public static bool Has(string name) => values.ContainsKey(name);
+        public static void Remove(string name) => values.Remove(name);
+        public static void Clear() => values.Clear();
+
+        /// <summary>Adds to a number (from 0 when there is none); the new value</summary>
+        public static int Add(string name, int amount) { int value = Get(name, 0) + amount; Set(name, value); return value; }
+        public static float Add(string name, float amount) { float value = Get(name, 0.0f) + amount; Set(name, value); return value; }
+
+        /// <summary>The names there are</summary>
+        public static string[] Names => System.Linq.Enumerable.ToArray(values.Keys);
     }
 
     /// <summary>Collision layers: 16, named in the Environment window, where a matrix says which collide</summary>

@@ -1113,6 +1113,8 @@ textures, materials, effects, prefabs, sounds, animations, fonts, scripts and se
   the splash logo, the default font, the particle sprites when there are particles) always go. The result lists the
   files left out, and any file the level names that does not exist. Turn it off to copy everything, for a game that
   loads assets by paths built at run time.
+* **All the project's scenes:** the scenes the scripts (or a script's fields in the Inspector) name go in with their
+  assets, for `Scene.Load`. Turn this on when their names are made at run time (`"level" + number`).
 * **Make an installer** also makes `<name> Setup <version>.exe` beside the game's folder, with
   [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`; the option is greyed out,
   with **Look again**, until it is installed). **Version** and **Publisher** go into it, and the game's icon is the setup program's. It installs for the current
@@ -1127,7 +1129,7 @@ their `.blend` sources), scripts as `.cs`, compiled shaders, settings, the start
 open one, with its terrain files) and `Game.json`. The copying runs on a thread of its own with a progress bar. `my_yard` makes
 a 70-asset-file game (286 MB) with 36 files left out, and a 289 MB installer.
 
-**From MCP:** `publish_game {name, folder, start_scene, fullscreen, only_used_assets, installer, version, publisher, splash, icon}`
+**From MCP:** `publish_game {name, folder, start_scene, fullscreen, only_used_assets, all_scenes, installer, version, publisher, splash, icon}`
 publishes the same way (`start_scene` `""`: the open scene; left out: the one chosen in the window) and answers when done, with the asset counts, the files left out, missing files and the
 installer's path.
 
@@ -1207,6 +1209,7 @@ stops or the script's entity goes. Scripts run first in the frame, before agents
 | --- | --- |
 | `Entity` | `Name`, `Active`, `Parent`, `Children`; `Position` / `Rotation` (world), `LocalPosition` / `LocalRotation` / `Scale`; `Forward` / `Right` / `Up`, `Translate`, `Rotate`, `LookAt`, `AimAt` (cameras); `Destroy`, `Duplicate`; `Has` / `Add` / `Remove` components; `GetScript<T>`, `AddScript`; `Entity.Find(name)`, `Entity.Create(name)` |
 | Components | `Entity.Physics` (`Velocity`, `AngularVelocity`, `Mass`, `AddImpulse`, `AddForce`, `Layer`, `IsTrigger`), `Entity.Agent` (`Target`, `Speed`, `Arrived`, `Stop`), `Entity.Light` (`Color`, `Intensity`, `Enabled`), `Entity.Mesh` (`Visible`), `Entity.Camera` (`FieldOfView`, `Enabled`, `Priority`: of the enabled cameras the highest priority is looked through), `Entity.Volume` (`Density`, `Color`, `Glow`) |
+| `Scene` (other scenes), `GameData` | `Scene.Load("level2")`, `Keep(entity)`, `Restart`, `Current`, `Loading`; `GameData.Set` / `Get` / `Add` (see *Switching scenes*) |
 | `Scene` | `Spawn("ball" / "box" / "sphere" / "smoke" / "glowing smoke" / "agent" / "empty" / a model file, position)`, `Find`, `Raycast(origin, direction, maxDistance, out hit, ignore)` (physics bodies and the ground), `GameCamera` |
 | `Screen` | The view through the camera looked through. `Size` (pixels), `PointToRay(point)` (a `Ray` from the camera through a point of the screen, e.g. `Input.MousePosition`), `FromWorld(point, out screen, out depth)` (where a world point is on the screen; false behind the camera), `Raycast(point, maxDistance, out hit, layerMask, ignore)` (what is under a point of the screen: picking) |
 | `CameraPaths` | The scene's camera paths: `Play(name)` (that path, else the active one; it is what the game looks through while it plays, a cutscene, then the game's camera again), `Pause()`, `Stop()` (back to the start), `Seek(seconds)`, `IsPlaying`, `Time`, `Duration(name)`, `Exists(name)`, `Count`. The scripting demo's `CameraDirector` plays its Flyover path (C, X), picks under the mouse and at the screen's centre (click, V) and switches to an overview camera (Tab) |
@@ -1214,6 +1217,30 @@ stops or the script's entity goes. Scripts run first in the frame, before agents
 | `Input` | Named input: `GetAction` / `GetActionDown` / `GetActionUp("Jump")`, `GetAxis("MoveX")`, `GetVector("MoveX", "MoveY")` (see below); the keys themselves: `GetKey` / `GetKeyDown` / `GetKeyUp` (`Key.W`, `Key.Space`, ...), `GetMouseButton...`, `MouseDelta`, `MousePosition` |
 | `Time` | `Delta`, `Elapsed`, `Scale`, `Frame` |
 | `Debug` | `Log`, `Warn`, `Error` (to the console) |
+
+**Switching scenes.** A script takes the game to another scene of the project with everything it should remember:
+
+```csharp
+GameData.Add("coins", 5);                      // Values that stay: numbers, strings, lists, your own classes
+Scene.Keep(player);                            // Comes along, with all under it and its scripts running on
+Scene.Load("cellar", at: "Entrance", keep: true);
+```
+
+* **`Scene.Load(scene, at, keep, fade)`** fades to black, loads `Scenes/cellar.json` and fades in again (`fade` seconds,
+  each way; 0: at once). While it loads the screen says `Scene.LoadingText`. The scripts of the scene left get `OnStop`;
+  sounds stop, but music plays on unless the new scene starts its own. False when there is no such scene.
+* **`keep: true`:** the scene left waits just as it is (opened doors, collected things, its scripts with their fields),
+  and the next `Scene.Load` of it continues there. Without it, it starts over from its file. `Scene.IsWaiting(scene)`,
+  `Scene.Forget(scene)`. Speeds of moving bodies are not kept, and broken destructibles are whole again.
+* **`Scene.Keep(entity)`:** it comes along to every scene from then on; handles to it stay valid, and `OnStart` and
+  `OnStop` are not called. It is placed at the entity named `at` (the first kept one), or takes the place of an entity
+  of its own name there, so every level can have a Player to try it out alone.
+* **`GameData`** holds values by name until play stops (it is not saved to disk).
+* **`OnSceneChanged(scene)`** tells the scripts that came along, or waited, that the game is there now. What shows the
+  mouse pointer (`Input.PointerFree`, `Cursor`) starts over in a new scene.
+
+Stopping play always brings back the scene being edited, with its unsaved changes
+(`Scene/Raytracing/MainRayTracingSceneSwitch.cpp`).
 
 **Input actions.** Scripts ask for what the player means rather than which key it is:
 

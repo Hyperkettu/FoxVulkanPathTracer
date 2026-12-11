@@ -20,6 +20,7 @@ namespace Fox {
 
 				void RegisterInput(Fox::Input::InputManager& input) override;
 				bool HandleEvent(const SDL_Event& event) override;
+				bool ConfirmQuit() override;
 
 			private:
 				// --- Device setup ---
@@ -307,6 +308,7 @@ namespace Fox {
 				uint32_t textureVersion = 0;     // Of the scene's texture library, when the descriptors were written
 				std::string failedEnvironmentMap; // The environment map that would not load (not tried again until another is set)
 				bool editMode = false;
+				bool quitConfirmed = false; // Quitting without asking about unsaved changes (again)
 				bool gameStarted = false;   // A published game: play started (on its first frame)
 				bool publishOpen = false;   // File > Publish Game
 				Fox::Editor::GamePublisher publisher;

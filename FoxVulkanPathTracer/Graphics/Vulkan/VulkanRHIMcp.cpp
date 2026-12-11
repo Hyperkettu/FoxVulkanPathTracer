@@ -270,6 +270,8 @@ namespace Fox {
 						auto cam = camera();
 						json info = {
 							{ "scene_file", sceneEditor.GetPath().empty() ? json(nullptr) : json(sceneEditor.GetPath()) },
+							{ "unsaved_changes", sceneEditor.HasUnsavedChanges(scene) },
+							{ "playing_scene", scene.IsPlaying() ? json(scene.GetScenePath()) : json(nullptr) }, // Another one after a script's Scene.Load
 							{ "project_folder", std::filesystem::current_path().generic_string() },
 							{ "engine_folder", Fox::Core::Project::EngineRoot().generic_string() }, // Built-in assets, read where the project has none
 							{ "entities", graph.GetRegistry().GetEntityCount() },
@@ -891,7 +893,9 @@ namespace Fox {
 					"Saves a C# script (Scripts/<name>.cs) and compiles the scripts again: replies with compile errors, if any. A "
 					"script is a class deriving Fox.Script (using Fox;) with OnStart(), OnUpdate(float deltaTime) and event methods "
 					"(OnCollisionEnter, OnTriggerEnter, OnCutsceneEvent, ...); public fields show in the editor. Read an existing "
-					"script (read_file Scripts/...) for the API in use, and Scripting/FoxScripting/Engine.cs for all of it.",
+					"script (read_file Scripts/...) for the API in use, and Scripting/FoxScripting/Engine.cs for all of it. Other scenes: "
+					"Scene.Load(\"level2\", at: \"Entrance\", keep: true) goes on there, Scene.Keep(Entity) brings an entity along, "
+					"GameData.Set/Get hold values across scenes, OnSceneChanged(string scene) tells a script that came along.",
 					Schema({ { "name", Prop("string", "The file's name without .cs (usually the class name)") },
 						{ "source", Prop("string", "The whole C# source") } }, { "name", "source" }),
 					false, [this, replyJson](const json& args, Mcp::Reply reply) {
@@ -1147,7 +1151,7 @@ namespace Fox {
 					Schema({ { "folder", Prop("string", "The project's folder: a full path, outside the engine's folder (made if needed)") },
 						{ "name", Prop("string", "The project's name (default: the folder's)") },
 						{ "open", Prop("boolean", "Open it now (default false)") } }, { "folder" }),
-					false, [replyJson](const json& args, Mcp::Reply reply) {
+					false, [this, replyJson](const json& args, Mcp::Reply reply) {
 						const std::filesystem::path folder(args.value("folder", ""));
 						std::string error;
 						if (!Fox::Core::Project::Create(folder, args.value("name", ""), error)) return reply(Mcp::Result::Error(error));
@@ -1155,6 +1159,7 @@ namespace Fox {
 						if (args.value("open", false)) {
 							std::string message;
 							if (!Fox::Editor::ProjectWindow::Switch(folder, message)) return reply(Mcp::Result::Error(message));
+							quitConfirmed = true; // No one to ask about unsaved changes
 							result["opening"] = true;
 						}
 						replyJson(reply, result);
@@ -1224,6 +1229,7 @@ namespace Fox {
 						{ "start_scene", Prop("string", "The scene file the game starts with (Scenes/name.json), as last saved; the open scene's file, or \"\": the open scene as it is now. Default: the one chosen in the Publish Game window, else the open scene") },
 						{ "fullscreen", Prop("boolean", "Starts fullscreen (default true)") },
 						{ "only_used_assets", Prop("boolean", "Only the assets the game uses (default true); false: every asset file") },
+						{ "all_scenes", Prop("boolean", "Every scene of the project (default false: the start scene and those the scripts and scenes name)") },
 						{ "installer", Prop("boolean", "Also a setup program (default false)") },
 						{ "version", Prop("string", "The installer's version (default 1.0.0)") },
 						{ "publisher", Prop("string", "The installer's publisher") },
@@ -1241,6 +1247,7 @@ namespace Fox {
 						options.startScene = args.value("start_scene", Fox::Core::Project::StartScene());
 						options.fullscreen = args.value("fullscreen", true);
 						options.onlyUsedAssets = args.value("only_used_assets", true);
+						options.allScenes = args.value("all_scenes", false);
 						options.installer = args.value("installer", false);
 						options.version = args.value("version", std::string("1.0.0"));
 						options.publisher = args.value("publisher", std::string());
@@ -1255,7 +1262,7 @@ namespace Fox {
 							const auto status = publisher.GetStatus();
 							if (!status.succeeded) return reply(Mcp::Result::Error(status.message));
 							json result = { { "folder", status.folder }, { "message", status.message },
-								{ "start_scene", status.startScene }, { "asset_files", status.assetFiles }, { "asset_megabytes", status.assetBytes / (1024.0 * 1024.0) },
+								{ "start_scene", status.startScene }, { "other_scenes", status.otherScenes }, { "asset_files", status.assetFiles }, { "asset_megabytes", status.assetBytes / (1024.0 * 1024.0) },
 								{ "left_out_files", status.leftOutFiles }, { "left_out_megabytes", status.leftOutBytes / (1024.0 * 1024.0) },
 								{ "missing", status.missing } };
 							if (!status.installer.empty()) result["installer"] = status.installer;

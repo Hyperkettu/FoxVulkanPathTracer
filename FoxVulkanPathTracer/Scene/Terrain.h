@@ -73,6 +73,7 @@ namespace Fox {
 		class Terrain {
 		public:
 			TerrainSettings settings;
+			uint64_t edits = 0; // Counts the brush's and the size changes (whether the scene has unsaved changes)
 
 			// Flat at settings.position.y, the first layer everywhere
 			void Create(const TerrainSettings& newSettings);

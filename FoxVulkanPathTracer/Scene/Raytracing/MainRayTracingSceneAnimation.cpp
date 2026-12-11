@@ -24,10 +24,6 @@ namespace Fox {
 				using Fox::Animation::AnimationPlayer;
 				using Fox::Core::Loaders::GLTF::SkinData;
 
-				uint64_t ScriptId(Fox::ECS::Entity entity) {
-					return (static_cast<uint64_t>(entity.generation) << 32) | (static_cast<uint64_t>(entity.index) + 1);
-				}
-
 				// Moves vertices [first, first + count) by a matrix (normals by its inverse transpose)
 				void TransformRange(std::vector<Fox::Graphics::Vulkan::Vertex>& vertices, uint32_t first, uint32_t count, const glm::mat4& m) {
 					const glm::mat3 linear(m);

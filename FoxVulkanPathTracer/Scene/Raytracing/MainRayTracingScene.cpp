@@ -54,6 +54,9 @@ namespace Fox {
 					if (!LoadFromFile(sceneFile, camera, error)) {
 						std::cout << "Scene: " << error << "\n";
 					}
+					else if (game.enabled && !game.sceneSource.empty()) {
+						scenePath = game.sceneSource; // As the scripts know it
+					}
 				}
 				else {
 					CreateSun(graph);
@@ -594,11 +597,13 @@ namespace Fox {
 
 			void MainRayTracingScene::ClearContent() {
 				StopPlay(false);
+				vkDeviceWaitIdle(device); // The last frame may still use what goes with the entities (water)
 				graph.Clear();
 				CreateSun(graph);
 				environment = Environment{};
 				cameraManager.Clear();
 				ResetTerrain();
+				scenePath.clear();
 				structureChanged = true;
 				treesChanged = true;
 			}
@@ -824,6 +829,7 @@ namespace Fox {
 			void MainRayTracingScene::Update(float dt) {
 				// While playing everything moves on game time (paused: not at all); in edit mode on real time (water,
 				// wind, growing trees)
+				UpdateSceneSwitch(dt); // Its fade: on real time
 				const float step = physicsPlaying ? AdvanceClock(dt) : dt;
 				time += step;
 

@@ -413,6 +413,7 @@ namespace Fox {
 			gizmo.Select({});
 			scene.ClearContent();
 			path.clear();
+			trackIn = 5;
 			SetStatus("New scene", false);
 		}
 
@@ -422,6 +423,7 @@ namespace Fox {
 			if (scene.LoadFromFile(file, loaded, error)) {
 				gizmo.Select({});
 				path = file;
+				trackIn = 5;
 				SetStatus("Loading " + file + "...", false);
 			}
 			else {
@@ -438,10 +440,83 @@ namespace Fox {
 			std::string error;
 			if (scene.SaveToFile(target, camera, error)) {
 				path = target;
+				scene.SetScenePath(target);
+				savedContent = scene.ContentText();
+				trackIn = 0;
 				SetStatus("Saved " + target, false);
 			}
 			else {
 				SetStatus(error, true);
+			}
+		}
+
+		// --- Unsaved changes ---
+
+		void SceneEditor::TrackSaved(Scene& scene) {
+			// A few frames after it loaded: what its first frames fill in is not a change
+			if (trackIn > 0 && !scene.HasStructureChanged() && --trackIn == 0) {
+				savedContent = scene.ContentText();
+			}
+		}
+
+		bool SceneEditor::HasUnsavedChanges(Scene& scene) {
+			return trackIn == 0 && !Scene::SameContent(savedContent, scene.ContentText());
+		}
+
+		void SceneEditor::AskUnsaved(Scene& scene, const std::string& what, const std::function<void()>& unchanged, std::function<void()> action) {
+			if (!HasUnsavedChanges(scene)) {
+				if (unchanged) unchanged();
+				else action();
+				return;
+			}
+			unsavedWhat = what;
+			unsavedAction = std::move(action);
+			unsavedAsk = true;
+		}
+
+		void SceneEditor::DrawUnsaved(Scene& scene, const Scene::CameraPose& camera, float uiScale) {
+			const char* title = "Unsaved changes";
+			if (unsavedAsk) {
+				unsavedAsk = false;
+				ImGui::OpenPopup(title);
+			}
+			ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+			if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+				return;
+			}
+			ImGui::Text("%s has changes that are not saved.", path.empty() ? "The new scene" : path.c_str());
+			ImGui::Text("%s would lose them.", unsavedWhat.c_str());
+			ImGui::Spacing();
+			const ImVec2 size(120.0f * uiScale, 0.0f);
+			bool go = false, close = false;
+			if (ImGui::Button("Save", size)) {
+				close = true;
+				if (path.empty()) {
+					RequestSaveAs(); // It needs a name first
+				}
+				else {
+					Save(scene, camera);
+					go = !statusIsError;
+				}
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Don't Save", size)) {
+				close = go = true;
+			}
+			ImGui::SameLine();
+			if (ImGui::Button("Cancel", size)) {
+				close = true;
+			}
+			if (close) {
+				ImGui::CloseCurrentPopup();
+			}
+			ImGui::EndPopup();
+			if (close) {
+				const std::function<void()> action = std::move(unsavedAction);
+				unsavedAction = nullptr;
+				if (go && action) {
+					action();
+				}
 			}
 		}
 

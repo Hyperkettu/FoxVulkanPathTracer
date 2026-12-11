@@ -1749,9 +1749,23 @@ if (!gbuffer) {
 				// While a slider is dragged the change waits for its release, unless live update is on
 				const bool dragging = userInterface && ImGui::IsAnyItemActive();
 
+				// The game goes to another scene (Scene.Load in a script)
+				bool switched = false;
+				if (raytracingScene->IsSceneSwitchDue()) {
+					auto& camera = Managers::SceneManager::Get().GetCurrentScene()->GetMainCamera();
+					Fox::Scene::RayTracing::MainRayTracingScene::CameraPose view;
+					view.position = camera->GetPosition();
+					view.target = view.position + camera->GetForward();
+					std::string error;
+					switched = raytracingScene->SwitchScene(view, error);
+					if (!switched) {
+						std::cout << "Error: Scene.Load: " << error << "\n";
+					}
+				}
+
 				// Objects added or removed, a scene file loaded, the environment changed: everything is rebuilt,
 				// and every scene resource the descriptors point at is new
-				if (raytracingScene->HasStructureChanged() && !dragging) {
+				if (raytracingScene->HasStructureChanged() && (!dragging || switched)) {
 					vkDeviceWaitIdle(device);
 					const auto start = std::chrono::steady_clock::now();
 					std::string error;
@@ -1792,6 +1806,13 @@ if (!gbuffer) {
 						std::cout << "Trees: " << raytracingScene->GetTreeEntities().size() << " rebuilt in " << seconds * 1000.0f << " ms\n";
 					}
 					sceneChanged = true;
+				}
+
+				if (switched) {
+					raytracingScene->FinishSceneSwitch(); // It plays on there
+				}
+				if (!Fox::Platform::GetGameConfig().enabled) {
+					sceneEditor.TrackSaved(*raytracingScene);
 				}
 
 				// Textures loaded for new materials join the bindless array
@@ -1848,6 +1869,23 @@ if (!gbuffer) {
 				}
 				set->SetConstantBuffer(0, textureManager.environmentUBO);
 				set->Update();
+			}
+
+			bool VulkanRHI::ConfirmQuit() {
+				if (quitConfirmed || !userInterface || !raytracingScene || Fox::Platform::GetGameConfig().enabled) {
+					return true;
+				}
+				bool asked = true;
+				sceneEditor.AskUnsaved(*raytracingScene, "Quitting", [this, &asked] { asked = false; }, [this] {
+					quitConfirmed = true;
+					SDL_Event quit{};
+					quit.type = SDL_QUIT;
+					SDL_PushEvent(&quit);
+				});
+				if (asked && !editMode) {
+					SetEditMode(true); // Where the question shows
+				}
+				return !asked;
 			}
 
 			bool VulkanRHI::HandleEvent(const SDL_Event& event) {

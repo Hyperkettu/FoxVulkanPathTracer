@@ -132,6 +132,17 @@ namespace Fox {
 			if (overlay.fade > 0.0f) {
 				list->AddRectFilled(ImVec2(0.0f, 0.0f), display, IM_COL32(0, 0, 0, static_cast<int>(glm::clamp(overlay.fade, 0.0f, 1.0f) * 255.0f)));
 			}
+			// On the way to another scene (Scene.Load)
+			std::string text;
+			const float black = scene.GetSceneFade(text);
+			if (black > 0.0f) {
+				list->AddRectFilled(ImVec2(0.0f, 0.0f), display, IM_COL32(0, 0, 0, static_cast<int>(glm::clamp(black, 0.0f, 1.0f) * 255.0f)));
+				if (!text.empty()) {
+					const float size = std::max(display.y * 0.032f, 14.0f);
+					const ImVec2 extent = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
+					list->AddText(ImGui::GetFont(), size, ImVec2((display.x - extent.x) * 0.5f, display.y * 0.86f - extent.y), IM_COL32(255, 255, 255, 200), text.c_str());
+				}
+			}
 		}
 
 		bool PointerOverButton() {

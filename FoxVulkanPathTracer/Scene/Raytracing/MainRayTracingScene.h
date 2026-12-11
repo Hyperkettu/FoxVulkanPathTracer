@@ -578,6 +578,46 @@ namespace Fox {
                 // Replaces the content with a file's (RebuildScene shows it); camera receives the saved view
                 bool LoadFromFile(const std::string& path, CameraPose& camera, std::string& error);
 
+                // The scene file the content is from (Scenes/....json; empty: a new scene). While the game plays: the
+                // scene it is in now.
+                const std::string& GetScenePath() const { return scenePath; }
+                // Saved to another file (while the game plays: that of the scene being edited)
+                void SetScenePath(const std::string& path);
+                // All that a scene file holds but the camera, as text: whether two are the same tells whether the scene
+                // has changes not saved yet
+                std::string ContentText();
+                static bool SameContent(const std::string& a, const std::string& b);
+
+                // --- Switching scenes while the game plays (MainRayTracingSceneSwitch.cpp) ---
+                // A script asks for another scene: the screen fades out, the renderer switches between two frames
+                // (IsSceneSwitchDue: SwitchScene, a rebuild, FinishSceneSwitch), and it fades in again. Stopping play
+                // puts the scene being edited back, whichever one the game is in.
+                struct SceneRequest {
+                    std::string file;
+                    std::string at;           // An entity of the new scene the first kept entity is placed at
+                    bool keep = false;        // The scene left waits as it is, to continue when the game is back in it
+                    float fade = 0.5f;        // Seconds, out and in again
+                    std::string text;         // On the black screen while it loads
+                };
+                bool RequestScene(const SceneRequest& request, std::string& error);
+                bool IsSwitchingScene() const { return sceneSwitch.phase != SceneSwitch::Phase::None && sceneSwitch.phase != SceneSwitch::Phase::FadeIn; }
+                bool IsSceneSwitchDue() const { return physicsPlaying && sceneSwitch.phase == SceneSwitch::Phase::Due; }
+                // False: the new scene cannot be loaded, the game stays in this one
+                bool SwitchScene(const CameraPose& camera, std::string& error);
+                void FinishSceneSwitch();
+                // The black over the screen (0..1) and the text on it
+                float GetSceneFade(std::string& text) const;
+                // An entity (and all under it) that comes along to the next scene, its scripts running on
+                void KeepEntity(Entity entity, bool keep);
+                bool IsEntityKept(Entity entity) const;
+                bool IsSceneWaiting(const std::string& file) const;
+                void ForgetScene(const std::string& file);
+                // A scene as scripts name it ("level2"): Scenes/level2.json
+                static std::string SceneFileOf(const std::string& name);
+                // An entity as the scripts know it: one kept through a switch is another entity now, with the same id
+                uint64_t ScriptId(Entity entity) const;
+                Entity FromScriptId(uint64_t id) const;
+
                 // A camera pose to apply, after the scene file it came from was loaded
                 bool TakePendingCamera(CameraPose& camera) {
                     if (!hasPendingCamera) return false;
@@ -881,6 +921,13 @@ namespace Fox {
                     Environment environment;
                     std::vector<Entity> order;                  // Every entity, depth first
                     size_t rebuilds = 0;
+                    // The game went to another scene: what else of this one has to come back
+                    bool switched = false;
+                    Fox::Scene::Terrain terrain;
+                    std::vector<Fox::Scene::CameraPath> paths;
+                    int activePath = 0;
+                    std::vector<Fox::Scene::Cutscene> cutscenes;
+                    std::string scenePath;
                     // Put component values back in place (apply), or check that they still fit (the same entities
                     // with the same components): the quick way back, without a rebuild
                     std::vector<std::function<bool(bool apply)>> restores;
@@ -889,6 +936,42 @@ namespace Fox {
                 size_t rebuildCount = 0;
                 void TakePlaySnapshot();
                 void RestorePlaySnapshot();
+
+                // All of a scene: read from a file, or one that waits for the game to come back
+                struct SceneContents {
+                    Fox::Scene::SceneGraph graph;
+                    Environment environment;
+                    Fox::Scene::Terrain terrain;
+                    std::vector<Fox::Scene::CameraPath> paths;
+                    int activePath = 0;
+                    std::vector<Fox::Scene::Cutscene> cutscenes;
+                    CameraPose camera;
+                    // Of one that waits: its running scripts, and the mouse as they had it
+                    std::unordered_map<int64_t, Entity> scripts;
+                    ScriptInput input;
+                };
+                bool ReadSceneFile(const std::string& path, SceneContents& contents, std::string& error);
+                void ReplaceContents(SceneContents&& contents);
+                void ReplaceTerrain(Fox::Scene::Terrain&& newTerrain);
+
+                std::string scenePath;
+                struct SceneSwitch {
+                    enum class Phase { None, FadeOut, Hold, Due, FadeIn };
+                    Phase phase = Phase::None;
+                    SceneRequest request;
+                    float fade = 0.0f;                  // How black the screen is
+                    int frames = 0;                     // Black frames shown
+                    bool resumed = false;               // The scene waited
+                    std::unordered_set<Entity> carried; // Entities that came along
+                };
+                SceneSwitch sceneSwitch;
+                std::vector<Entity> keptEntities;                     // Come along to the next scene
+                std::map<std::string, SceneContents> waitingScenes;   // By file, lower case
+                std::unordered_map<uint64_t, Entity> carriedEntities; // By the id scripts know them by
+                std::unordered_map<Entity, uint64_t> carriedIds;
+                void UpdateSceneSwitch(float dt);
+                std::vector<Entity> KeptRoots() const;
+                void StopSceneSwitching(); // Play stopped
 
                 // Physics while it plays: the bodies of the entities, and where every entity was before it started
                 std::unique_ptr<Fox::Scene::PhysicsWorld> physics;

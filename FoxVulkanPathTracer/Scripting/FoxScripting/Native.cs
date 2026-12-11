@@ -95,6 +95,9 @@ namespace Fox.Interop
         public delegate* unmanaged<byte*, int, int> ListFonts;
         public delegate* unmanaged<ulong, int, float*, float> UIControl;
         public delegate* unmanaged<int, ulong, float*, ulong> UIElement;
+        public delegate* unmanaged<byte*, byte*, int, float, byte*, int> LoadScene;
+        public delegate* unmanaged<int, ulong, byte*, int> SceneControl;
+        public delegate* unmanaged<byte*, int, int> GetSceneFile;
     }
 
     [StructLayout(LayoutKind.Sequential)]

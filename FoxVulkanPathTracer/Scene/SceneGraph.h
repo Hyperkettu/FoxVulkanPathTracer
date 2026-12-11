@@ -40,6 +40,10 @@ namespace Fox {
 			// as they are; adjust what must not be shared afterwards (see MainRayTracingScene::DuplicateEntity).
 			Entity Duplicate(Entity entity);
 
+			// A copy of an entity of another graph and everything under it, as a root of this one, where it is in the
+			// world. copies: gets each entity of the other graph with its copy here.
+			Entity CopyFrom(SceneGraph& other, Entity entity, std::vector<std::pair<Entity, Entity>>& copies);
+
 			// --- Hierarchy ---
 
 			Entity GetParent(Entity entity) const;

@@ -16,9 +16,6 @@ namespace Fox {
 		namespace RayTracing {
 
 			namespace {
-				uint64_t CutsceneScriptId(Fox::ECS::Entity entity) {
-					return (static_cast<uint64_t>(entity.generation) << 32) | (static_cast<uint64_t>(entity.index) + 1);
-				}
 				// Script events (ManagedApi::Event kinds): a cutscene's named event, its start and its end
 				constexpr int32_t EVENT_CUTSCENE = 1, EVENT_CUTSCENE_START = 2, EVENT_CUTSCENE_END = 3;
 			}
@@ -196,7 +193,7 @@ namespace Fox {
 				case Type::Script:
 					if (Fox::Scripting::ScriptHost* host = GetScripts()) {
 						// No entity named: every script hears it
-						host->Event(valid ? CutsceneScriptId(entity) : 0, EVENT_CUTSCENE, event.name.c_str(), cutscene.name.c_str());
+						host->Event(valid ? ScriptId(entity) : 0, EVENT_CUTSCENE, event.name.c_str(), cutscene.name.c_str());
 					}
 					break;
 				}

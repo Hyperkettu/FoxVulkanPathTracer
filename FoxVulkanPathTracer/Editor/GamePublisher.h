@@ -52,6 +52,7 @@ namespace Fox {
 				bool fullscreen = true;
 				int preset = -1;                    // Of Context::presets; -1: the editor's
 				bool onlyUsedAssets = true;         // false: every file of the asset folders
+				bool allScenes = false;             // Every scene of the project, not only those the scripts and scenes name
 				bool installer = false;             // Also a setup program (needs Inno Setup 6)
 				std::string version = "1.0.0";      // The game's: on its splash screen, and the installer's
 				std::string splash;                 // The splash screen's image (from the project's folder, or a full path); "": the engine's
@@ -65,6 +66,7 @@ namespace Fox {
 				std::string message;                // The last result
 				std::string folder;                 // The game published last
 				std::string startScene;             // The scene it starts with (empty: the open one, not saved to a file yet)
+				std::vector<std::string> otherScenes; // Scenes it can go to (Scene.Load)
 				std::string installer;              // Its setup program, if one was made
 				uint32_t assetFiles = 0;            // Asset files in it
 				uint64_t assetBytes = 0;
@@ -116,6 +118,7 @@ namespace Fox {
 			char icon[512] = {};
 			bool fullscreen = true;
 			bool onlyUsedAssets = true;
+			bool allScenes = false;
 			bool installer = false;
 			int preset = -1;
 			bool initialized = false;
