@@ -1643,7 +1643,11 @@ namespace Fox {
 				StopPhysics(); // Bodies out, entities back where they were
 				if (restore) {
 					RestorePlaySnapshot();
+					if (playCullingGrid) {
+						environment.cullingGrid = *playCullingGrid;
+					}
 				}
+				playCullingGrid.reset();
 				playScene.reset();
 				clock = GameClock{};
 				StopSceneSwitching();

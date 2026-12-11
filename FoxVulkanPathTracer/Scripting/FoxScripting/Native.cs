@@ -98,6 +98,8 @@ namespace Fox.Interop
         public delegate* unmanaged<byte*, byte*, int, float, byte*, int> LoadScene;
         public delegate* unmanaged<int, ulong, byte*, int> SceneControl;
         public delegate* unmanaged<byte*, int, int> GetSceneFile;
+        public delegate* unmanaged<int, int, float, float> GridCullControl;
+        public delegate* unmanaged<byte*, float> GpuTime;
     }
 
     [StructLayout(LayoutKind.Sequential)]

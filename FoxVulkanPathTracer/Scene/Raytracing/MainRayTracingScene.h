@@ -209,6 +209,8 @@ namespace Fox {
                 static constexpr const char* DEFAULT_SCENE_FILE = "Scenes/default.json";
 
                 Environment& GetEnvironment() { return environment; }
+                // The GPU's milliseconds in a section of the frame ("": all of it), set by the renderer (scripts' Profiler)
+                std::function<float(const std::string&)> gpuTime;
                 // Camera paths (saved with the scene) and the camera's flight
                 Fox::Scene::CameraManager& GetCameraManager() { return cameraManager; }
 
@@ -936,6 +938,7 @@ namespace Fox {
                 size_t rebuildCount = 0;
                 void TakePlaySnapshot();
                 void RestorePlaySnapshot();
+                std::optional<CullingGrid> playCullingGrid; // The scene's own, while a script's settings are in its place
 
                 // All of a scene: read from a file, or one that waits for the game to come back
                 struct SceneContents {

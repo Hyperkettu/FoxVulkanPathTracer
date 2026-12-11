@@ -429,6 +429,7 @@ namespace Fox {
                     uint32_t cells = 0, activeCells = 0;
                     uint32_t culledInstances = 0, keptInstances = 0;
                     uint32_t culledObjects = 0;   // Placements with every instance out
+                    float milliseconds = 0.0f;    // CPU time the culling took
                 };
                 const GridCullStats& GetGridCullStats() const { return gridCullStats; }
 
@@ -786,6 +787,14 @@ namespace Fox {
                 void ComputeRecordBounds(); // Records without bounds get them (while the vertices are still in memory)
                 std::atomic<bool> lightsDirty{ false }; // (SetLight: several threads at once, each its own lights)
                 std::vector<Fox::Graphics::Vulkan::Light> uploadedLights; // As the light buffer has them
+                // What changed since: some lights (a lamp that moves), while the odds of picking each stayed the same. Or
+                // not (selectionDirty): then the selection is made again, over all of them
+                std::vector<uint32_t> changedLights;
+                std::mutex changedLightsMutex;
+                bool selectionDirty = true;
+                // Puts light in place of one, keeping its odds; the mutex held
+                void ReplaceLight(uint32_t index, const Fox::Graphics::Vulkan::Light& light);
+                static double SelectionWeight(const Fox::Graphics::Vulkan::Light& light);
                 uint32_t clutterInstances = 0; // Top level instances taken by instanced objects
                 size_t AddInstancedPlacement(size_t record, std::vector<glm::mat4> items, const std::string& name);
                 size_t livePlacements = 0; // Added by AddLivePlacement since the last rebuild

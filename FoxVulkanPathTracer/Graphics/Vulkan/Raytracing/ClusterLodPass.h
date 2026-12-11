@@ -66,6 +66,9 @@ namespace Fox {
 						uint32_t maxVerticesPerCluster = 0;
 						uint32_t totalTriangles = 0;
 						uint32_t instanceCount = 0;              // Placements traced through clusters
+						// With every instance as coarse as it gets: their candidates, and the clusters they are of
+						uint32_t coarsestCandidates = 0;
+						uint32_t coarsestClusters = 0;
 					};
 
 					struct View {

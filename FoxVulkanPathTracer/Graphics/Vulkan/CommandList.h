@@ -261,7 +261,7 @@ namespace Fox {
                         }
 						VkResult result = vkQueueSubmit(queue, 1, &submitInfo, fence);
                         if (result != VK_SUCCESS) {
-                            throw std::runtime_error("Failed to submit command buffer!");
+                            throw std::runtime_error("Failed to submit command buffer (VkResult " + std::to_string(result) + ")!");
                         }
                     }
 

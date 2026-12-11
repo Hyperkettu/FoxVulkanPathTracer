@@ -159,6 +159,7 @@ namespace Fox {
 					return;
 				}
 
+				const auto started = std::chrono::steady_clock::now();
 				ComputeRecordBounds(); // Those made after the build (the trees' clusters)
 
 				const int columns = std::clamp(settings.cells.x, 1, 4096);
@@ -334,6 +335,7 @@ namespace Fox {
 						stats.culledObjects++;
 					}
 				}
+				stats.milliseconds = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - started).count();
 				gridCullStats = stats;
 				if (changed) {
 					tlasDirty = true; // The structure is built again with the instances now in

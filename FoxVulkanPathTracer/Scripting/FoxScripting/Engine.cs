@@ -1414,6 +1414,39 @@ namespace Fox
         public static float SunAzimuth => Get(5);
     }
 
+    /// <summary>The scene's culling grid (Environment window > Culling grid): what the game sets is undone when it stops</summary>
+    public static unsafe class CullingGrid
+    {
+        static float Get(int action) => Native.Api->GridCullControl(action, 0, 0.0f);
+        static void Set(int action, float value) => Native.Api->GridCullControl(action, 1, value);
+
+        /// <summary>Cull by grid</summary>
+        public static bool Enabled { get => Get(0) != 0.0f; set => Set(0, value ? 1.0f : 0.0f); }
+        /// <summary>Metres: the sides of a cell. The grid keeps covering the same ground.</summary>
+        public static float CellSize { get => Get(1); set => Set(1, value); }
+        /// <summary>Cells round those seen (or round the player's) that stay in too</summary>
+        public static int Margin { get => (int)Get(2); set => Set(2, value); }
+        /// <summary>Metres along the view that count as seen</summary>
+        public static float ViewDistance { get => Get(3); set => Set(3, value); }
+        public static int CellsInUse => (int)Get(4);
+        public static int Cells => (int)Get(5);
+        /// <summary>Instances in the acceleration structure</summary>
+        public static int InstancesKept => (int)Get(6);
+        public static int InstancesCulled => (int)Get(7);
+        /// <summary>CPU milliseconds the culling took this frame</summary>
+        public static float Milliseconds => Get(8);
+    }
+
+    public static unsafe class Profiler
+    {
+        /// <summary>The GPU's milliseconds in a section of the frame, averaged ("trace", "denoise", "clusters", "instances",
+        /// "tlas"... as the window's title and the GPU Profiler name them), or in all of it</summary>
+        public static float GpuMilliseconds(string section = "")
+        {
+            fixed (byte* p = Native.Utf8(section)) return Native.Api->GpuTime(p);
+        }
+    }
+
     public static unsafe class Cursor
     {
         /// <summary>An image (png, ...; from the working directory, e.g. "Textures/cursors/hand.png") as the cursor, at the

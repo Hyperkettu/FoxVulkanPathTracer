@@ -328,6 +328,11 @@ namespace Fox {
 			int32_t (*SceneControl)(int32_t action, uint64_t entity, const char* file); // SceneAction
 			// The scene the game is in (Scenes/....json); its length
 			int32_t (*GetSceneFile)(char* buffer, int32_t capacity);
+			// The culling grid (0 on, 1 cell size, 2 margin, 3 view distance; read only: 4 cells in use, 5 cells, 6 instances
+			// kept, 7 instances culled, 8 CPU milliseconds): set when set is 1 (value), the value now
+			float (*GridCullControl)(int32_t action, int32_t set, float value);
+			// The GPU's milliseconds in a section of the frame ("trace", "tlas"...; "": the whole frame)
+			float (*GpuTime)(const char* section);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

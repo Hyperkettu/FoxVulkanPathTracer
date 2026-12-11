@@ -177,7 +177,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 lane :
         // instance coarser when the selection nears the budget, so this is only a safeguard)
         uint used;
         InterlockedAdd(gCounters[3], count, used);
-        uint listed = used + count <= constants.bottomLevelBudget ? count : 0;
+        uint listed = used + count <= constants.bottomLevelBudget ? count : min(count, 1);
 
         // Its bottom level structure: the clusters at gRefs[refBase ...] (64 bit address, added with carry)
         uint offset = instance.refBase * 8;
@@ -196,7 +196,8 @@ void main(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 lane :
     if (i >= constants.instanceCount)
         return;
     // accelerationStructureReference: the last 8 bytes of the 64 byte instance (none: inactive this frame)
-    uint2 address = gBottomLevelInfos[i].x > 0 ? gBottomLevelAddresses[i] : uint2(0, 0);
+    uint listed = gBottomLevelInfos[i].x;
+    uint2 address = listed > 0 && listed == gInstanceCounts[i] ? gBottomLevelAddresses[i] : uint2(0, 0);
     gTlasInstances.Store2(gInstances[i].tlasInstance * 64 + 56, address);
 #endif
 }

@@ -292,7 +292,8 @@ namespace Fox {
 						if (scene.GetEnvironment().cullingGrid.enabled) {
 							const auto& cull = scene.GetGridCullStats();
 							info["culling_grid"] = { { "cells_in_use", cull.activeCells }, { "cells", cull.cells },
-								{ "instances_kept", cull.keptInstances }, { "instances_culled", cull.culledInstances }, { "objects_culled", cull.culledObjects } };
+								{ "instances_kept", cull.keptInstances }, { "instances_culled", cull.culledInstances }, { "objects_culled", cull.culledObjects },
+								{ "cpu_milliseconds", cull.milliseconds } };
 						}
 						const auto geometry = scene.GetGeometryStats();
 						info["acceleration_structure"] = { { "tlas_instances", geometry.tlasInstances }, { "visible_instances", geometry.visibleInstances },

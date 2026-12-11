@@ -185,6 +185,14 @@ namespace Fox {
 				}
 
 				raytracingScene = std::make_unique<Fox::Scene::RayTracing::MainRayTracingScene>(device, physicalDevice, graphicsQueue, graphicsQueueFamily);
+				raytracingScene->gpuTime = [this](const std::string& section) {
+					if (!profiler) return 0.0f;
+					if (section.empty()) return profiler->GetFrameMilliseconds();
+					for (const auto& [name, milliseconds] : profiler->GetSections()) {
+						if (name == section) return milliseconds;
+					}
+					return 0.0f;
+				};
 
 				deviceContext.instance = instance;
 				deviceContext.physicalDevice = physicalDevice;

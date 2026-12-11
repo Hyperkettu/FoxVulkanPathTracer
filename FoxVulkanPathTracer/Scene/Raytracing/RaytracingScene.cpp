@@ -820,7 +820,7 @@ namespace Fox {
                 placement.localLights = std::move(localLights);
                 if (lights.size() > lightCount) {
                     lightCount = static_cast<uint32_t>(lights.size());
-                    BuildLightSelection();
+                    selectionDirty = true; // Made again in the next update, and all of them uploaded
                     lightsDirty = true;
                 }
                 placements.push_back(std::move(placement));
@@ -874,8 +874,33 @@ namespace Fox {
                 return result;
             }
 
+            double RayTracingScene::SelectionWeight(const Fox::Graphics::Vulkan::Light& light) {
+                using Fox::Core::Loaders::GLTF::LightType;
+                const double luminance = std::max(0.0, 0.2126 * light.color.r + 0.7152 * light.color.g + 0.0722 * light.color.b);
+                if (light.type == static_cast<int>(LightType::QuadAreaLight) || light.type == static_cast<int>(LightType::EmissiveTriangle)) {
+                    return luminance * std::max(light.area, 0.0f);
+                }
+                return luminance > 0.0 ? 1.0 : 0.0; // Off lamps are not sampled
+            }
+
+            void RayTracingScene::ReplaceLight(uint32_t index, const Fox::Graphics::Vulkan::Light& light) {
+                Fox::Graphics::Vulkan::Light& current = lights[index];
+                const double before = SelectionWeight(current), now = SelectionWeight(light);
+                // (Rounding, as an object turns, is no change)
+                if (light.type != current.type || std::abs(now - before) > 1e-4 * std::max(now, before)) {
+                    selectionDirty = true;
+                }
+                const float selection = current.selection, cumulative = current.cumulative;
+                current = light;
+                current.selection = selection;
+                current.cumulative = cumulative;
+                changedLights.push_back(index);
+                lightsDirty = true;
+            }
+
             void RayTracingScene::BuildLightSelection() {
                 using Fox::Core::Loaders::GLTF::LightType;
+                selectionDirty = false;
                 auto isArea = [](const Fox::Graphics::Vulkan::Light& light) {
                     return light.type == static_cast<int>(LightType::QuadAreaLight) || light.type == static_cast<int>(LightType::EmissiveTriangle);
                 };
@@ -883,15 +908,8 @@ namespace Fox {
                 double analytic = 0.0, area = 0.0;
                 for (uint32_t i = 0; i < lightCount; i++) {
                     const auto& light = lights[i];
-                    const double luminance = std::max(0.0, 0.2126 * light.color.r + 0.7152 * light.color.g + 0.0722 * light.color.b);
-                    if (isArea(light)) {
-                        weights[i] = luminance * std::max(light.area, 0.0f);
-                        area += weights[i];
-                    }
-                    else {
-                        weights[i] = luminance > 0.0 ? 1.0 : 0.0; // Off lamps are not sampled
-                        analytic += weights[i];
-                    }
+                    weights[i] = SelectionWeight(light);
+                    (isArea(light) ? area : analytic) += weights[i];
                 }
                 const double areaShare = area > 0.0 ? (analytic > 0.0 ? 0.5 : 1.0) : 0.0;
                 double sum = 0.0;
@@ -1503,6 +1521,7 @@ namespace Fox {
                     }
                 }
 
+                bool uploadedLightsCompare = uploadedLights.size() != lights.size(); // All lights against the buffer's
                 if (lightsDirty) {
                     for (Placement& placement : placements) {
                         if (!placement.lightsChanged) {
@@ -1510,13 +1529,17 @@ namespace Fox {
                         }
                         placement.lightsChanged = false;
                         for (size_t i = 0; i < placement.localLights.size(); i++) {
-                            lights[placement.firstLight + i] = TransformLight(placement.localLights[i], placement.transform.Matrix());
+                            Fox::Graphics::Vulkan::Light light = TransformLight(placement.localLights[i], placement.transform.Matrix());
                             if (!placement.visible) {
-                                lights[placement.firstLight + i].color = glm::vec3(0.0f); // Dark while hidden
+                                light.color = glm::vec3(0.0f); // Dark while hidden
                             }
+                            ReplaceLight(placement.firstLight + static_cast<uint32_t>(i), light);
                         }
                     }
-                    BuildLightSelection();
+                    if (selectionDirty) {
+                        BuildLightSelection();
+                        uploadedLightsCompare = true;
+                    }
                 }
 
                 const VkDeviceSize motionSize = sizeof(InstanceMotion) * motion.size();
@@ -1540,7 +1563,25 @@ namespace Fox {
                     vkCmdUpdateBuffer(cmd, instanceMotionSSBO->GetBuffer().Get(), done, size, data);
                 }
                 uploadedMotion = std::move(motion);
-                if (uploadLights) {
+                if (uploadLights && !uploadedLightsCompare) {
+                    // Lights that moved or flickered, the others as they were: only the pieces they are in
+                    constexpr VkDeviceSize PIECE = 16384;
+                    std::vector<VkDeviceSize> pieces;
+                    for (uint32_t index : changedLights) {
+                        const VkDeviceSize begin = sizeof(Fox::Graphics::Vulkan::Light) * index;
+                        for (VkDeviceSize piece = begin / PIECE; piece <= (begin + sizeof(Fox::Graphics::Vulkan::Light) - 1) / PIECE; piece++) {
+                            pieces.push_back(piece);
+                        }
+                        uploadedLights[index] = lights[index];
+                    }
+                    std::sort(pieces.begin(), pieces.end());
+                    pieces.erase(std::unique(pieces.begin(), pieces.end()), pieces.end());
+                    for (VkDeviceSize piece : pieces) {
+                        vkCmdUpdateBuffer(cmd, lightsSSBO->GetBuffer().Get(), piece * PIECE, std::min(PIECE, lightsSize - piece * PIECE),
+                            reinterpret_cast<const uint8_t*>(lights.data()) + piece * PIECE);
+                    }
+                }
+                else if (uploadLights) {
                     // The pieces that changed, again: few lights do (flickering fires, fireflies)
                     const VkDeviceSize uploaded = sizeof(Fox::Graphics::Vulkan::Light) * uploadedLights.size();
                     for (VkDeviceSize done = 0; done < lightsSize; done += 65536) {
@@ -1553,6 +1594,7 @@ namespace Fox {
                     }
                     uploadedLights = lights;
                 }
+                changedLights.clear();
                 if (decalsDirty && decalsSSBO) {
                     std::vector<GpuDecal> upload = decalList;
                     if (upload.empty()) upload.resize(1); // The header alone: none
@@ -1851,8 +1893,8 @@ namespace Fox {
 
             void RayTracingScene::SetLight(size_t index, const Fox::Graphics::Vulkan::Light& light) {
                 if (index < lightCount && index < lights.size()) {
-                    lights[index] = light;
-                    lightsDirty = true;
+                    std::lock_guard lock(changedLightsMutex); // Several threads set lights
+                    ReplaceLight(static_cast<uint32_t>(index), light);
                 }
             }
 
@@ -2050,6 +2092,30 @@ namespace Fox {
                     if (total <= clusterPass->GetRefCapacity()) {
                         break;
                     }
+                }
+                if (total > clusterPass->GetRefCapacity()) {
+                    // Even as coarse as they get: the nearest that fit (writing past the room would lose the device)
+                    std::vector<std::pair<float, size_t>> nearest;
+                    for (size_t e = 0; e < list.size(); e++) {
+                        const glm::vec3 position(list[e].rows[0].w, list[e].rows[1].w, list[e].rows[2].w);
+                        nearest.emplace_back(glm::distance(position, clusterView.cameraPosition), e);
+                    }
+                    std::sort(nearest.begin(), nearest.end());
+                    std::vector<Instance> fitting;
+                    total = 0;
+                    for (const auto& [distance, e] : nearest) {
+                        Instance instance = list[e];
+                        if (total + instance.candidateCount > clusterPass->GetRefCapacity()) {
+                            break;
+                        }
+                        instance.workBase = instance.refBase = total;
+                        total += instance.candidateCount;
+                        fitting.push_back(instance);
+                    }
+                    list = std::move(fitting);
+                    static bool told = false;
+                    if (!told) std::cout << "Cluster LOD: too many trees at once, only the nearest " << list.size() << " of " << nearest.size() << " are there\n";
+                    told = true;
                 }
                 clusterPass->Record(cmd, frameSlot, list, total, tlasInstances, clusterView, mark);
             }
@@ -2362,9 +2428,26 @@ namespace Fox {
 
                 // --- The clusters, to the cluster pass ---
                 if (clusterLodEnabled) {
-                    clusterContent.instanceCount = 0;
+                    clusterContent.instanceCount = clusterContent.coarsestCandidates = clusterContent.coarsestClusters = 0;
+                    std::vector<std::pair<uint32_t, uint32_t>> coarsest; // Per mesh: candidates, clusters
                     for (size_t p = staticCounts.placements; p < placements.size(); p++) {
-                        clusterContent.instanceCount += meshRecords[placements[p].record].clusterMesh >= 0 ? 1 : 0;
+                        const int meshIndex = meshRecords[placements[p].record].clusterMesh;
+                        if (meshIndex < 0) continue;
+                        clusterContent.instanceCount++;
+                        // As coarse as it gets: the clusters nothing replaces, from the first level with one on (RecordClusterLod)
+                        if (meshIndex >= static_cast<int>(coarsest.size())) coarsest.resize(clusterMeshes.size());
+                        auto& [candidates, roots] = coarsest[meshIndex];
+                        if (candidates == 0) {
+                            const ClusterMesh& mesh = clusterMeshes[meshIndex];
+                            for (uint32_t c = mesh.firstCluster; c < mesh.firstCluster + mesh.clusterCount; c++) {
+                                roots += clusterContent.clusters[c].parentError >= 3.0e38f ? 1 : 0;
+                            }
+                            for (const auto& level : mesh.levels) {
+                                if (candidates > 0 || level.maxParentError >= 3.0e38f) candidates += level.clusterCount;
+                            }
+                        }
+                        clusterContent.coarsestCandidates += candidates;
+                        clusterContent.coarsestClusters += roots;
                     }
                     if (!clusterPass && !clusterMeshes.empty()) {
                         Fox::Graphics::Vulkan::RayTracing::ClusterLodPass::RegisterExtensionFunctions(device);

@@ -458,6 +458,10 @@ capped at the display's refresh rate; press `V` to turn vsync off and see the re
 
 `Scenes/labyrinth.json` shows the Player's cell mode: a 15 x 15 maze of wall blocks (`Models/Labyrinth/wall_block.glb`), with a mannequin walking its route (`Scripts/MazeWalker.cs`) and a camera looking straight down. With 4 m cells (one corridor) only the walls next to the player are there, and they follow it as it walks. With 40 m cells the whole maze stays.
 
+`Scenes/grid_cull_forest.json` shows the Camera's view mode in a game: a fox seen from above in a forest of 1,700 trees and 24,000 tufts of grass (click: walk, double click: run), with 8 m cells. `Scripts/GridCullHud.cs` shows the cells in use and what the structures cost; keys `1`-`6` change the cell size, `0` turns the grid off and on, `8` / `9` change the margin and `H` hides the text.
+
+**Scripts:** `CullingGrid.Enabled`, `CellSize`, `Margin` and `ViewDistance` change the grid (undone when play stops); `CellsInUse`, `InstancesKept`, `InstancesCulled` and `Milliseconds` (CPU) tell what it did. `Profiler.GpuMilliseconds("tlas")` gives the GPU time of a section of the frame.
+
 ### Node materials
 
 Materials made of nodes, like Unreal's material editor: **Window > Material Editor**. A material is a file under `Materials/` (`.foxmat`, JSON): a graph whose **Material Output** is fed by a surface node. Code: `Scene/Materials/` (graph, compiler, library), `Editor/MaterialEditor`, `Scene/Raytracing/MainRayTracingSceneMaterials.cpp`.

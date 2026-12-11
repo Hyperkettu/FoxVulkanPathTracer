@@ -239,10 +239,12 @@ namespace Fox {
 
 					// Candidate clusters (the levels each instance's distance could use; 12 bytes each): room for every
 					// instance's up to this, beyond which RayTracingScene::RecordClusterLod makes them coarser until they fit
+					// (with thousands of trees, at least what they take at their coarsest, and some detail near by)
 					refCapacity = std::max<uint32_t>(content.maxClustersPerMesh * 128, 1u << 21);
+					refCapacity = std::max(refCapacity, std::min(content.coarsestCandidates + content.coarsestCandidates / 2, 1u << 24));
 					// Clusters actually in the instance structures (about 160 bytes each): a few hundred trees near and far
 					// select about 200 000
-					bottomLevelBudget = 1u << 19;
+					bottomLevelBudget = std::max(1u << 19, std::min(content.coarsestClusters * 2, 1u << 22));
 					selected = MakeBuffer(sizeof(uint32_t) * refCapacity, storage);
 					refs = MakeBuffer(sizeof(VkDeviceAddress) * refCapacity, buildInput);
 					instanceCounts = MakeBuffer(sizeof(uint32_t) * instanceCapacity, storage);
@@ -350,7 +352,7 @@ namespace Fox {
 					const VkDeviceAddress refsAddress = GetBufferDeviceAddress(device, refs->Get());
 					constants.refsAddressLow = static_cast<uint32_t>(refsAddress & 0xFFFFFFFFu);
 					constants.refsAddressHigh = static_cast<uint32_t>(refsAddress >> 32);
-					constants.bottomLevelBudget = bottomLevelBudget;
+					constants.bottomLevelBudget = bottomLevelBudget - std::min(instanceCount, bottomLevelBudget / 2); // One each stays for those past it
 
 					// The previous frame's rays (earlier on this queue) are done with the structures this rebuilds
 					Barrier(cmd);

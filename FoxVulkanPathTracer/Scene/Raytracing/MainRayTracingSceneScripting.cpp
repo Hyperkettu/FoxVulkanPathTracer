@@ -1051,6 +1051,45 @@ namespace Fox {
 					}
 				}
 
+				// The culling grid (ScriptApi.h)
+				static float GridCullControl(int32_t action, int32_t set, float value) {
+					auto& grid = scene->environment.cullingGrid;
+					if (set == 1 && action >= 0 && action <= 3) {
+						// As the scene has it: put back when the game stops
+						if (!scene->playCullingGrid) scene->playCullingGrid = grid;
+						const auto& saved = *scene->playCullingGrid;
+						switch (action) {
+						case 0: grid.enabled = value != 0.0f; break;
+						case 1: { // Over the ground the scene's grid covers
+							const float size = std::max(value, 0.5f);
+							grid.cellSizeX = grid.cellSizeZ = size;
+							grid.columns = std::clamp(static_cast<int>(std::ceil(saved.columns * saved.cellSizeX / size)), 1, 4096);
+							grid.rows = std::clamp(static_cast<int>(std::ceil(saved.rows * saved.cellSizeZ / size)), 1, 4096);
+							break;
+						}
+						case 2: grid.margin = std::clamp(static_cast<int>(value), 0, 64); break;
+						case 3: grid.viewDistance = std::max(value, 1.0f); break;
+						}
+					}
+					const auto& stats = scene->GetGridCullStats();
+					switch (action) {
+					case 0: return grid.enabled ? 1.0f : 0.0f;
+					case 1: return grid.cellSizeX;
+					case 2: return static_cast<float>(grid.margin);
+					case 3: return grid.viewDistance;
+					case 4: return static_cast<float>(stats.activeCells);
+					case 5: return static_cast<float>(stats.cells);
+					case 6: return static_cast<float>(grid.enabled ? stats.keptInstances : scene->GetInstanceCount());
+					case 7: return static_cast<float>(stats.culledInstances);
+					case 8: return stats.milliseconds;
+					default: return 0.0f;
+					}
+				}
+
+				static float GpuTime(const char* section) {
+					return scene->gpuTime ? scene->gpuTime(section ? section : "") : 0.0f;
+				}
+
 				// MaterialAction (ScriptApi.h)
 				static float MaterialControl(uint64_t id, int32_t action, const char* fileText, const char* nameText, float* value, int32_t slot) {
 					using Action = Fox::Scripting::MaterialAction;
@@ -1495,6 +1534,8 @@ namespace Fox {
 				api.LoadScene = ScriptBindings::LoadScene;
 				api.SceneControl = ScriptBindings::SceneControl;
 				api.GetSceneFile = ScriptBindings::GetSceneFile;
+				api.GridCullControl = ScriptBindings::GridCullControl;
+				api.GpuTime = ScriptBindings::GpuTime;
 
 				// The game's named input
 				std::string inputError;
