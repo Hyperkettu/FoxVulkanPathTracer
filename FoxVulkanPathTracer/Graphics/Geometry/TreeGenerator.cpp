@@ -125,7 +125,7 @@ namespace Fox {
 				public:
 					TreeBuilder(const TreeSettings& settings)
 						: settings(settings), trunkRadius(std::max(settings.trunkRadius, 1e-3f)),
-						random(settings.seed), leafRandom(settings.seed * 7919u + 1u) {}
+						random(settings.seed), leafRandom(settings.seed * 7919u + 1u), fruitRandom(settings.seed * 104729u + 7u) {}
 
 					// The trunk: its centre line follows the curve spline, with a little wandering on top
 					BranchPath TrunkPath(glm::vec3 base, float length) {
@@ -423,6 +423,23 @@ namespace Fox {
 							AddLeafCard(bones[cylinders - 1], starts[cylinders], glm::normalize(directions[cylinders - 1] + UP * 0.2f));
 						}
 
+						// --- Fruit: clusters hanging from the outer part of the outermost (leafy) twigs ---
+						if (settings.fruit && settings.leaves && level >= settings.leafLevel && level >= settings.branchLevels) {
+							const float wanted = std::max(settings.fruitClusters, 0.0f);
+							const int clusters = static_cast<int>(wanted) + (FruitRandom(0.0f, 1.0f) < wanted - std::floor(wanted) ? 1 : 0);
+							for (int k = 0; k < clusters; k++) {
+								const float along = FruitRandom(0.6f, 1.0f) * static_cast<float>(cylinders);
+								const int c = std::min(static_cast<int>(along), cylinders - 1);
+								const float t = along - static_cast<float>(c);
+								const glm::vec3 p0 = AnyPerpendicular(directions[c]);
+								const glm::vec3 p1 = glm::cross(directions[c], p0);
+								const float azimuth = FruitRandom(0.0f, glm::two_pi<float>());
+								const glm::vec3 outward = p0 * std::cos(azimuth) + p1 * std::sin(azimuth);
+								const glm::vec3 attach = starts[c] + directions[c] * (lengths[c] * t) + outward * (radiusAlong(along / cylinders) * 0.7f);
+								AddFruitCluster(bones[c], attach, outward);
+							}
+						}
+
 						// --- Branches growing out of this one ---
 						if (level >= settings.branchLevels) {
 							return;
@@ -478,7 +495,8 @@ namespace Fox {
 						int bone = 0;
 						glm::vec3 base{ 0.0f };
 					};
-					std::vector<LeafStem> leafStems; // Where each card grows from
+					std::vector<LeafStem> leafStems; // Where each card grows from (and each fruit cluster)
+					std::vector<uint32_t> fruitIndices; // Third part of the mesh
 
 				private:
 					static BranchPath PathThrough(const std::vector<glm::vec3>& points) {
@@ -569,6 +587,103 @@ namespace Fox {
 						}
 					}
 
+					// A vertex of fruit or its stalks: skinned to one bone
+					uint32_t AddPlainVertex(const glm::vec3& point, const glm::vec3& normal, const glm::vec2& uv, const glm::vec3& tangent, int bone) {
+						Fox::Graphics::Vulkan::Vertex vertex{};
+						vertex.position[0] = point.x; vertex.position[1] = point.y; vertex.position[2] = point.z; vertex.position[3] = 1.0f;
+						vertex.normal[0] = normal.x; vertex.normal[1] = normal.y; vertex.normal[2] = normal.z;
+						vertex.uv[0] = uv.x;
+						vertex.uv[1] = uv.y;
+						vertex.tangent[0] = tangent.x; vertex.tangent[1] = tangent.y; vertex.tangent[2] = tangent.z; vertex.tangent[3] = 1.0f;
+						SkinWeights weights;
+						weights.joints[0] = static_cast<uint32_t>(bone);
+						mesh.vertices.push_back(vertex);
+						mesh.skin.push_back(weights);
+						return static_cast<uint32_t>(mesh.vertices.size() - 1);
+					}
+
+					// A thin stalk from a to b (bark): an open prism of a few sides, wider at a
+					void AddStalk(int bone, const glm::vec3& a, const glm::vec3& b, float radius, int sides) {
+						const glm::vec3 axis = b - a;
+						const float length = glm::length(axis);
+						if (length < 1e-4f) {
+							return;
+						}
+						const glm::vec3 direction = axis / length;
+						const glm::vec3 q0 = AnyPerpendicular(direction);
+						const glm::vec3 q1 = glm::cross(direction, q0);
+						const uint32_t first = static_cast<uint32_t>(mesh.vertices.size());
+						for (int i = 0; i <= sides; i++) {
+							const float angle = glm::two_pi<float>() * static_cast<float>(i) / static_cast<float>(sides);
+							const glm::vec3 normal = q0 * std::cos(angle) + q1 * std::sin(angle);
+							const glm::vec3 tangent = glm::cross(direction, normal);
+							const float u = static_cast<float>(i) / static_cast<float>(sides) * 0.05f;
+							AddPlainVertex(a + normal * radius, normal, { u, 0.0f }, tangent, bone);
+							AddPlainVertex(b + normal * (radius * 0.6f), normal, { u, length / std::max(settings.textureSize, 0.01f) }, tangent, bone);
+						}
+						for (int i = 0; i < sides; i++) {
+							const uint32_t v = first + static_cast<uint32_t>(i * 2);
+							mesh.indices.insert(mesh.indices.end(), { v, v + 2, v + 1, v + 1, v + 2, v + 3 });
+						}
+					}
+
+					// A round fruit: a small sphere
+					void AddBerry(int bone, const glm::vec3& centre, float radius) {
+						constexpr int SEGMENTS = 6, RINGS = 4; // 36 triangles: berries are small
+						const uint32_t first = static_cast<uint32_t>(mesh.vertices.size());
+						for (int r = 0; r <= RINGS; r++) {
+							const float polar = glm::pi<float>() * static_cast<float>(r) / static_cast<float>(RINGS);
+							for (int s = 0; s <= SEGMENTS; s++) {
+								const float angle = glm::two_pi<float>() * static_cast<float>(s) / static_cast<float>(SEGMENTS);
+								// Slightly flattened, as a berry
+								const glm::vec3 normal(std::sin(polar) * std::cos(angle), std::cos(polar), std::sin(polar) * std::sin(angle));
+								const glm::vec3 point = centre + glm::vec3(normal.x, normal.y * 0.88f, normal.z) * radius;
+								const glm::vec3 tangent(-std::sin(angle), 0.0f, std::cos(angle));
+								AddPlainVertex(point, normal, { static_cast<float>(s) / SEGMENTS, static_cast<float>(r) / RINGS }, tangent, bone);
+							}
+						}
+						for (int r = 0; r < RINGS; r++) {
+							for (int s = 0; s < SEGMENTS; s++) {
+								const uint32_t a = first + static_cast<uint32_t>(r * (SEGMENTS + 1) + s);
+								const uint32_t b = a + static_cast<uint32_t>(SEGMENTS + 1);
+								if (r > 0) fruitIndices.insert(fruitIndices.end(), { a, a + 1, b });
+								if (r < RINGS - 1) fruitIndices.insert(fruitIndices.end(), { a + 1, b + 1, b });
+							}
+						}
+					}
+
+					// A cluster (a corymb, as on a rowan): a stalk down from the branch, then one to every berry. The
+					// berries lie on a dome, the middle ones highest.
+					void AddFruitCluster(int bone, glm::vec3 attach, glm::vec3 outward) {
+						const float size = std::max(settings.fruitClusterSize, 0.0f);
+						glm::vec3 horizontal(outward.x, 0.0f, outward.z);
+						horizontal = glm::dot(horizontal, horizontal) > 1e-4f ? glm::normalize(horizontal) : glm::vec3(1.0f, 0.0f, 0.0f);
+						const glm::vec3 centre = attach + horizontal * (settings.fruitHang * 0.4f) - UP * settings.fruitHang;
+						const glm::vec3 side = glm::normalize(glm::cross(horizontal, UP));
+						const uint32_t firstVertex = static_cast<uint32_t>(mesh.vertices.size());
+
+						const float stalkRadius = std::max(settings.fruitRadius * 0.18f, 0.002f);
+						AddStalk(bone, attach, centre, stalkRadius * 1.5f, 4);
+
+						const int berries = std::max(1, static_cast<int>(std::lround(settings.fruitPerCluster * FruitRandom(0.7f, 1.3f))));
+						for (int i = 0; i < berries; i++) {
+							// Even over the disc (sunflower spiral), jittered
+							const float r = size * std::sqrt((static_cast<float>(i) + 0.5f) / static_cast<float>(berries)) * FruitRandom(0.85f, 1.1f);
+							const float angle = static_cast<float>(i) * 2.39996f + FruitRandom(-0.3f, 0.3f);
+							const float drop = size > 0.0f ? (r * r) / size * 0.6f : 0.0f;
+							const glm::vec3 berry = centre + horizontal * (r * std::cos(angle)) + side * (r * std::sin(angle))
+								- UP * (drop + FruitRandom(0.0f, 0.3f) * settings.fruitRadius);
+							const float radius = settings.fruitRadius * std::max(1.0f + settings.fruitSizeVariation * FruitRandom(-1.0f, 1.0f), 0.2f);
+							AddStalk(bone, centre, berry + UP * (radius * 0.8f), stalkRadius, 3);
+							AddBerry(bone, berry, radius);
+						}
+						leafStems.push_back({ firstVertex, static_cast<uint32_t>(mesh.vertices.size()) - firstVertex, bone, attach });
+					}
+
+					float FruitRandom(float low, float high) {
+						return std::uniform_real_distribution<float>(low, high)(fruitRandom);
+					}
+
 					float Random(float low, float high) {
 						return std::uniform_real_distribution<float>(low, high)(random);
 					}
@@ -589,6 +704,7 @@ namespace Fox {
 					const float trunkRadius;
 					std::mt19937 random;
 					std::mt19937 leafRandom;
+					std::mt19937 fruitRandom; // Its own too: fruit changes nothing else
 				};
 			}
 
@@ -713,13 +829,18 @@ namespace Fox {
 				const BranchPath trunk = builder.TrunkPath(glm::vec3(0.0f, -sunk, 0.0f), settings.trunkLength + sunk);
 				builder.Grow(-1, trunk, settings.trunkRadius, settings.trunkRadius * settings.trunkTaper, 0, glm::vec3(1.0f, 0.0f, 0.0f));
 
-				// Bark first, then the leaves: two parts with their own materials
+				// Bark first, then the leaves, then the fruit: parts with their own materials
 				SkinnedMesh mesh = std::move(builder.mesh);
 				const uint32_t barkIndices = static_cast<uint32_t>(mesh.indices.size());
 				mesh.parts.push_back({ 0, barkIndices, 0 });
 				if (!builder.leafIndices.empty()) {
 					mesh.indices.insert(mesh.indices.end(), builder.leafIndices.begin(), builder.leafIndices.end());
 					mesh.parts.push_back({ barkIndices, static_cast<uint32_t>(builder.leafIndices.size()), 1 });
+				}
+				if (!builder.fruitIndices.empty()) {
+					const uint32_t first = static_cast<uint32_t>(mesh.indices.size());
+					mesh.indices.insert(mesh.indices.end(), builder.fruitIndices.begin(), builder.fruitIndices.end());
+					mesh.parts.push_back({ first, static_cast<uint32_t>(builder.fruitIndices.size()), 2 });
 				}
 
 				// Growing: leaf cards unfold from their stems, in order along the tree

@@ -637,6 +637,7 @@ In edit mode (`E`) the **Trees** window lists the scene's trees.
 | Branches | Levels, where branching starts, branches per segment, angle, length and thickness ratios, turn towards light |
 | Randomness | Seed (and **New** for a random one), plus a separate amount for every random choice |
 | Leaves | On/off, which branch level carries them, cards per segment, card size, droop, leaf relief |
+| Fruit | On/off, clusters per twig, berries per cluster, berry radius and size variation, cluster radius, how low it hangs, fruit color and roughness |
 | Bark relief | Displacement depth, texture size, triangle size for the relief, radius below which branches stay smooth |
 | Materials | Bark and leaf textures of **this tree**, chosen from the images under `Textures/`, plus tint, roughness, alpha cutoff |
 | Wind | Direction, speed, gusts, flutter, response, damping, sway frequencies, maximum bend (takes effect immediately) |
@@ -644,7 +645,8 @@ In edit mode (`E`) the **Trees** window lists the scene's trees.
 
 **Style.** Ready-made trunks to start from: plain, old oak, baobab, twisted juniper, gnarled, palm and jungle buttresses.
 Choosing one sets the radius, surface, twist and irregularity below, and nothing else. `Scenes/elegant_trees.json` shows
-five trees shaped with them: a weeping cherry, a sculpted pine, a birch, a golden maple and a wisteria.
+five trees shaped with them: a weeping cherry, a sculpted pine, a birch, a golden maple and a wisteria. A sixth, a rowan
+(`Textures/Rowan`), carries red berry clusters among its autumn leaves.
 
 **Radius over height.** A spline through the trunk's radius at evenly spaced heights (a factor on the tapered radius):
 drag a point sideways. Presets: even, flared, bottle, waist and knobbly. Branches have one of their own (Branches >
@@ -673,6 +675,17 @@ top:
 * **Buttons:** **More points** and **Fewer points** resample the curve. **Straight**, **Lean** and **S-curve** are
   presets.
 * **Trunk wander:** under Randomness, adds random bending on top of the curve.
+
+**Fruit.** Clusters of berries (corymbs, as on a rowan) hang from the outer part of the outermost leafy twigs:
+
+* **Shape:** a stalk runs down from the twig to the cluster, then one to every berry. The berries lie on a dome, the
+  middle ones highest, spread evenly by a sunflower spiral.
+* **Mesh:** the berries are a third part of the tree's mesh, with a plain glossy color of their own (Materials has no
+  fruit textures); the stalks are bark. Each berry is a slightly flattened sphere of 36 triangles.
+* **Movement:** a cluster is skinned to its twig's bone, so it sways with it, and it unfolds with the leaves while the
+  tree grows.
+* **Randomness:** fruit draws from its own random sequence, so turning it on or changing it leaves the branches and
+  leaves as they were.
 
 **Per-tree textures.** Each tree has its own six texture slots for bark and for leaves (colour, normal, roughness,
 metallic, occlusion, displacement):

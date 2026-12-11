@@ -1,6 +1,7 @@
 {
   "highQualityWater": false,
-  "lighterOnBattery": true,
+  "lighterOnBattery": false,
+  "lighterWhenHot": true,
   "occlusionCulling": true,
   "pipeline": "Real-time path-tracing",
   "preset": "Laptop 30 fps",

@@ -2678,7 +2678,14 @@ namespace Fox {
 					}
 				}
 
-				return { bark, leaf };
+				// Fruit: a plain colour, glossy
+				Fox::Graphics::Vulkan::Material fruit;
+				fruit.baseColor[0] = look.fruitColor.r;
+				fruit.baseColor[1] = look.fruitColor.g;
+				fruit.baseColor[2] = look.fruitColor.b;
+				fruit.roughness = look.fruitRoughness;
+				fruit.metallic = 0.0f;
+				return { bark, leaf, fruit };
 			}
 
 			void MainRayTracingScene::GenerateTreeMesh(Tree& tree) {
@@ -2707,11 +2714,11 @@ namespace Fox {
 
 				tree.mesh = std::make_shared<Fox::Graphics::Geometry::SkinnedMesh>(Fox::Graphics::Geometry::GenerateTree(settings));
 
-				// Cluster level of detail: part 0 is the bark, part 1 the leaf cards
+				// Cluster level of detail: part 0 is the bark, part 1 the leaf cards, part 2 the fruit
 				tree.lod = nullptr;
 				if (ClusterLodEnabled()) {
 					Fox::Platform::Splash::SetStatus("Building the trees' level of detail");
-					tree.lod = std::make_shared<Fox::Graphics::Geometry::ClusterLod>(Fox::Graphics::Geometry::BuildClusterLod(*tree.mesh, { false, true }));
+					tree.lod = std::make_shared<Fox::Graphics::Geometry::ClusterLod>(Fox::Graphics::Geometry::BuildClusterLod(*tree.mesh, { false, true, false }));
 					const auto& lod = *tree.lod;
 					std::cout << "Cluster LOD: " << lod.clusters.size() << " clusters in " << lod.levels.size() << " levels, "
 						<< lod.TriangleCount() << " triangles, " << lod.addedVertices << " vertices added (leaf cards), " << lod.buildSeconds * 1000.0f << " ms\n";

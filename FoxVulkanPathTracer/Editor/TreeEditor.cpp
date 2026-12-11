@@ -161,6 +161,19 @@ namespace Fox {
 					shapeChanged |= ImGui::SliderFloat("Leaf relief (m)", &shape.leafDisplacementScale, 0.0f, 0.15f, "%.3f");
 				}
 
+				if (ImGui::CollapsingHeader("Fruit")) {
+					shapeChanged |= ImGui::Checkbox("Fruit", &shape.fruit);
+					ImGui::TextDisabled("Clusters of berries on the outermost leafy twigs");
+					shapeChanged |= ImGui::SliderFloat("Clusters per twig", &shape.fruitClusters, 0.0f, 4.0f, "%.2f");
+					shapeChanged |= ImGui::SliderInt("Berries per cluster", &shape.fruitPerCluster, 1, 60);
+					shapeChanged |= ImGui::SliderFloat("Berry radius (m)", &shape.fruitRadius, 0.005f, 0.15f, "%.3f");
+					shapeChanged |= ImGui::SliderFloat("Size variation", &shape.fruitSizeVariation, 0.0f, 0.6f, "%.2f");
+					shapeChanged |= ImGui::SliderFloat("Cluster radius (m)", &shape.fruitClusterSize, 0.0f, 0.6f, "%.2f");
+					shapeChanged |= ImGui::SliderFloat("Hang (m)", &shape.fruitHang, 0.0f, 0.6f, "%.2f");
+					lookChanged |= ImGui::ColorEdit3("Fruit color", &tree.look.fruitColor.x);
+					lookChanged |= ImGui::SliderFloat("Fruit roughness", &tree.look.fruitRoughness, 0.0f, 1.0f, "%.2f");
+				}
+
 				if (ImGui::CollapsingHeader("Bark relief")) {
 					shapeChanged |= ImGui::SliderFloat("Relief (m)", &shape.displacementScale, 0.0f, 0.4f, "%.3f");
 					shapeChanged |= ImGui::SliderFloat("Texture size (m)", &shape.textureSize, 0.1f, 4.0f, "%.2f");

@@ -43,6 +43,8 @@ namespace Fox {
 			float barkRoughness = 1.0f; // Multiplies the roughness texture
 			float leafRoughness = 1.0f;
 			float alphaCutoff = 0.5f;
+			glm::vec3 fruitColor{ 0.72f, 0.05f, 0.02f };
+			float fruitRoughness = 0.3f; // Glossy, as berries are
 		};
 
 		// A generated tree (the mesh of a tree MeshComponent). Its name and placement are its entity's.

@@ -105,6 +105,16 @@ namespace Fox {
 				std::function<float(float u, float v)> leafHeight;
 				float leafDisplacementScale = 0.04f; // Meters between heights 0 and 1
 				float leafDisplacementMidlevel = 0.5f;
+				// --- Fruit: clusters of round fruit (berries) hanging from the leafy branches ---
+				// A third part of the mesh (material 2); their stalks are bark. They sway with their branch and, while
+				// the tree grows, unfold with the leaves.
+				bool fruit = false;
+				float fruitClusters = 0.6f;    // Clusters per twig (outermost leafy branch), on average
+				int fruitPerCluster = 18;      // Berries in a cluster, on average
+				float fruitRadius = 0.025f;    // Meters
+				float fruitClusterSize = 0.12f; // Radius of a cluster, meters
+				float fruitHang = 0.12f;       // How far below the branch a cluster hangs, meters
+				float fruitSizeVariation = 0.15f;
 
 				float MeanTrunkRadius() const; // Along the trunk, metres (for collision shapes)
 			};

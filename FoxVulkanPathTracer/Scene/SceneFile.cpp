@@ -95,7 +95,8 @@ namespace Fox {
 				leafSizeVariation, leafRollVariation,
 				textureSize, displacementScale, displacementMidlevel, detailEdgeLength, minDisplacedRadius,
 				leaves, leafLevel, leavesPerCylinder, leafSize, leafColumns, leafRows, leafCurl,
-				leafDisplacementScale, leafDisplacementMidlevel)
+				leafDisplacementScale, leafDisplacementMidlevel,
+				fruit, fruitClusters, fruitPerCluster, fruitRadius, fruitClusterSize, fruitHang, fruitSizeVariation)
 		}
 	}
 
@@ -320,7 +321,7 @@ namespace Fox {
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SurfaceTextures,
 			albedo, normal, roughness, metallic, occlusion, displacement, normalGreenUp, invertDisplacement)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TreeLook,
-			bark, leaf, barkTint, leafTint, barkRoughness, leafRoughness, alphaCutoff)
+			bark, leaf, barkTint, leafTint, barkRoughness, leafRoughness, alphaCutoff, fruitColor, fruitRoughness)
 
 		namespace RayTracing {
 
