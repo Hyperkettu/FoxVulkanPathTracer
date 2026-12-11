@@ -1,0 +1,1471 @@
+{
+  "version": 4,
+  "camera": {
+    "position": [
+      0,
+      2.6,
+      -17.5
+    ],
+    "target": [
+      0,
+      4.1,
+      0
+    ]
+  },
+  "entities": [
+    {
+      "name": "Sun",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "transform": {
+          "position": [
+            0,
+            10,
+            0
+          ],
+          "rotation": [
+            -24,
+            215,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "light": {
+          "type": "directional",
+          "enabled": true,
+          "color": [
+            1.0,
+            0.8,
+            0.58
+          ],
+          "intensity": 12.0,
+          "angularRadius": 0.8
+        }
+      }
+    },
+    {
+      "name": "Weeping cherry",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "mesh": {
+          "type": "tree",
+          "enabled": true,
+          "asset": 0
+        },
+        "transform": {
+          "position": [
+            -13,
+            0,
+            0.5
+          ],
+          "rotation": [
+            0,
+            20,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "Sculpted pine",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "mesh": {
+          "type": "tree",
+          "enabled": true,
+          "asset": 1
+        },
+        "transform": {
+          "position": [
+            -6.6,
+            0,
+            -1
+          ],
+          "rotation": [
+            0,
+            -35,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "White birch",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "mesh": {
+          "type": "tree",
+          "enabled": true,
+          "asset": 2
+        },
+        "transform": {
+          "position": [
+            0,
+            0,
+            2
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "Golden maple",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "mesh": {
+          "type": "tree",
+          "enabled": true,
+          "asset": 3
+        },
+        "transform": {
+          "position": [
+            6.4,
+            0,
+            1
+          ],
+          "rotation": [
+            0,
+            80,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "name": "Wisteria",
+      "active": true,
+      "parent": -1,
+      "components": {
+        "mesh": {
+          "type": "tree",
+          "enabled": true,
+          "asset": 4
+        },
+        "transform": {
+          "position": [
+            13.2,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            -60,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    }
+  ],
+  "treeAssets": [
+    {
+      "growth": {
+        "duration": 20.0,
+        "enabled": false,
+        "leafLag": 0.3,
+        "loop": false,
+        "startScale": 0.08
+      },
+      "look": {
+        "alphaCutoff": 0.5,
+        "bark": {
+          "albedo": "Textures/bark/albedo.png",
+          "displacement": "Textures/bark/displacement.png",
+          "invertDisplacement": false,
+          "metallic": "Textures/bark/metallic.png",
+          "normal": "Textures/bark/normal.png",
+          "normalGreenUp": true,
+          "occlusion": "Textures/bark/ao.png",
+          "roughness": "Textures/bark/roughness.png"
+        },
+        "barkRoughness": 1.0,
+        "barkTint": [
+          0.5,
+          0.4,
+          0.38
+        ],
+        "leaf": {
+          "albedo": "Textures/EnchantedForest/blossom_pink.png",
+          "displacement": "Textures/bark/leaf_displacement.png",
+          "invertDisplacement": true,
+          "metallic": "Textures/bark/leaf-metallic.png",
+          "normal": "Textures/bark/leaf_normal.png",
+          "normalGreenUp": false,
+          "occlusion": "Textures/bark/leaf_ambient_occlusion.png",
+          "roughness": "Textures/bark/leaf-roughness.png"
+        },
+        "leafRoughness": 1.0,
+        "leafTint": [
+          1.7,
+          1.05,
+          1.25
+        ]
+      },
+      "shape": {
+        "angleVariation": 0.2,
+        "azimuthVariation": 0.3,
+        "bendiness": 0.06,
+        "branchAngle": 66,
+        "branchBranches": 3,
+        "branchCrossSection": 0.0,
+        "branchLengthRatio": 0.6,
+        "branchLevels": 3,
+        "branchRadiusRatio": 0.5,
+        "crossSection": {
+          "points": [
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.70710677,
+              0.70710677
+            ],
+            [
+              -4.371139e-08,
+              1.0
+            ],
+            [
+              -0.70710677,
+              0.70710677
+            ],
+            [
+              -1.0,
+              -8.742278e-08
+            ],
+            [
+              -0.70710665,
+              -0.7071069
+            ],
+            [
+              1.1924881e-08,
+              -1.0
+            ],
+            [
+              0.707107,
+              -0.70710653
+            ]
+          ]
+        },
+        "crossSectionBase": 0.0,
+        "crossSectionTop": 0.0,
+        "detailEdgeLength": 0.03,
+        "displacementMidlevel": 0.5,
+        "displacementScale": 0.15,
+        "firstBranchHeight": 0.5,
+        "leafColumns": 3,
+        "leafCurl": 0.14,
+        "leafDisplacementMidlevel": 0.5,
+        "leafDisplacementScale": 0.04,
+        "leafLevel": 2,
+        "leafRollVariation": 35.0,
+        "leafRows": 4,
+        "leafSize": 0.42,
+        "leafSizeVariation": 0.2,
+        "leaves": true,
+        "leavesPerCylinder": 2,
+        "lengthVariation": 0.15,
+        "minDisplacedRadius": 0.025,
+        "positionVariation": 0.3,
+        "ringsPerCylinder": 3,
+        "seed": 21,
+        "textureSize": 1.0,
+        "trunkBranches": 2,
+        "trunkCurve": [
+          [
+            0,
+            0
+          ],
+          [
+            0.35,
+            0.1
+          ],
+          [
+            0.15,
+            0.2
+          ],
+          [
+            -0.45,
+            0.05
+          ],
+          [
+            -0.6,
+            -0.1
+          ],
+          [
+            -0.1,
+            -0.1
+          ]
+        ],
+        "trunkCylinders": 12,
+        "trunkLength": 6.4,
+        "trunkRadius": 0.32,
+        "trunkTaper": 0.4,
+        "trunkWander": 0.02,
+        "upwardTendency": -0.24,
+        "trunkProfile": [
+          2.0,
+          1.15,
+          0.95,
+          0.9,
+          1.0,
+          1.1,
+          1.0
+        ],
+        "branchProfile": [
+          1.5,
+          1,
+          0.95,
+          0.8
+        ],
+        "trunkTwist": 0.35,
+        "irregularity": 0.12,
+        "irregularityScale": 0.5,
+        "surfaceColumns": 8,
+        "surfaceRows": 8,
+        "surface": [
+          0.317,
+          -0.266,
+          0.341,
+          -0.238,
+          0.334,
+          -0.241,
+          0.234,
+          -0.305,
+          0.224,
+          -0.141,
+          0.218,
+          -0.216,
+          0.158,
+          -0.197,
+          0.168,
+          -0.152,
+          0.01,
+          -0.118,
+          0.047,
+          -0.02,
+          0.115,
+          -0.126,
+          0.12,
+          -0.129,
+          0.048,
+          -0.084,
+          -0.038,
+          0.02,
+          -0.009,
+          -0.072,
+          0.1,
+          0.02,
+          -0.019,
+          0.054,
+          0.016,
+          0.015,
+          -0.031,
+          0.052,
+          0.037,
+          0.055,
+          0.057,
+          -0.03,
+          -0.017,
+          -0.049,
+          -0.048,
+          -0.063,
+          -0.026,
+          0.012,
+          -0.069,
+          0.025,
+          -0.023,
+          -0.027,
+          0.045,
+          -0.003,
+          -0.026,
+          -0.003,
+          0.029,
+          -0.062,
+          0.067,
+          -0.067,
+          0.035,
+          0.048,
+          -0.067,
+          0.04
+        ]
+      },
+      "wind": {
+        "dampingRatio": 0.12,
+        "gustSpeed": 6.0,
+        "gustStrength": 0.7,
+        "maxAngle": 0.3,
+        "maxFrequency": 3.5,
+        "response": 5.0,
+        "trunkFrequency": 0.45,
+        "turbulence": 0.35,
+        "windDirection": [
+          0.943801,
+          0.0,
+          0.33051437
+        ],
+        "windSpeed": 3.5
+      }
+    },
+    {
+      "growth": {
+        "duration": 20.0,
+        "enabled": false,
+        "leafLag": 0.3,
+        "loop": false,
+        "startScale": 0.08
+      },
+      "look": {
+        "alphaCutoff": 0.5,
+        "bark": {
+          "albedo": "Textures/bark/albedo.png",
+          "displacement": "Textures/bark/displacement.png",
+          "invertDisplacement": false,
+          "metallic": "Textures/bark/metallic.png",
+          "normal": "Textures/bark/normal.png",
+          "normalGreenUp": true,
+          "occlusion": "Textures/bark/ao.png",
+          "roughness": "Textures/bark/roughness.png"
+        },
+        "barkRoughness": 1.0,
+        "barkTint": [
+          0.62,
+          0.45,
+          0.36
+        ],
+        "leaf": {
+          "albedo": "Textures/bark/leaf-albedo.png",
+          "displacement": "Textures/bark/leaf_displacement.png",
+          "invertDisplacement": true,
+          "metallic": "Textures/bark/leaf-metallic.png",
+          "normal": "Textures/bark/leaf_normal.png",
+          "normalGreenUp": false,
+          "occlusion": "Textures/bark/leaf_ambient_occlusion.png",
+          "roughness": "Textures/bark/leaf-roughness.png"
+        },
+        "leafRoughness": 1.0,
+        "leafTint": [
+          0.4,
+          0.62,
+          0.48
+        ]
+      },
+      "shape": {
+        "angleVariation": 0.2,
+        "azimuthVariation": 0.3,
+        "bendiness": 0.16,
+        "branchAngle": 82,
+        "branchBranches": 3,
+        "branchCrossSection": 0.0,
+        "branchLengthRatio": 0.42,
+        "branchLevels": 3,
+        "branchRadiusRatio": 0.55,
+        "crossSection": {
+          "points": [
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.70710677,
+              0.70710677
+            ],
+            [
+              -4.371139e-08,
+              1.0
+            ],
+            [
+              -0.70710677,
+              0.70710677
+            ],
+            [
+              -1.0,
+              -8.742278e-08
+            ],
+            [
+              -0.70710665,
+              -0.7071069
+            ],
+            [
+              1.1924881e-08,
+              -1.0
+            ],
+            [
+              0.707107,
+              -0.70710653
+            ]
+          ]
+        },
+        "crossSectionBase": 0.0,
+        "crossSectionTop": 0.0,
+        "detailEdgeLength": 0.03,
+        "displacementMidlevel": 0.5,
+        "displacementScale": 0.15,
+        "firstBranchHeight": 0.58,
+        "leafColumns": 3,
+        "leafCurl": 0.0,
+        "leafDisplacementMidlevel": 0.5,
+        "leafDisplacementScale": 0.04,
+        "leafLevel": 2,
+        "leafRollVariation": 35.0,
+        "leafRows": 4,
+        "leafSize": 0.34,
+        "leafSizeVariation": 0.2,
+        "leaves": true,
+        "leavesPerCylinder": 3,
+        "lengthVariation": 0.15,
+        "minDisplacedRadius": 0.025,
+        "positionVariation": 0.3,
+        "ringsPerCylinder": 3,
+        "seed": 8,
+        "textureSize": 1.0,
+        "trunkBranches": 1,
+        "trunkCurve": [
+          [
+            0,
+            0
+          ],
+          [
+            0.06,
+            0
+          ],
+          [
+            0.6,
+            0.2
+          ],
+          [
+            0.55,
+            0.35
+          ],
+          [
+            -0.35,
+            0.2
+          ],
+          [
+            -0.6,
+            -0.1
+          ],
+          [
+            0.1,
+            -0.25
+          ],
+          [
+            0.4,
+            0
+          ]
+        ],
+        "trunkCylinders": 12,
+        "trunkLength": 5.6,
+        "trunkRadius": 0.4,
+        "trunkTaper": 0.35,
+        "trunkWander": 0.02,
+        "upwardTendency": 0.06,
+        "trunkProfile": [
+          1.8,
+          1.15,
+          1,
+          1.05,
+          0.85,
+          0.95,
+          0.9
+        ],
+        "branchProfile": [
+          1.5,
+          1,
+          1.1,
+          0.8
+        ],
+        "trunkTwist": 0.9,
+        "irregularity": 0.16,
+        "irregularityScale": 0.4,
+        "surfaceColumns": 10,
+        "surfaceRows": 8,
+        "surface": [
+          0.242,
+          -0.176,
+          0.273,
+          -0.14,
+          0.263,
+          -0.144,
+          0.135,
+          -0.226,
+          0.3,
+          -0.193,
+          0.292,
+          -0.29,
+          0.214,
+          -0.266,
+          0.228,
+          -0.207,
+          0.132,
+          -0.271,
+          0.18,
+          -0.145,
+          0.268,
+          -0.281,
+          0.273,
+          -0.285,
+          0.241,
+          -0.287,
+          0.13,
+          -0.153,
+          0.168,
+          -0.271,
+          0.307,
+          -0.153,
+          0.182,
+          -0.137,
+          0.227,
+          -0.188,
+          0.167,
+          -0.141,
+          0.254,
+          -0.136,
+          0.291,
+          -0.256,
+          0.195,
+          -0.28,
+          0.156,
+          -0.298,
+          0.184,
+          -0.201,
+          0.131,
+          -0.188,
+          0.191,
+          -0.254,
+          0.277,
+          -0.223,
+          0.187,
+          -0.223,
+          0.257,
+          -0.3,
+          0.306,
+          -0.306,
+          0.265,
+          -0.158,
+          0.133,
+          -0.168,
+          0.196,
+          -0.206,
+          0.132,
+          -0.302,
+          0.163,
+          -0.138,
+          0.165,
+          -0.174,
+          0.297,
+          -0.14,
+          0.192,
+          -0.246,
+          0.224,
+          -0.17,
+          0.149,
+          -0.175
+        ]
+      },
+      "wind": {
+        "dampingRatio": 0.12,
+        "gustSpeed": 6.0,
+        "gustStrength": 0.7,
+        "maxAngle": 0.3,
+        "maxFrequency": 3.5,
+        "response": 5.0,
+        "trunkFrequency": 0.45,
+        "turbulence": 0.35,
+        "windDirection": [
+          0.943801,
+          0.0,
+          0.33051437
+        ],
+        "windSpeed": 3.5
+      }
+    },
+    {
+      "growth": {
+        "duration": 20.0,
+        "enabled": false,
+        "leafLag": 0.3,
+        "loop": false,
+        "startScale": 0.08
+      },
+      "look": {
+        "alphaCutoff": 0.5,
+        "bark": {
+          "albedo": "Textures/birch/albedo.png",
+          "displacement": "Textures/birch/displacement.png",
+          "invertDisplacement": false,
+          "metallic": "Textures/birch/metallic.png",
+          "normal": "Textures/birch/normal.png",
+          "normalGreenUp": true,
+          "occlusion": "Textures/birch/ao.png",
+          "roughness": "Textures/birch/roughness.png"
+        },
+        "barkRoughness": 1.0,
+        "barkTint": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "leaf": {
+          "albedo": "Textures/bark/leaf-albedo.png",
+          "displacement": "Textures/bark/leaf_displacement.png",
+          "invertDisplacement": true,
+          "metallic": "Textures/bark/leaf-metallic.png",
+          "normal": "Textures/bark/leaf_normal.png",
+          "normalGreenUp": false,
+          "occlusion": "Textures/bark/leaf_ambient_occlusion.png",
+          "roughness": "Textures/bark/leaf-roughness.png"
+        },
+        "leafRoughness": 1.0,
+        "leafTint": [
+          1.5,
+          1.6,
+          0.7
+        ]
+      },
+      "shape": {
+        "angleVariation": 0.2,
+        "azimuthVariation": 0.3,
+        "bendiness": 0.1,
+        "branchAngle": 42,
+        "branchBranches": 3,
+        "branchCrossSection": 0.0,
+        "branchLengthRatio": 0.36,
+        "branchLevels": 3,
+        "branchRadiusRatio": 0.45,
+        "crossSection": {
+          "points": [
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.70710677,
+              0.70710677
+            ],
+            [
+              -4.371139e-08,
+              1.0
+            ],
+            [
+              -0.70710677,
+              0.70710677
+            ],
+            [
+              -1.0,
+              -8.742278e-08
+            ],
+            [
+              -0.70710665,
+              -0.7071069
+            ],
+            [
+              1.1924881e-08,
+              -1.0
+            ],
+            [
+              0.707107,
+              -0.70710653
+            ]
+          ]
+        },
+        "crossSectionBase": 0.0,
+        "crossSectionTop": 0.0,
+        "detailEdgeLength": 0.03,
+        "displacementMidlevel": 0.5,
+        "displacementScale": 0.15,
+        "firstBranchHeight": 0.35,
+        "leafColumns": 3,
+        "leafCurl": 0.08,
+        "leafDisplacementMidlevel": 0.5,
+        "leafDisplacementScale": 0.04,
+        "leafLevel": 2,
+        "leafRollVariation": 35.0,
+        "leafRows": 4,
+        "leafSize": 0.4,
+        "leafSizeVariation": 0.2,
+        "leaves": true,
+        "leavesPerCylinder": 2,
+        "lengthVariation": 0.15,
+        "minDisplacedRadius": 0.025,
+        "positionVariation": 0.3,
+        "ringsPerCylinder": 3,
+        "seed": 31,
+        "textureSize": 1.0,
+        "trunkBranches": 3,
+        "trunkCurve": [
+          [
+            0,
+            0
+          ],
+          [
+            0.12,
+            0
+          ],
+          [
+            0.25,
+            0.1
+          ],
+          [
+            0.15,
+            0.2
+          ],
+          [
+            -0.1,
+            0.15
+          ],
+          [
+            -0.2,
+            0
+          ]
+        ],
+        "trunkCylinders": 12,
+        "trunkLength": 9.2,
+        "trunkRadius": 0.2,
+        "trunkTaper": 0.2,
+        "trunkWander": 0.02,
+        "upwardTendency": 0.08,
+        "trunkProfile": [
+          1.9,
+          1.1,
+          1,
+          1,
+          1,
+          1.05,
+          1,
+          1
+        ],
+        "branchProfile": [
+          1.3,
+          1,
+          0.9
+        ],
+        "trunkTwist": 0,
+        "irregularity": 0.06,
+        "irregularityScale": 0.8
+      },
+      "wind": {
+        "dampingRatio": 0.12,
+        "gustSpeed": 6.0,
+        "gustStrength": 0.7,
+        "maxAngle": 0.3,
+        "maxFrequency": 3.5,
+        "response": 5.0,
+        "trunkFrequency": 0.45,
+        "turbulence": 0.35,
+        "windDirection": [
+          0.943801,
+          0.0,
+          0.33051437
+        ],
+        "windSpeed": 3.5
+      }
+    },
+    {
+      "growth": {
+        "duration": 20.0,
+        "enabled": false,
+        "leafLag": 0.3,
+        "loop": false,
+        "startScale": 0.08
+      },
+      "look": {
+        "alphaCutoff": 0.5,
+        "bark": {
+          "albedo": "Textures/bark/albedo.png",
+          "displacement": "Textures/bark/displacement.png",
+          "invertDisplacement": false,
+          "metallic": "Textures/bark/metallic.png",
+          "normal": "Textures/bark/normal.png",
+          "normalGreenUp": true,
+          "occlusion": "Textures/bark/ao.png",
+          "roughness": "Textures/bark/roughness.png"
+        },
+        "barkRoughness": 1.0,
+        "barkTint": [
+          0.6,
+          0.52,
+          0.46
+        ],
+        "leaf": {
+          "albedo": "Textures/bark/leaf-albedo.png",
+          "displacement": "Textures/bark/leaf_displacement.png",
+          "invertDisplacement": true,
+          "metallic": "Textures/bark/leaf-metallic.png",
+          "normal": "Textures/bark/leaf_normal.png",
+          "normalGreenUp": false,
+          "occlusion": "Textures/bark/leaf_ambient_occlusion.png",
+          "roughness": "Textures/bark/leaf-roughness.png"
+        },
+        "leafRoughness": 1.0,
+        "leafTint": [
+          2.3,
+          1.35,
+          0.22
+        ]
+      },
+      "shape": {
+        "angleVariation": 0.2,
+        "azimuthVariation": 0.3,
+        "bendiness": 0.08,
+        "branchAngle": 60,
+        "branchBranches": 2,
+        "branchCrossSection": 0.0,
+        "branchLengthRatio": 0.55,
+        "branchLevels": 3,
+        "branchRadiusRatio": 0.55,
+        "crossSection": {
+          "points": [
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.70710677,
+              0.70710677
+            ],
+            [
+              -4.371139e-08,
+              1.0
+            ],
+            [
+              -0.70710677,
+              0.70710677
+            ],
+            [
+              -1.0,
+              -8.742278e-08
+            ],
+            [
+              -0.70710665,
+              -0.7071069
+            ],
+            [
+              1.1924881e-08,
+              -1.0
+            ],
+            [
+              0.707107,
+              -0.70710653
+            ]
+          ]
+        },
+        "crossSectionBase": 0.0,
+        "crossSectionTop": 0.0,
+        "detailEdgeLength": 0.03,
+        "displacementMidlevel": 0.5,
+        "displacementScale": 0.15,
+        "firstBranchHeight": 0.35,
+        "leafColumns": 3,
+        "leafCurl": 0.07,
+        "leafDisplacementMidlevel": 0.5,
+        "leafDisplacementScale": 0.04,
+        "leafLevel": 2,
+        "leafRollVariation": 35.0,
+        "leafRows": 4,
+        "leafSize": 0.55,
+        "leafSizeVariation": 0.2,
+        "leaves": true,
+        "leavesPerCylinder": 2,
+        "lengthVariation": 0.15,
+        "minDisplacedRadius": 0.025,
+        "positionVariation": 0.3,
+        "ringsPerCylinder": 3,
+        "seed": 14,
+        "textureSize": 1.0,
+        "trunkBranches": 2,
+        "trunkCurve": [
+          [
+            0,
+            0
+          ],
+          [
+            -0.1,
+            0
+          ],
+          [
+            -0.15,
+            0.1
+          ],
+          [
+            0.1,
+            0.1
+          ],
+          [
+            0.2,
+            0
+          ]
+        ],
+        "trunkCylinders": 12,
+        "trunkLength": 6.2,
+        "trunkRadius": 0.42,
+        "trunkTaper": 0.3,
+        "trunkWander": 0.02,
+        "upwardTendency": 0.12,
+        "trunkProfile": [
+          2.3,
+          1.25,
+          1,
+          0.95,
+          1,
+          1,
+          0.95,
+          0.9
+        ],
+        "branchProfile": [
+          1.45,
+          1,
+          0.95,
+          0.9
+        ],
+        "trunkTwist": 0.1,
+        "irregularity": 0.08,
+        "irregularityScale": 0.7,
+        "surfaceColumns": 10,
+        "surfaceRows": 12,
+        "surface": [
+          0.819,
+          -0.185,
+          0.915,
+          -0.173,
+          0.884,
+          -0.175,
+          0.486,
+          -0.202,
+          0.998,
+          -0.191,
+          0.527,
+          -0.129,
+          0.387,
+          -0.121,
+          0.411,
+          -0.101,
+          0.239,
+          -0.123,
+          0.325,
+          -0.081,
+          0.198,
+          -0.062,
+          0.203,
+          -0.063,
+          0.174,
+          -0.064,
+          0.074,
+          -0.019,
+          0.108,
+          -0.058,
+          0.062,
+          0.016,
+          0.009,
+          0.021,
+          0.028,
+          0.004,
+          0.002,
+          0.02,
+          0.039,
+          0.021,
+          0.024,
+          -0.012,
+          -0.008,
+          -0.02,
+          -0.021,
+          -0.026,
+          -0.012,
+          0.006,
+          -0.03,
+          0.011,
+          -0.01,
+          -0.011,
+          0.019,
+          -0.001,
+          -0.011,
+          -0.001,
+          0.012,
+          -0.027,
+          0.029,
+          -0.029,
+          0.015,
+          0.021,
+          -0.029,
+          0.017,
+          -0.008,
+          0.005,
+          -0.029,
+          -0.027,
+          -0.019,
+          0.027,
+          -0.018,
+          0.015,
+          0.026,
+          0.027,
+          -0.009,
+          -0.009,
+          0.001,
+          0.017,
+          -0.024,
+          0.015,
+          0.018,
+          0.022,
+          -0.028,
+          0.027,
+          -0.025,
+          -0.01,
+          0.007,
+          0.025,
+          -0.01,
+          0.025,
+          0.003,
+          -0.011,
+          -0.011,
+          -0.019,
+          -0.025,
+          -0.021,
+          0.011,
+          0.03,
+          -0.02,
+          -0.027,
+          0.029,
+          0.002,
+          -0.006,
+          -0.016,
+          0.006,
+          0.02,
+          -0.003,
+          -0.005,
+          -0.027,
+          0.025,
+          -0.028,
+          -0.0,
+          0.02,
+          -0.022,
+          0.014,
+          0.027,
+          0.008,
+          0.017,
+          -0.024,
+          -0.004
+        ]
+      },
+      "wind": {
+        "dampingRatio": 0.12,
+        "gustSpeed": 6.0,
+        "gustStrength": 0.7,
+        "maxAngle": 0.3,
+        "maxFrequency": 3.5,
+        "response": 5.0,
+        "trunkFrequency": 0.45,
+        "turbulence": 0.35,
+        "windDirection": [
+          0.943801,
+          0.0,
+          0.33051437
+        ],
+        "windSpeed": 3.5
+      }
+    },
+    {
+      "growth": {
+        "duration": 20.0,
+        "enabled": false,
+        "leafLag": 0.3,
+        "loop": false,
+        "startScale": 0.08
+      },
+      "look": {
+        "alphaCutoff": 0.5,
+        "bark": {
+          "albedo": "Textures/bark/albedo.png",
+          "displacement": "Textures/bark/displacement.png",
+          "invertDisplacement": false,
+          "metallic": "Textures/bark/metallic.png",
+          "normal": "Textures/bark/normal.png",
+          "normalGreenUp": true,
+          "occlusion": "Textures/bark/ao.png",
+          "roughness": "Textures/bark/roughness.png"
+        },
+        "barkRoughness": 1.0,
+        "barkTint": [
+          0.6,
+          0.54,
+          0.5
+        ],
+        "leaf": {
+          "albedo": "Textures/EnchantedForest/blossom_violet.png",
+          "displacement": "Textures/bark/leaf_displacement.png",
+          "invertDisplacement": true,
+          "metallic": "Textures/bark/leaf-metallic.png",
+          "normal": "Textures/bark/leaf_normal.png",
+          "normalGreenUp": false,
+          "occlusion": "Textures/bark/leaf_ambient_occlusion.png",
+          "roughness": "Textures/bark/leaf-roughness.png"
+        },
+        "leafRoughness": 1.0,
+        "leafTint": [
+          1.1,
+          1.0,
+          1.2
+        ]
+      },
+      "shape": {
+        "angleVariation": 0.2,
+        "azimuthVariation": 0.3,
+        "bendiness": 0.1,
+        "branchAngle": 72,
+        "branchBranches": 3,
+        "branchCrossSection": 0.0,
+        "branchLengthRatio": 0.5,
+        "branchLevels": 3,
+        "branchRadiusRatio": 0.5,
+        "crossSection": {
+          "points": [
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.70710677,
+              0.70710677
+            ],
+            [
+              -4.371139e-08,
+              1.0
+            ],
+            [
+              -0.70710677,
+              0.70710677
+            ],
+            [
+              -1.0,
+              -8.742278e-08
+            ],
+            [
+              -0.70710665,
+              -0.7071069
+            ],
+            [
+              1.1924881e-08,
+              -1.0
+            ],
+            [
+              0.707107,
+              -0.70710653
+            ]
+          ]
+        },
+        "crossSectionBase": 0.0,
+        "crossSectionTop": 0.0,
+        "detailEdgeLength": 0.03,
+        "displacementMidlevel": 0.5,
+        "displacementScale": 0.15,
+        "firstBranchHeight": 0.58,
+        "leafColumns": 3,
+        "leafCurl": 0.2,
+        "leafDisplacementMidlevel": 0.5,
+        "leafDisplacementScale": 0.04,
+        "leafLevel": 2,
+        "leafRollVariation": 35.0,
+        "leafRows": 4,
+        "leafSize": 0.42,
+        "leafSizeVariation": 0.2,
+        "leaves": true,
+        "leavesPerCylinder": 2,
+        "lengthVariation": 0.15,
+        "minDisplacedRadius": 0.025,
+        "positionVariation": 0.3,
+        "ringsPerCylinder": 3,
+        "seed": 43,
+        "textureSize": 1.0,
+        "trunkBranches": 2,
+        "trunkCurve": [
+          [
+            0,
+            0
+          ],
+          [
+            -0.08,
+            0.05
+          ],
+          [
+            -0.4,
+            0.2
+          ],
+          [
+            -0.2,
+            -0.2
+          ],
+          [
+            0.3,
+            -0.2
+          ],
+          [
+            0.45,
+            0.15
+          ],
+          [
+            0.1,
+            0.2
+          ]
+        ],
+        "trunkCylinders": 12,
+        "trunkLength": 6.6,
+        "trunkRadius": 0.32,
+        "trunkTaper": 0.45,
+        "trunkWander": 0.02,
+        "upwardTendency": -0.24,
+        "trunkProfile": [
+          1.7,
+          1.05,
+          0.85,
+          0.85,
+          1,
+          1.2
+        ],
+        "branchProfile": [
+          1.4,
+          1,
+          1.1,
+          0.85
+        ],
+        "trunkTwist": 1.4,
+        "irregularity": 0.1,
+        "irregularityScale": 0.5,
+        "surfaceColumns": 8,
+        "surfaceRows": 8,
+        "surface": [
+          0.315,
+          -0.271,
+          0.335,
+          -0.247,
+          0.329,
+          -0.249,
+          0.243,
+          -0.304,
+          0.353,
+          -0.282,
+          0.348,
+          -0.346,
+          0.296,
+          -0.33,
+          0.305,
+          -0.291,
+          0.242,
+          -0.334,
+          0.274,
+          -0.25,
+          0.332,
+          -0.341,
+          0.336,
+          -0.343,
+          0.314,
+          -0.345,
+          0.24,
+          -0.255,
+          0.265,
+          -0.334,
+          0.358,
+          -0.255,
+          0.275,
+          -0.245,
+          0.305,
+          -0.279,
+          0.265,
+          -0.247,
+          0.323,
+          -0.244,
+          0.347,
+          -0.324,
+          0.283,
+          -0.34,
+          0.257,
+          -0.352,
+          0.276,
+          -0.288,
+          0.24,
+          -0.279,
+          0.281,
+          -0.323,
+          0.338,
+          -0.302,
+          0.278,
+          -0.302,
+          0.325,
+          -0.353,
+          0.357,
+          -0.357,
+          0.33,
+          -0.259,
+          0.242,
+          -0.265
+        ]
+      },
+      "wind": {
+        "dampingRatio": 0.12,
+        "gustSpeed": 6.0,
+        "gustStrength": 0.7,
+        "maxAngle": 0.3,
+        "maxFrequency": 3.5,
+        "response": 5.0,
+        "trunkFrequency": 0.45,
+        "turbulence": 0.35,
+        "windDirection": [
+          0.943801,
+          0.0,
+          0.33051437
+        ],
+        "windSpeed": 3.5
+      }
+    }
+  ],
+  "environment": {
+    "ground": true,
+    "groundHeight": 0.0,
+    "groundMaterial": {
+      "color": [
+        0.07,
+        0.11,
+        0.04
+      ],
+      "roughness": 0.95,
+      "metallic": 0.0
+    },
+    "environmentMap": "Textures/environment_map.hdr",
+    "environmentIntensity": 1.0
+  }
+}

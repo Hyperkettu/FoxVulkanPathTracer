@@ -84,6 +84,30 @@ namespace Fox {
 					shapeChanged |= ImGui::SliderFloat("Taper", &shape.trunkTaper, 0.05f, 1.0f, "%.2f");
 					shapeChanged |= ImGui::SliderInt("Segments", &shape.trunkCylinders, 2, 24);
 
+					if (ImGui::BeginCombo("Style", "Choose a style...")) {
+						const auto& styles = Fox::Graphics::Geometry::TRUNK_STYLES;
+						for (size_t i = 0; i < styles.size(); i++) {
+							if (ImGui::Selectable(styles[i])) {
+								Fox::Graphics::Geometry::ApplyTrunkStyle(shape, i);
+								shapeChanged = true;
+							}
+						}
+						ImGui::EndCombo();
+					}
+					ImGui::SetItemTooltip("A ready-made trunk to start from: sets the radius over height, the surface, twist and irregularity");
+
+					ImGui::SeparatorText("Radius over height");
+					shapeChanged |= DrawProfile("trunkProfile", shape.trunkProfile, profilePoint, shape.trunkTaper, uiScale);
+
+					ImGui::SeparatorText("Surface (unrolled: around and up the trunk)");
+					shapeChanged |= DrawSurface(shape, uiScale);
+					shapeChanged |= ImGui::SliderFloat("Surface on branches", &shape.surfaceOnBranches, 0.0f, 1.0f, "%.2f");
+					shapeChanged |= ImGui::SliderFloat("Twist", &shape.trunkTwist, -2.0f, 2.0f, "%.2f turns");
+					ImGui::SetItemTooltip("How far the cross-section, the surface and the bark wind around the trunk on the way up");
+					shapeChanged |= ImGui::SliderFloat("Irregularity", &shape.irregularity, 0.0f, 0.5f, "%.2f");
+					ImGui::SetItemTooltip("Random bulges and dents on the trunk and every branch (a new Seed gives new ones)");
+					shapeChanged |= ImGui::SliderFloat("Irregularity size (m)", &shape.irregularityScale, 0.1f, 3.0f, "%.2f");
+
 					ImGui::SeparatorText("Cross-section");
 					shapeChanged |= DrawCrossSection(shape, uiScale);
 					shapeChanged |= ImGui::SliderFloat("Shape at base", &shape.crossSectionBase, 0.0f, 1.0f, "%.2f");
@@ -103,6 +127,8 @@ namespace Fox {
 					shapeChanged |= ImGui::SliderFloat("Length ratio", &shape.branchLengthRatio, 0.1f, 1.2f, "%.2f");
 					shapeChanged |= ImGui::SliderFloat("Thickness ratio", &shape.branchRadiusRatio, 0.1f, 0.9f, "%.2f");
 					shapeChanged |= ImGui::SliderFloat("Towards light", &shape.upwardTendency, -0.3f, 0.5f, "%.2f");
+					ImGui::SeparatorText("Radius along each branch");
+					shapeChanged |= DrawProfile("branchProfile", shape.branchProfile, branchProfilePoint, 0.3f, uiScale);
 				}
 
 				if (ImGui::CollapsingHeader("Randomness")) {
@@ -425,6 +451,233 @@ namespace Fox {
 			if (ImGui::Button("Buttressed")) { shape.crossSection = Lobed(5, 0.35f); changed = true; }
 			ImGui::EndGroup();
 
+			return changed;
+		}
+
+		// A radius over height: the silhouette, with a handle at each height to pull in or out
+		bool TreeEditor::DrawProfile(const char* id, std::vector<float>& profile, int& point, float radiusTop, float uiScale) {
+			using Fox::Graphics::Geometry::ProfileAt;
+			if (profile.size() < 2) {
+				profile = { 1.0f, 1.0f };
+			}
+			ImGui::PushID(id);
+			bool changed = false;
+			const int count = static_cast<int>(profile.size());
+			const float size = 220.0f * uiScale, margin = 10.0f * uiScale;
+			const float widest = 3.0f; // The canvas' edge, in plain radii
+			const ImVec2 corner = ImGui::GetCursorScreenPos();
+			ImGui::InvisibleButton("##canvas", ImVec2(size, size));
+			ImGui::SetItemTooltip("Drag a point sideways: the radius at that height");
+			ImDrawList* draw = ImGui::GetWindowDrawList();
+			const float center = corner.x + size * 0.5f, unit = (size * 0.5f - margin) / widest;
+			auto toScreen = [&](float radius, float along) { return ImVec2(center + radius * unit, corner.y + size - margin - along * (size - 2.0f * margin)); };
+			auto heightOf = [&](int i) { return static_cast<float>(i) / static_cast<float>(count - 1); };
+
+			const ImVec2 mouse = ImGui::GetIO().MousePos;
+			if (ImGui::IsItemActivated()) {
+				point = -1;
+				float best = 14.0f * uiScale;
+				for (int i = 0; i < count; i++) {
+					const ImVec2 p = toScreen(profile[i], heightOf(i));
+					const float distance = std::hypot(p.x - mouse.x, p.y - mouse.y);
+					if (distance < best) {
+						best = distance;
+						point = i;
+					}
+				}
+			}
+			if (ImGui::IsItemActive() && point >= 0 && point < count && ImGui::IsMouseDragging(ImGuiMouseButton_Left, 1.0f)) {
+				const float radius = glm::clamp((mouse.x - center) / unit, 0.1f, widest);
+				if (radius != profile[point]) {
+					profile[point] = radius;
+					changed = true;
+				}
+			}
+
+			draw->PushClipRect(corner, ImVec2(corner.x + size, corner.y + size), true);
+			draw->AddRectFilled(corner, ImVec2(corner.x + size, corner.y + size), BACKGROUND_COLOR);
+			const int samples = 64;
+			// The silhouette, taper and all, under the curve
+			for (int k = 0; k < samples; k++) {
+				const float a = static_cast<float>(k) / samples, b = static_cast<float>(k + 1) / samples;
+				const float ra = glm::mix(1.0f, radiusTop, a) * ProfileAt(profile, a), rb = glm::mix(1.0f, radiusTop, b) * ProfileAt(profile, b);
+				draw->AddQuadFilled(toScreen(-ra, a), toScreen(ra, a), toScreen(rb, b), toScreen(-rb, b), IM_COL32(95, 75, 55, 255));
+			}
+			draw->AddLine(ImVec2(center, corner.y), ImVec2(center, corner.y + size), GRID_COLOR);
+			draw->AddLine(toScreen(1.0f, 0.0f), toScreen(1.0f, 1.0f), REFERENCE_COLOR);
+			ImVec2 previous = toScreen(ProfileAt(profile, 0.0f), 0.0f);
+			for (int k = 1; k <= samples; k++) {
+				const float along = static_cast<float>(k) / samples;
+				const ImVec2 next = toScreen(ProfileAt(profile, along), along);
+				draw->AddLine(previous, next, CURVE_COLOR, 2.0f * uiScale);
+				previous = next;
+			}
+			for (int i = 0; i < count; i++) {
+				draw->AddCircleFilled(toScreen(profile[i], heightOf(i)), 5.0f * uiScale, i == point ? SELECTED_COLOR : POINT_COLOR);
+			}
+			draw->PopClipRect();
+
+			// The same curve through another number of points
+			auto resample = [&](int points) {
+				std::vector<float> result(points);
+				for (int i = 0; i < points; i++) {
+					result[i] = ProfileAt(profile, static_cast<float>(i) / static_cast<float>(points - 1));
+				}
+				profile = std::move(result);
+				point = -1;
+				changed = true;
+			};
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			ImGui::BeginDisabled(count >= 24);
+			if (ImGui::Button("More points")) { resample(count + 1); }
+			ImGui::EndDisabled();
+			ImGui::BeginDisabled(count <= 2);
+			if (ImGui::Button("Fewer points")) { resample(count - 1); }
+			ImGui::EndDisabled();
+			ImGui::Spacing();
+			ImGui::TextDisabled("Presets");
+			auto preset = [&](const char* label, std::vector<float> values) {
+				if (ImGui::Button(label)) {
+					profile = std::move(values);
+					point = -1;
+					changed = true;
+				}
+			};
+			preset("Even", { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f });
+			preset("Flared", { 2.0f, 1.2f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f });
+			preset("Bottle", { 1.6f, 2.2f, 2.4f, 2.1f, 1.5f, 1.1f, 1.0f });
+			preset("Waist", { 1.5f, 1.0f, 0.65f, 0.65f, 1.0f, 1.3f });
+			preset("Knobbly", { 1.5f, 0.9f, 1.25f, 0.85f, 1.25f, 0.85f, 1.2f, 0.9f, 1.1f });
+			ImGui::EndGroup();
+			ImGui::PopID();
+			return changed;
+		}
+
+		// The surface's control points on the unrolled trunk: around it to the right, up it upwards, light where it
+		// bulges out
+		bool TreeEditor::DrawSurface(Fox::Graphics::Geometry::TreeSettings& shape, float uiScale) {
+			using Fox::Graphics::Geometry::SurfaceAt;
+			shape.surfaceColumns = std::clamp(shape.surfaceColumns, 3, 16);
+			shape.surfaceRows = std::clamp(shape.surfaceRows, 2, 32);
+			const int columns = shape.surfaceColumns, rows = shape.surfaceRows;
+			const size_t needed = static_cast<size_t>(columns) * static_cast<size_t>(rows);
+			if (shape.surface.size() != needed) {
+				shape.surface.clear();
+			}
+			if (surfacePoint >= static_cast<int>(needed)) {
+				surfacePoint = -1;
+			}
+			ImGui::PushID("surface");
+			bool changed = false;
+			const float size = 220.0f * uiScale, margin = 8.0f * uiScale, inner = size - 2.0f * margin;
+			const ImVec2 corner = ImGui::GetCursorScreenPos();
+			ImGui::InvisibleButton("##canvas", ImVec2(size, size));
+			ImGui::SetItemTooltip("Drag a point up to pull the bark out there, down to push it in");
+			auto toScreen = [&](float u, float v) { return ImVec2(corner.x + margin + u * inner, corner.y + size - margin - v * inner); };
+			auto placeOf = [&](int c, int r) { return toScreen((static_cast<float>(c) + 0.5f) / static_cast<float>(columns), static_cast<float>(r) / static_cast<float>(rows - 1)); };
+
+			const ImVec2 mouse = ImGui::GetIO().MousePos;
+			if (ImGui::IsItemActivated()) {
+				surfacePoint = -1;
+				float best = 14.0f * uiScale;
+				for (int r = 0; r < rows; r++) {
+					for (int c = 0; c < columns; c++) {
+						const ImVec2 p = placeOf(c, r);
+						const float distance = std::hypot(p.x - mouse.x, p.y - mouse.y);
+						if (distance < best) {
+							best = distance;
+							surfacePoint = r * columns + c;
+						}
+					}
+				}
+			}
+			auto set = [&](float value) {
+				if (shape.surface.empty()) {
+					shape.surface.assign(needed, 0.0f);
+				}
+				value = glm::clamp(value, -0.8f, 2.0f);
+				if (shape.surface[surfacePoint] != value) {
+					shape.surface[surfacePoint] = value;
+					changed = true;
+				}
+			};
+			const float value = surfacePoint >= 0 && !shape.surface.empty() ? shape.surface[surfacePoint] : 0.0f;
+			if (ImGui::IsItemActive() && surfacePoint >= 0 && ImGui::GetIO().MouseDelta.y != 0.0f) {
+				set(value - ImGui::GetIO().MouseDelta.y / (120.0f * uiScale));
+			}
+
+			ImDrawList* draw = ImGui::GetWindowDrawList();
+			draw->AddRectFilled(corner, ImVec2(corner.x + size, corner.y + size), BACKGROUND_COLOR);
+			const int cells = 44;
+			for (int y = 0; y < cells; y++) {
+				for (int x = 0; x < cells; x++) {
+					const float u = (static_cast<float>(x) + 0.5f) / cells, v = (static_cast<float>(y) + 0.5f) / cells;
+					const float bulge = SurfaceAt(shape, u - 0.5f / static_cast<float>(columns), v);
+					const float light = glm::clamp(0.4f + (bulge > 0.0f ? bulge * 0.7f : bulge * 0.6f), 0.04f, 1.0f);
+					const ImU32 color = IM_COL32(static_cast<int>(light * 235.0f), static_cast<int>(light * 190.0f), static_cast<int>(light * 140.0f), 255);
+					draw->AddRectFilled(toScreen(static_cast<float>(x) / cells, static_cast<float>(y + 1) / cells), toScreen(static_cast<float>(x + 1) / cells, static_cast<float>(y) / cells), color);
+				}
+			}
+			for (int r = 0; r < rows; r++) {
+				for (int c = 0; c < columns; c++) {
+					const bool chosen = r * columns + c == surfacePoint;
+					draw->AddCircleFilled(placeOf(c, r), (chosen ? 5.0f : 3.0f) * uiScale, chosen ? SELECTED_COLOR : POINT_COLOR);
+				}
+			}
+
+			ImGui::SameLine();
+			ImGui::BeginGroup();
+			// The same surface through another number of points
+			auto resize = [&](int newColumns, int newRows) {
+				std::vector<float> result;
+				if (!shape.surface.empty()) {
+					for (int r = 0; r < newRows; r++) {
+						for (int c = 0; c < newColumns; c++) {
+							result.push_back(SurfaceAt(shape, static_cast<float>(c) / static_cast<float>(newColumns), static_cast<float>(r) / static_cast<float>(newRows - 1)));
+						}
+					}
+					changed = true;
+				}
+				shape.surface = std::move(result);
+				shape.surfaceColumns = newColumns;
+				shape.surfaceRows = newRows;
+				surfacePoint = -1;
+			};
+			ImGui::PushItemWidth(90.0f * uiScale);
+			float edited = value;
+			ImGui::BeginDisabled(surfacePoint < 0);
+			if (ImGui::DragFloat("Bulge", &edited, 0.005f, -0.8f, 2.0f, "%.2f") && surfacePoint >= 0) { set(edited); }
+			ImGui::EndDisabled();
+			int newColumns = columns, newRows = rows;
+			if (ImGui::SliderInt("Around", &newColumns, 3, 16)) { resize(std::clamp(newColumns, 3, 16), rows); }
+			if (ImGui::SliderInt("Up", &newRows, 2, 32)) { resize(shape.surfaceColumns, std::clamp(newRows, 2, 32)); }
+			ImGui::PopItemWidth();
+			ImGui::TextDisabled("Presets");
+			auto fill = [&](const char* label, auto valueOf) {
+				if (ImGui::Button(label)) {
+					shape.surface.resize(static_cast<size_t>(shape.surfaceColumns) * static_cast<size_t>(shape.surfaceRows));
+					for (size_t i = 0; i < shape.surface.size(); i++) {
+						shape.surface[i] = valueOf(static_cast<int>(i) % shape.surfaceColumns, static_cast<int>(i) / shape.surfaceColumns);
+					}
+					changed = true;
+				}
+			};
+			if (ImGui::Button("Smooth")) {
+				changed |= !shape.surface.empty();
+				shape.surface.clear();
+			}
+			ImGui::SameLine();
+			fill("Ridges", [](int c, int) { return c % 2 == 0 ? 0.2f : -0.2f; });
+			fill("Rings", [](int, int r) { return r % 2 == 0 ? 0.08f : -0.08f; });
+			ImGui::SameLine();
+			fill("Roots", [&](int c, int r) {
+				const float foot = std::pow(std::max(1.0f - 2.0f * static_cast<float>(r) / static_cast<float>(shape.surfaceRows - 1), 0.0f), 2.0f);
+				return (c % 2 == 0 ? 1.2f : -0.3f) * foot;
+			});
+			fill("Random", [](int, int) { return 0.6f * (static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX) - 0.5f); });
+			ImGui::EndGroup();
+			ImGui::PopID();
 			return changed;
 		}
 

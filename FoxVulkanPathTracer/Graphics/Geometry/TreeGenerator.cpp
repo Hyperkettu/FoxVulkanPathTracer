@@ -87,6 +87,32 @@ namespace Fox {
 					return ring;
 				}
 
+				float Hash(uint32_t x, uint32_t y, uint32_t seed) { // In [-1, 1]
+					uint32_t h = x * 374761393u + y * 668265263u + seed * 2246822519u;
+					h = (h ^ (h >> 13)) * 1274126177u;
+					h = (h ^ (h >> 16)) * 2654435761u;
+					return static_cast<float>((h ^ (h >> 15)) & 0xFFFFFFu) / static_cast<float>(0x7FFFFF) - 1.0f;
+				}
+
+				// A spline surface through a grid of values: at(column, row)
+				template<class At>
+				float SplineSurface(float column, float row, const At& at) {
+					const int c = static_cast<int>(std::floor(column)), r = static_cast<int>(std::floor(row));
+					float across[4];
+					for (int k = 0; k < 4; k++) {
+						const int y = r + k - 1;
+						across[k] = CatmullRom(at(c - 1, y), at(c, y), at(c + 1, y), at(c + 2, y), column - static_cast<float>(c));
+					}
+					return CatmullRom(across[0], across[1], across[2], across[3], row - static_cast<float>(r));
+				}
+
+				// Random bulges, in [-1, 1] or so: around (u, repeating every 1 over a number of cells) and along (cells)
+				float Bulges(float u, int cellsAround, float along, uint32_t seed) {
+					return SplineSurface(u * static_cast<float>(cellsAround), along, [&](int c, int r) {
+						return Hash(static_cast<uint32_t>((c % cellsAround + cellsAround) % cellsAround), static_cast<uint32_t>(r + 16), seed);
+					});
+				}
+
 				// Where a branch runs: one entry per cylinder
 				struct BranchPath {
 					std::vector<glm::vec3> starts;     // cylinders + 1: the last is the end of the branch
@@ -147,10 +173,50 @@ namespace Fox {
 
 						// Displaced branches are subdivided finely enough to carry the relief
 						const bool displaced = static_cast<bool>(settings.height) && radiusBase >= settings.minDisplacedRadius;
-						const float circumference = glm::two_pi<float>() * radiusBase;
+						const auto& profile = level == 0 ? settings.trunkProfile : settings.branchProfile;
+						const float surfaceStrength = level == 0 ? 1.0f : settings.surfaceOnBranches;
+						const bool hasSurface = !settings.surface.empty() && surfaceStrength != 0.0f;
+						const float twist = level == 0 ? settings.trunkTwist * glm::two_pi<float>() : 0.0f;
+						// Shaped by more than its taper: its surface is neither round nor straight, and its normals follow it
+						const bool shaped = hasSurface || twist != 0.0f || settings.irregularity != 0.0f
+							|| std::any_of(profile.begin(), profile.end(), [](float factor) { return factor != 1.0f; });
+
+						// Bulges on a scale of the branch's own when it is thin, so that they show there too
+						const uint32_t bulgeSeed = settings.seed + static_cast<uint32_t>(mesh.bones.size()) * 7919u;
+						const float bulgeSize = std::min(std::max(settings.irregularityScale, 0.05f), std::max(radiusBase * 4.0f, 0.05f));
+						const int bulgesAround = std::clamp(static_cast<int>(std::round(glm::two_pi<float>() * radiusBase / bulgeSize)), 3, 24);
+
+						// The radius along the branch without the bulges, and with them at a place around it
+						auto radiusAlong = [&](float along) {
+							return glm::mix(radiusBase, radiusTip, along) * (shaped ? ProfileAt(profile, along) : 1.0f);
+						};
+						auto radiusAt = [&](float u, float along) {
+							float bulge = 1.0f;
+							if (hasSurface) {
+								bulge += surfaceStrength * SurfaceAt(settings, u, along);
+							}
+							if (settings.irregularity != 0.0f) {
+								bulge += settings.irregularity * Bulges(u, bulgesAround, along * path.total / bulgeSize, bulgeSeed);
+							}
+							return std::max(radiusAlong(along) * std::max(bulge, 0.1f), MIN_RADIUS);
+						};
+
+						// The widest part, for the detail; the average, for the texture
+						float widest = radiusBase, average = radiusBase;
+						if (shaped) {
+							float sum = 0.0f;
+							const int samples = 24;
+							for (int k = 0; k <= samples; k++) {
+								const float along = static_cast<float>(k) / static_cast<float>(samples);
+								widest = std::max(widest, radiusAlong(along));
+								sum += ProfileAt(profile, along);
+							}
+							average = radiusBase * sum / static_cast<float>(samples + 1);
+						}
+						const float circumference = glm::two_pi<float>() * average;
 						const int radial = displaced
-							? std::clamp(static_cast<int>(std::round(circumference / settings.detailEdgeLength)), RADIAL[std::min(level, 3)], 160)
-							: RADIAL[std::min(level, 3)];
+							? std::clamp(static_cast<int>(std::round(glm::two_pi<float>() * widest / settings.detailEdgeLength)), RADIAL[std::min(level, 3)], 160)
+							: RADIAL[std::min(level, 3)] * (shaped && level == 0 ? 3 : 1);
 
 						// Texture repeats around the branch: a whole number, so the seam matches. Relief is scaled down
 						// on thinner branches (bark texture is made for a trunk).
@@ -166,7 +232,7 @@ namespace Fox {
 							bone.origin = starts[c];
 							bone.rotation = glm::rotation(UP, directions[c]);
 							bone.length = lengths[c];
-							bone.radius = glm::mix(radiusBase, radiusTip, (static_cast<float>(c) + 0.5f) / static_cast<float>(cylinders));
+							bone.radius = radiusAlong((static_cast<float>(c) + 0.5f) / static_cast<float>(cylinders));
 
 							bones[c] = static_cast<int>(mesh.bones.size());
 							mesh.bones.push_back(bone);
@@ -201,7 +267,7 @@ namespace Fox {
 							const int nextBone = c + 1 < cylinders ? bones[c + 1] : -1;
 							const int rings = displaced
 								? std::max(settings.ringsPerCylinder, static_cast<int>(std::ceil(lengths[c] / settings.detailEdgeLength)))
-								: std::max(settings.ringsPerCylinder, 1);
+								: std::max(settings.ringsPerCylinder, shaped && level == 0 ? static_cast<int>(std::ceil(lengths[c] / 0.1f)) : 1);
 
 							const uint32_t firstVertex = static_cast<uint32_t>(mesh.vertices.size());
 							for (int k = 0; k <= rings; k++) {
@@ -214,8 +280,48 @@ namespace Fox {
 
 								// Taper by length along the branch (the same for shared rings of both cylinders)
 								const float along = std::clamp((lengthBefore + lengths[c] * t) / std::max(path.total, 1e-6f), 0.0f, 1.0f);
-								const float radius = std::max(glm::mix(radiusBase, radiusTip, along), MIN_RADIUS);
-								const RingShape shape = MakeRing(settings.crossSection, shapeStrength(along), radial);
+								RingShape shape = MakeRing(settings.crossSection, shapeStrength(along), radial);
+
+								// The ring's points in metres, and its normals, leaning as the surface widens and narrows
+								// along the branch. Everything depends on the place along the branch only, so that the
+								// rings two cylinders share are the same in both.
+								std::vector<glm::vec3> normals;
+								if (shaped) {
+									const float reach = std::clamp(0.02f / std::max(path.total, 1e-3f), 1e-3f, 0.05f);
+									const float before = std::max(along - reach, 0.0f), after = std::min(along + reach, 1.0f);
+									auto turned = [&](const glm::vec2& p, float at) {
+										const float angle = twist * at;
+										return glm::vec2(p.x * std::cos(angle) - p.y * std::sin(angle), p.x * std::sin(angle) + p.y * std::cos(angle));
+									};
+									std::vector<glm::vec2> outline(radial), slope(radial);
+									for (int i = 0; i < radial; i++) {
+										const float u = static_cast<float>(i) / static_cast<float>(radial);
+										outline[i] = turned(shape.points[i], along) * radiusAt(u, along);
+										slope[i] = (turned(shape.points[i], after) * radiusAt(u, after) - turned(shape.points[i], before) * radiusAt(u, before))
+											/ ((after - before) * path.total);
+									}
+									normals.resize(radial + 1);
+									for (int i = 0; i <= radial; i++) {
+										const int here = i % radial;
+										glm::vec2 around = outline[(here + 1) % radial] - outline[(here + radial - 1) % radial];
+										const glm::vec2 old = turned(shape.tangents[i], along);
+										around = glm::dot(around, around) > 1e-12f ? glm::normalize(around) : old;
+										if (glm::dot(around, old) < 0.0f) {
+											around = -around; // A clockwise outline
+										}
+										shape.points[i] = outline[here];
+										shape.tangents[i] = around;
+										// cross(around, up the surface), in (across, side, axis)
+										const glm::vec2& s = slope[here];
+										normals[i] = glm::normalize(glm::vec3(around.y, -around.x, around.x * s.y - around.y * s.x));
+									}
+								}
+								else {
+									const float radius = std::max(glm::mix(radiusBase, radiusTip, along), MIN_RADIUS);
+									for (auto& p : shape.points) {
+										p *= radius;
+									}
+								}
 
 								// Halfway along a cylinder only its own bone moves it; towards each end it blends into
 								// the neighbouring cylinder's bone, reaching 50/50 at the shared ring
@@ -234,7 +340,8 @@ namespace Fox {
 
 								for (int i = 0; i <= radial; i++) {
 									const glm::vec3 offsetDirection = across * shape.points[i].x + side * shape.points[i].y;
-									const glm::vec3 normal = glm::normalize(across * shape.normals[i].x + side * shape.normals[i].y);
+									const glm::vec3 normal = shaped ? glm::normalize(across * normals[i].x + side * normals[i].y + axis * normals[i].z)
+										: glm::normalize(across * shape.normals[i].x + side * shape.normals[i].y);
 									const glm::vec3 tangent = glm::normalize(across * shape.tangents[i].x + side * shape.tangents[i].y);
 									const float u = repeatsAround * static_cast<float>(i) / static_cast<float>(radial);
 									const float vCoordinate = v + lengths[c] * t * vScale;
@@ -244,7 +351,7 @@ namespace Fox {
 									if (displaced) {
 										offset = (settings.height(u, vCoordinate) - settings.displacementMidlevel) * relief;
 									}
-									const glm::vec3 point = center + offsetDirection * radius + normal * offset;
+									const glm::vec3 point = center + offsetDirection + normal * offset;
 
 									Fox::Graphics::Vulkan::Vertex vertex{};
 									vertex.position[0] = point.x; vertex.position[1] = point.y; vertex.position[2] = point.z; vertex.position[3] = 1.0f;
@@ -277,7 +384,7 @@ namespace Fox {
 						// Close the tip with a short cone
 						{
 							const glm::vec3 tipDirection = directions[cylinders - 1];
-							const glm::vec3 tip = starts[cylinders] + tipDirection * std::max(radiusTip, MIN_RADIUS) * 2.0f;
+							const glm::vec3 tip = starts[cylinders] + tipDirection * std::max(radiusAlong(1.0f), MIN_RADIUS) * 2.0f;
 							Fox::Graphics::Vulkan::Vertex vertex{};
 							vertex.position[0] = tip.x; vertex.position[1] = tip.y; vertex.position[2] = tip.z; vertex.position[3] = 1.0f;
 							vertex.normal[0] = tipDirection.x; vertex.normal[1] = tipDirection.y; vertex.normal[2] = tipDirection.z;
@@ -304,7 +411,7 @@ namespace Fox {
 								for (int n = 0; n < settings.leavesPerCylinder; n++) {
 									const float t = LeafRandom(0.1f, 0.95f);
 									const float along = (static_cast<float>(c) + t) / static_cast<float>(cylinders);
-									const float radius = glm::mix(radiusBase, radiusTip, along);
+									const float radius = radiusAlong(along);
 									const float azimuth = LeafRandom(0.0f, glm::two_pi<float>());
 									const glm::vec3 outward = p0 * std::cos(azimuth) + p1 * std::sin(azimuth);
 
@@ -345,7 +452,8 @@ namespace Fox {
 								const float t = glm::clamp(glm::mix(even, Random(0.05f, 0.95f), settings.positionVariation), 0.02f, 0.98f);
 								const glm::vec3 childStart = starts[c] + directions[c] * (lengths[c] * t);
 								const float along = (lengthBefore2 + lengths[c] * t) / std::max(path.total, 1e-6f);
-								const float parentRadius = glm::mix(radiusBase, radiusTip, along);
+								// A swollen trunk does not make its branches thicker; a narrow one makes them thinner
+								const float parentRadius = std::min(glm::mix(radiusBase, radiusTip, along), radiusAlong(along));
 
 								const float childRadius = std::max(parentRadius * settings.branchRadiusRatio, MIN_RADIUS);
 								const float childTip = std::max(childRadius * 0.3f, MIN_RADIUS);
@@ -482,6 +590,119 @@ namespace Fox {
 					std::mt19937 random;
 					std::mt19937 leafRandom;
 				};
+			}
+
+			float ProfileAt(const std::vector<float>& profile, float along) {
+				const int n = static_cast<int>(profile.size());
+				if (n < 2) {
+					return n == 0 ? 1.0f : std::max(profile[0], 0.05f);
+				}
+				// As OpenSpline, without copying the points
+				const float scaled = glm::clamp(along, 0.0f, 1.0f) * static_cast<float>(n - 1);
+				const int i = std::min(static_cast<int>(scaled), n - 2);
+				auto at = [&](int k) {
+					return k < 0 ? 2.0f * profile[0] - profile[1] : k >= n ? 2.0f * profile[n - 1] - profile[n - 2] : profile[k];
+				};
+				return std::max(CatmullRom(at(i - 1), at(i), at(i + 1), at(i + 2), scaled - static_cast<float>(i)), 0.05f);
+			}
+
+			float SurfaceAt(const TreeSettings& settings, float u, float v) {
+				const int columns = settings.surfaceColumns, rows = settings.surfaceRows;
+				if (columns < 1 || rows < 2 || settings.surface.size() != static_cast<size_t>(columns) * static_cast<size_t>(rows)) {
+					return 0.0f;
+				}
+				// Closed around the trunk; level beyond the base and the top
+				return SplineSurface(u * static_cast<float>(columns), glm::clamp(v, 0.0f, 1.0f) * static_cast<float>(rows - 1), [&](int c, int r) {
+					return settings.surface[static_cast<size_t>(std::clamp(r, 0, rows - 1) * columns + (c % columns + columns) % columns)];
+				});
+			}
+
+			float TreeSettings::MeanTrunkRadius() const {
+				float sum = 0.0f;
+				const int samples = 16;
+				for (int k = 0; k <= samples; k++) {
+					const float along = static_cast<float>(k) / static_cast<float>(samples);
+					sum += glm::mix(1.0f, trunkTaper, along) * ProfileAt(trunkProfile, along);
+				}
+				return trunkRadius * sum / static_cast<float>(samples + 1);
+			}
+
+			const std::vector<const char*> TRUNK_STYLES = { "Plain", "Old oak", "Baobab", "Twisted juniper", "Gnarled", "Palm", "Jungle buttresses" };
+
+			void ApplyTrunkStyle(TreeSettings& settings, size_t style) {
+				const TreeSettings plain;
+				settings.trunkProfile = plain.trunkProfile;
+				settings.branchProfile = plain.branchProfile;
+				settings.trunkTwist = plain.trunkTwist;
+				settings.surfaceColumns = plain.surfaceColumns;
+				settings.surfaceRows = plain.surfaceRows;
+				settings.surface.clear();
+				settings.surfaceOnBranches = plain.surfaceOnBranches;
+				settings.irregularity = plain.irregularity;
+				settings.irregularityScale = plain.irregularityScale;
+
+				// value(column, how far up: 0 at the base .. 1 at the top, a random number in [-1, 1])
+				auto surface = [&](int columns, int rows, auto value) {
+					settings.surfaceColumns = columns;
+					settings.surfaceRows = rows;
+					settings.surface.resize(static_cast<size_t>(columns) * static_cast<size_t>(rows));
+					for (int r = 0; r < rows; r++) {
+						for (int c = 0; c < columns; c++) {
+							settings.surface[static_cast<size_t>(r * columns + c)] = value(c, static_cast<float>(r) / static_cast<float>(rows - 1),
+								Hash(static_cast<uint32_t>(c), static_cast<uint32_t>(r), settings.seed));
+						}
+					}
+				};
+				const auto ridge = [](int column) { return column % 2 == 0 ? 1.0f : -1.0f; };
+
+				switch (style) {
+				case 1: // Old oak: spreading roots that run up into ridges, and a burl here and there
+					settings.trunkProfile = { 2.0f, 1.25f, 1.05f, 1.0f, 1.05f, 1.0f, 1.0f, 0.95f };
+					settings.branchProfile = { 1.35f, 1.0f, 0.95f, 1.0f };
+					surface(10, 10, [&](int c, float v, float random) {
+						return 0.32f * ridge(c) * std::pow(1.0f - v, 5.0f) + (random > 0.8f ? 0.35f : 0.06f * random);
+					});
+					settings.irregularity = 0.12f;
+					break;
+				case 2: // Baobab: a swollen barrel with shallow folds
+					settings.trunkProfile = { 1.9f, 2.2f, 2.4f, 2.3f, 1.9f, 1.4f, 1.1f, 1.0f };
+					settings.branchProfile = { 1.6f, 0.95f, 0.8f, 0.7f };
+					surface(12, 6, [&](int c, float v, float random) { return (0.05f * ridge(c) + 0.06f * random) * (1.0f - 0.5f * v); });
+					settings.irregularity = 0.06f;
+					settings.irregularityScale = 1.0f;
+					break;
+				case 3: // Twisted juniper: deep strands winding up
+					settings.trunkProfile = { 1.6f, 1.15f, 1.0f, 1.1f, 0.95f, 1.0f };
+					settings.branchProfile = { 1.4f, 1.0f, 1.1f, 0.9f };
+					settings.trunkTwist = 0.8f;
+					surface(10, 8, [&](int c, float, float random) { return 0.24f * ridge(c) + 0.1f * random; });
+					settings.irregularity = 0.12f;
+					break;
+				case 4: // Gnarled: knots, bulges and dents
+					settings.trunkProfile = { 1.7f, 1.05f, 1.2f, 0.85f, 1.2f, 0.9f, 1.15f, 1.0f };
+					settings.branchProfile = { 1.5f, 0.9f, 1.2f, 0.85f };
+					settings.trunkTwist = 0.2f;
+					surface(8, 12, [&](int, float, float random) { return 0.28f * random; });
+					settings.surfaceOnBranches = 0.6f;
+					settings.irregularity = 0.22f;
+					settings.irregularityScale = 0.4f;
+					break;
+				case 5: // Palm: a bulb at the foot, then even rings
+					settings.trunkProfile = { 1.9f, 1.15f, 1.0f, 1.0f, 1.05f, 1.15f, 1.3f };
+					surface(3, 32, [&](int, float v, float) { return static_cast<int>(std::round(v * 31.0f)) % 2 == 0 ? 0.07f : -0.07f; });
+					settings.irregularity = 0.03f;
+					break;
+				case 6: // Jungle buttresses: fins standing out around the foot
+					settings.trunkProfile = { 1.5f, 1.1f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+					surface(10, 12, [&](int c, float v, float random) {
+						const float foot = std::pow(std::max(1.0f - v * 2.2f, 0.0f), 2.0f);
+						return (c % 2 == 0 ? 1.6f + 0.5f * random : -0.35f) * foot + 0.03f * random;
+					});
+					settings.irregularity = 0.05f;
+					break;
+				default:
+					break;
+				}
 			}
 
 			SkinnedMesh GenerateTree(const TreeSettings& settings) {

@@ -624,7 +624,7 @@ In edit mode (`E`) the **Trees** window lists the scene's trees.
 | Section | What it changes |
 | --- | --- |
 | Placement | Name, position, turn, scale, stand on the ground (the gizmos do the same) |
-| Trunk | Height, radius, taper, segments; the **cross-section** and **curve** editors (below) |
+| Trunk | Height, radius, taper, segments, ready-made **styles**; the **radius**, **surface**, **cross-section** and **curve** editors (below) |
 | Branches | Levels, where branching starts, branches per segment, angle, length and thickness ratios, turn towards light |
 | Randomness | Seed (and **New** for a random one), plus a separate amount for every random choice |
 | Leaves | On/off, which branch level carries them, cards per segment, card size, droop, leaf relief |
@@ -632,6 +632,20 @@ In edit mode (`E`) the **Trees** window lists the scene's trees.
 | Materials | Bark and leaf textures of **this tree**, chosen from the images under `Textures/`, plus tint, roughness, alpha cutoff |
 | Wind | Direction, speed, gusts, flutter, response, damping, sway frequencies, maximum bend (takes effect immediately) |
 | Growth | Grows (from a sprout), how far grown (scrub), play / pause / restart, loop, duration, sprout size, how far the leaves lag |
+
+**Style.** Ready-made trunks to start from: plain, old oak, baobab, twisted juniper, gnarled, palm and jungle buttresses.
+Choosing one sets the radius, surface, twist and irregularity below, and nothing else. `Scenes/elegant_trees.json` shows
+five trees shaped with them: a weeping cherry, a sculpted pine, a birch, a golden maple and a wisteria.
+
+**Radius over height.** A spline through the trunk's radius at evenly spaced heights (a factor on the tapered radius):
+drag a point sideways. Presets: even, flared, bottle, waist and knobbly. Branches have one of their own (Branches >
+Radius along each branch).
+
+**Surface.** A spline surface over the unrolled trunk: control points on a grid **Around** it (u) and **Up** it (v), each
+pulling the bark out or pushing it in. Drag a point up or down, or type its **Bulge**; light parts stand out. Presets:
+smooth, ridges, rings, roots and random. *Surface on branches* passes some of it on to the branches. **Twist** winds
+the shape and the bark around the trunk, and **Irregularity** adds random bulges and dents, different on every branch.
+The geometry itself is shaped, so shadows and silhouettes follow it.
 
 **Cross-section.** The trunk's rings follow a closed Catmull-Rom spline instead of a circle:
 

@@ -31,6 +31,25 @@ namespace Fox {
 				float crossSectionTop = 0.4f;  // ...and at the top; it blends in between
 				float branchCrossSection = 0.0f; // How much of the shape branches take on (0 = round)
 
+				// Radius over height: factors on the tapered radius at evenly spaced heights, base to top. All one: a
+				// plain cone. A spline runs through them. The branches have one of their own, along each branch.
+				std::vector<float> trunkProfile = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+				std::vector<float> branchProfile = { 1.0f, 1.0f, 1.0f };
+				float trunkTwist = 0.0f; // Turns the cross-section, surface and bark make from the base to the top
+
+				// Surface: how far it bulges out (or in, below 0) relative to the radius, at control points on a grid over
+				// the unrolled trunk: surfaceColumns around it (u) by surfaceRows up it (v, the base first). A spline
+				// surface runs through them, closed around the trunk. Empty: none.
+				int surfaceColumns = 8;
+				int surfaceRows = 6;
+				std::vector<float> surface;          // surface[row * surfaceColumns + column]
+				float surfaceOnBranches = 0.0f;      // How much of it branches take on
+
+				// Random bulges and dents all over the trunk and branches, different on every branch: their depth
+				// relative to the radius, and their size in metres
+				float irregularity = 0.0f;
+				float irregularityScale = 0.6f;
+
 				// Centre line: horizontal offsets (x, z) in meters at evenly spaced heights, base to top. All zero:
 				// straight up. A spline runs through them.
 				std::vector<glm::vec2> trunkCurve = { glm::vec2(0.0f), glm::vec2(0.0f), glm::vec2(0.0f), glm::vec2(0.0f), glm::vec2(0.0f) };
@@ -86,7 +105,19 @@ namespace Fox {
 				std::function<float(float u, float v)> leafHeight;
 				float leafDisplacementScale = 0.04f; // Meters between heights 0 and 1
 				float leafDisplacementMidlevel = 0.5f;
+
+				float MeanTrunkRadius() const; // Along the trunk, metres (for collision shapes)
 			};
+
+			// A profile's factor (TreeSettings::trunkProfile, branchProfile) at a place along it, 0 = base, 1 = top
+			float ProfileAt(const std::vector<float>& profile, float along);
+
+			// The surface's bulge (TreeSettings::surface) around (u, repeating every 1) and up (v, 0 = base, 1 = top)
+			float SurfaceAt(const TreeSettings& settings, float u, float v);
+
+			// Ready-made trunks: each sets the profiles, twist, surface and irregularity, nothing else
+			extern const std::vector<const char*> TRUNK_STYLES;
+			void ApplyTrunkStyle(TreeSettings& settings, size_t style);
 
 			SkinnedMesh GenerateTree(const TreeSettings& settings);
 		}

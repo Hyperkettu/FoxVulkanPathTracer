@@ -232,7 +232,7 @@ namespace Fox {
 						else if (mesh && mesh->type == Fox::Scene::MeshComponent::Type::Tree && mesh->tree) {
 							const auto& trunk = mesh->tree->shape;
 							shape = PhysicsComponent::Shape::Capsule;
-							c.radius = std::max(0.02f, trunk.trunkRadius * 0.5f * (1.0f + trunk.trunkTaper) * std::max(scale.x, scale.z));
+							c.radius = std::max(0.02f, trunk.MeanTrunkRadius() * std::max(scale.x, scale.z));
 							const float height = trunk.trunkLength * scale.y;
 							c.halfHeight = std::max(0.01f, 0.5f * height - c.radius);
 							center = glm::vec3(0.0f, 0.5f * height, 0.0f);

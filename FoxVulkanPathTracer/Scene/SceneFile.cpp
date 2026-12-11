@@ -88,6 +88,7 @@ namespace Fox {
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TreeSettings,
 				trunkLength, trunkRadius, trunkTaper, trunkCylinders,
 				crossSection, crossSectionBase, crossSectionTop, branchCrossSection, trunkCurve,
+				trunkProfile, branchProfile, trunkTwist, surfaceColumns, surfaceRows, surface, surfaceOnBranches, irregularity, irregularityScale,
 				branchLevels, firstBranchHeight, trunkBranches, branchBranches, branchAngle, branchLengthRatio, branchRadiusRatio,
 				upwardTendency, ringsPerCylinder,
 				seed, bendiness, trunkWander, angleVariation, lengthVariation, positionVariation, azimuthVariation,
