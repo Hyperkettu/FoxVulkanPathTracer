@@ -1168,8 +1168,21 @@ void main()
             // Water: a path for its reflection and one for what is seen through it
             bool splits = primaryHit.hitT >= 0.0f && primaryHit.lightIndex == WATER_LIGHT_INDEX
                 && dot(primaryHit.geometricNormal, primaryDirection) < 0.0f && primaryHit.transmission > 0.05f;
-            color += TracePath(camera.camPos, primaryDirection, rng, primaryHit, true, splits ? SPLIT_REFRACTION : SPLIT_NONE);
-            if (splits)
+            // Both are followed with Render > High Quality Water, otherwise one of the two, picked by how much it reflects but neither too
+            // rarely, which would be noisy: a second path takes nearly as long as the first.
+            const bool both = splits && camera.cloudShape.y > 0.5f;
+            int split = splits ? SPLIT_REFRACTION : SPLIT_NONE;
+            float share = 1.0f;
+            if (splits && !both)
+            {
+                float reflects = FresnelDielectric(abs(dot(primaryHit.shadingNormal, primaryDirection)), 1.0f / max(primaryHit.ior, 1.0f));
+                float chance = clamp(2.0f * reflects, 0.5f, 0.75f);
+                bool reflection = NextRandomFloat(rng) < chance;
+                split = reflection ? SPLIT_REFLECTION : SPLIT_REFRACTION;
+                share = reflection ? chance : 1.0f - chance;
+            }
+            color += TracePath(camera.camPos, primaryDirection, rng, primaryHit, true, split) / share;
+            if (both)
                 color += TracePath(camera.camPos, primaryDirection, rng, primaryHit, true, SPLIT_REFLECTION);
         }
     }

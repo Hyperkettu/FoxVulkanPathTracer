@@ -127,6 +127,10 @@ namespace Fox {
 				PresetSettings SettingsOf(RenderPreset preset) const;
 				PresetSettings CurrentSettings() const; // The preset's, lighter while on battery
 
+				// Render > High Quality Water: two paths for a pixel of water (its reflection and what is seen through it)
+				// instead of one of them, and its ripples in every ray. Cleaner, and noticeably slower where water fills the view
+				bool highQualityWater = false;
+
 				// Lighter on battery (Render > Lighter on Battery): a laptop's GPU, unplugged, has a fraction of its power and
 				// memory speed, so the preset is turned down for as long as it is
 				static constexpr uint32_t BATTERY_LINES = 720; // The image's height at most; the window shows it stretched

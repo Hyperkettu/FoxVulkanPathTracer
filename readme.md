@@ -783,7 +783,10 @@ simulation's cells (1.5 cm to 1 m, `Shaders/water_waves.slang`) are added to the
 around the wind, each travelling at its own speed (omega^2 = g k + (sigma / rho) k^3: capillary and gravity waves),
 the short ones rising in a light breeze and the long ones with more wind. Waves too fine to show at the distance turn
 into roughness instead of flickering (a third of it: all would blur what the water reflects). The sun and lamps glint
-on it. Where the camera sees water, one path follows its reflection and another what is seen through it. The denoiser
+on it. Where the camera sees water, each pixel's path follows either its reflection or what is seen through it, picked
+at random and weighted. **Render > High Quality Water** (off by default; `"highQualityWater"` in
+`Settings/Render.json`) follows both, and adds the fine ripples in every ray: crisper waves, and a slower frame the more
+of the view is water (28 -> 33 ms by the lake in my_yard, Balanced at 1920x1060 on an RTX 3070 Laptop). The denoiser
 (DLSS) is told of the surface with the bed's colour, not of the bed as with other glass: the bed stands still, and the
 waves would be averaged away. The surface keeps where it was a frame ago, for motion vectors.
 

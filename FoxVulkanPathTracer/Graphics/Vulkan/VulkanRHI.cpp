@@ -808,6 +808,7 @@ namespace Fox {
 						}
 						screenTraces = j.value("screenTraces", true);
 						lighterOnBattery = j.value("lighterOnBattery", true);
+						highQualityWater = j.value("highQualityWater", false);
 						occlusionCulling = j.value("occlusionCulling", true);
 						rasterLod = j.value("rasterLod", true);
 						softwareRaster = j.value("softwareRaster", true);
@@ -845,7 +846,7 @@ namespace Fox {
 					std::filesystem::create_directories("Settings");
 					std::ofstream out("Settings/Render.json");
 					out << nlohmann::json{ { "preset", PresetName(preset) }, { "pipeline", PipelineName(renderPipeline) },
-						{ "screenTraces", screenTraces }, { "lighterOnBattery", lighterOnBattery }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
+						{ "screenTraces", screenTraces }, { "lighterOnBattery", lighterOnBattery }, { "highQualityWater", highQualityWater }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
  							{ "softwareRaster", softwareRaster } }.dump(2) << "\n";
 				}
 				catch (const std::exception& e) {
@@ -1434,6 +1435,7 @@ if (!gbuffer) {
 				cam.nearPlane = camera->GetNearPlane();
 				cam.historyValid = resetHistory ? 0u : 1u;
 				raytracingScene->FillVolumeConstants(cam);
+				cam.cloudShape.y = highQualityWater ? 1.0f : 0.0f;
 				if (pickRequested) {
 					const glm::vec2 display(capabilities.currentExtent.width, capabilities.currentExtent.height);
 					cam.pickPixel = glm::ivec2(pickMouse / display * glm::vec2(extent.width, extent.height));

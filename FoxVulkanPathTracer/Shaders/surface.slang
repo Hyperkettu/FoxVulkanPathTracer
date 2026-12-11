@@ -195,15 +195,21 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         float slant = clamp(2.0f * abs(toPoint.y) / max(length(toPoint), 1e-3f), 0.15f, 1.0f);
         float2 across = float2(-viewing.y, viewing.x) * footprint;
         float2 along = viewing * (footprint / slant);
-        N = WaterRipples(N, position, wind, material.normalScale, camera.time, across, along, roughness);
+        // Its fine waves where the camera sees it, but not for rays that meet it later (most are on their way up from
+        // its bed): they show little there and take as long. Everywhere with Render > High Quality Water.
+        const bool fine = payload.coneWidth <= 0.0f || camera.cloudShape.y > 0.5f;
+        if (fine)
+            N = WaterRipples(N, position, wind, material.normalScale, camera.time, across, along, roughness);
         // A current (the simulation's, in the tangent's x and z): its ripples, carried downstream
         float2 flow = v0.tangent.xy * barycentrics.x + v1.tangent.xy * barycentrics.y + v2.tangent.xy * barycentrics.z;
-        N = WaterFlowRipples(N, position, flow, material.normalScale, camera.time, across, along, roughness);
+        if (fine)
+            N = WaterFlowRipples(N, position, flow, material.normalScale, camera.time, across, along, roughness);
 
         // Foam is a froth of bubbles: it scatters light every way, so it is white, rough and opaque
         float foamAmount = v0.padding.x * barycentrics.x + v1.padding.x * barycentrics.y + v2.padding.x * barycentrics.z;
         float coverage = WaterFoamCoverage(foamAmount, position, wind, camera.time, footprint);
-        coverage = max(coverage, WaterFlowStreaks(position, flow, camera.time, footprint));
+        if (fine)
+            coverage = max(coverage, WaterFlowStreaks(position, flow, camera.time, footprint));
         baseColor = lerp(baseColor, float3(0.92f, 0.93f, 0.94f), coverage);
         roughness = lerp(roughness, 0.85f, coverage);
         transmission *= 1.0f - coverage;

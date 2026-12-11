@@ -1005,6 +1005,8 @@ namespace Fox {
 					shell.Add(label, [this, p] { Defer([this, p] { SetRenderPreset(p); }); }, "", true, preset == p ? 1 : 0,
 						"render speed laptop bounces frame cap fps");
 				}
+				shell.Add("Render/High Quality Water", [this] { highQualityWater = !highQualityWater; SaveRenderSettings(); }, "",
+					true, highQualityWater ? 1 : 0, "water lake river reflection refraction ripples waves quality performance");
 				shell.Add("Render/Lighter on Battery", [this] { Defer([this] { lighterOnBattery = !lighterOnBattery; SaveRenderSettings(); UpdateBatteryMode(true); }); }, "",
 					modestGpu, lighterOnBattery ? 1 : 0, "laptop power unplugged charger saver performance fps");
 				for (RenderPipeline p : { RenderPipeline::RealTime, RenderPipeline::Hybrid }) {

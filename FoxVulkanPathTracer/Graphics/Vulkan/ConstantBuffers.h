@@ -47,7 +47,7 @@ namespace Fox {
 				alignas(16) glm::vec4 fog{ 0.0f };        // Offset 192 - density, falloff, base height, anisotropy
 				alignas(16) glm::vec4 fogColor{ 0.0f };   // Offset 208 - albedo, w: on
 				alignas(16) glm::vec4 cloudLayer{ 0.0f }; // Offset 224 - bottom, top, coverage, density
-				alignas(16) glm::vec4 cloudShape{ 0.0f }; // Offset 240 - noise size, unused, anisotropy, w: on
+				alignas(16) glm::vec4 cloudShape{ 0.0f }; // Offset 240 - noise size, y: high quality water, anisotropy, w: on
 				alignas(16) glm::vec4 cloudWind{ 0.0f };  // Offset 256 - drift (m/s), w: albedo
 				alignas(4)  uint32_t volumeCount = 0;     // Offset 272
 				alignas(4)  uint32_t cloudShadows = 0;    // Offset 276

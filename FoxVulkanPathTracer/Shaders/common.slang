@@ -313,7 +313,7 @@ struct Camera
     float4 fog;             // Density per metre at the base, falloff per metre above it, base height, anisotropy
     float4 fogColor;        // Scattering albedo, w: 1 = on
     float4 cloudLayer;      // Bottom, top (metres), coverage 0..1, density per metre
-    float4 cloudShape;      // Noise size (metres), unused, anisotropy, w: 1 = on
+    float4 cloudShape;      // Noise size (metres), y: 1 = high quality water (Render menu), anisotropy, w: 1 = on
     float4 cloudWind;       // Drift (m/s), w: scattering albedo
     uint volumeCount;       // Smoke volumes in use
     uint cloudShadows;      // 1: the clouds shade surfaces

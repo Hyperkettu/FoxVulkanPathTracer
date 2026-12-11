@@ -1,7 +1,9 @@
 {
+  "highQualityWater": false,
+  "lighterOnBattery": true,
   "occlusionCulling": true,
   "pipeline": "Real-time path-tracing",
-  "preset": "Balanced",
+  "preset": "Laptop 30 fps",
   "rasterLod": true,
   "screenTraces": true,
   "softwareRaster": true
