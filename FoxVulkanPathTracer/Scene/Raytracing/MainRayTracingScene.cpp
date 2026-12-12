@@ -245,7 +245,16 @@ namespace Fox {
 						if (nodeMaterial) {
 							NodeMaterials(entity, *nodeMaterial, materials, nullptr, false);
 						}
-						AddSphere(glm::vec3(0.0f), mesh->radius, materials[0], name);
+						// As many segments as its size needs: 128 from half a metre up, fewer below (smooth normals hide the
+						// facets). A glowing sphere's every triangle is a light, sampled and, as it moves, moved: 32 at most
+						// below a metre (90 small glowing spheres at 128 made 1.45 million lights)
+						const float worldRadius = mesh->radius * std::max({ glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])) });
+						const bool glows = materials[0].emissive[0] > 0.0f || materials[0].emissive[1] > 0.0f || materials[0].emissive[2] > 0.0f;
+						uint32_t segments = static_cast<uint32_t>(std::clamp(std::ceil(worldRadius * 256.0f), 24.0f, 128.0f));
+						if (glows && worldRadius < 1.0f) {
+							segments = std::min(segments, 32u);
+						}
+						AddSphere(glm::vec3(0.0f), mesh->radius, materials[0], name, segments);
 						placed(entity, *mesh, world);
 						if (nodeMaterial) {
 							AddMaterialUser(entity, { material }, materials, false);

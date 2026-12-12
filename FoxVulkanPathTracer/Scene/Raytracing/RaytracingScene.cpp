@@ -1442,6 +1442,23 @@ namespace Fox {
                 lightsDirty = lightsDirty || !placement.localLights.empty();
             }
 
+            void RayTracingScene::SetMaterialLights(uint32_t materialIndex, const glm::vec3& emission) {
+                using Fox::Core::Loaders::GLTF::LightType;
+                for (Placement& placement : placements) {
+                    bool changed = false;
+                    for (Fox::Graphics::Vulkan::Light& light : placement.localLights) {
+                        if (light.type == static_cast<int>(LightType::EmissiveTriangle) && light.material == static_cast<int>(materialIndex)) {
+                            light.color = emission;
+                            changed = true;
+                        }
+                    }
+                    if (changed) {
+                        placement.lightsChanged = true;
+                        lightsDirty = true;
+                    }
+                }
+            }
+
             void RayTracingScene::SetObjectLightsOneSided(size_t object, bool oneSided) {
                 if (object >= placements.size()) {
                     return;

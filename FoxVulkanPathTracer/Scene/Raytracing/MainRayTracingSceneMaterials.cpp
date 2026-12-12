@@ -22,11 +22,11 @@ namespace Fox {
 					return m.emissive[0] > 0.0f || m.emissive[1] > 0.0f || m.emissive[2] > 0.0f;
 				}
 
-				// What the acceleration structures and lights were built from (emissive triangles are lights, sampled
-				// by their power: a change of emission makes them again)
+				// What the acceleration structures and lights were built from: emissive triangles are lights, so starting or
+				// stopping to glow makes them again. A glow only brighter or dimmer (a script animating it) is not: the lights
+				// take the new colour where they are (RayTracingScene::SetMaterialLights)
 				bool SameStructure(const Material& a, const Material& b) {
-					const bool sameGlow = !Emits(a) && !Emits(b) ? true
-						: std::memcmp(a.emissive, b.emissive, sizeof(a.emissive)) == 0 && a.emissiveTexture == b.emissiveTexture;
+					const bool sameGlow = !Emits(a) && !Emits(b) ? true : a.emissiveTexture == b.emissiveTexture;
 					return a.IsSolidGlass() == b.IsSolidGlass() && a.IsThinGlass() == b.IsThinGlass()
 						&& a.IsAlphaTested() == b.IsAlphaTested() && Emits(a) == Emits(b) && sameGlow;
 				}
@@ -249,6 +249,10 @@ namespace Fox {
 					for (size_t i = 0; i < materials.size() && i < user.applied.size(); i++) {
 						if (std::memcmp(&materials[i], &user.applied[i], sizeof(Material)) == 0) {
 							continue;
+						}
+						if (std::memcmp(materials[i].emissive, user.applied[i].emissive, sizeof(materials[i].emissive)) != 0) {
+							SetMaterialLights(first + static_cast<uint32_t>(i),
+								glm::vec3(materials[i].emissive[0], materials[i].emissive[1], materials[i].emissive[2]));
 						}
 						user.applied[i] = materials[i];
 						Material m = materials[i];

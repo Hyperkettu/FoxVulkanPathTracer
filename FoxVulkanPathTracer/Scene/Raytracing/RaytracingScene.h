@@ -300,6 +300,9 @@ namespace Fox {
                 // A generated object's glow (an area light panel): its material's emission and its triangle lights'
                 // radiance, and whether they light only the side their normal faces. No rebuild.
                 void SetObjectEmission(size_t object, const glm::vec3& emission);
+                // The glowing triangles of a material, every object's, take this colour (the material's new emission;
+                // their sampling chance goes by their power). Without a rebuild: the material glowed before too.
+                void SetMaterialLights(uint32_t materialIndex, const glm::vec3& emission);
                 void SetObjectLightsOneSided(size_t object, bool oneSided);
 
                 // Hidden objects stay in the scene but no ray hits them (instance mask 0) and their lights go dark.
