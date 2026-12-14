@@ -228,7 +228,7 @@ float3 ShadowTransmittance(float3 origin, float3 direction, float distance, bool
         {
             OpCapability RayTracingClusterAccelerationStructureNV;
             OpExtension "SPV_NV_cluster_acceleration_structure";
-            result:$$int = OpRayQueryGetClusterIdNV &query $(uint(0)); // 0: the candidate's
+            result:$$int = OpRayQueryGetIntersectionClusterIdNV &query $(uint(0)); // 0: the candidate's
         };
 #else
         int clusterID = -1;
