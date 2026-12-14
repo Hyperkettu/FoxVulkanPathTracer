@@ -333,6 +333,10 @@ namespace Fox {
 			float (*GridCullControl)(int32_t action, int32_t set, float value);
 			// The GPU's milliseconds in a section of the frame ("trace", "tlas"...; "": the whole frame)
 			float (*GpuTime)(const char* section);
+			// The zoom blur: 0 set the strength (a; below 0 the scene's), 1 set the centre (a, b: 0..1 from the top left; a
+			// below 0 the scene's), 2 the strength now, 3 and 4 the centre now. The screen's view (Screen.View): 5 set it (a: 0
+			// the image, 1 world normals, 2 view normals; below 0 the editor's), 6 the one set (-1: none)
+			float (*ZoomBlurControl)(int32_t action, float a, float b);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

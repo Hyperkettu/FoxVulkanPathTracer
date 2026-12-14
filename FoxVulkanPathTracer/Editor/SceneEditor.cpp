@@ -98,6 +98,17 @@ namespace Fox {
 			ImGui::SliderFloat("Bloom", &image.bloom, 0.0f, 0.5f, image.bloom > 0.0f ? "%.3f" : "off");
 			ImGui::SetItemTooltip("Bright light glows into its surroundings (lamps, the sun on water, glowing crystals).\n"
 				"How much of the image is that glow: 0.03 subtle, 0.1 strong, 0.3 dreamy");
+			ImGui::SliderFloat("Zoom blur", &image.zoomBlur, 0.0f, 1.0f, image.zoomBlur > 0.0f ? "%.3f" : "off");
+			ImGui::SetItemTooltip("The image smeared towards a centre, more the further from it: a dash, a warp, a hit.\n"
+				"0.05 a hint, 0.1 a dash, 0.3 a warp. Scripts: Screen.ZoomBlur");
+			if (image.zoomBlur > 0.0f) {
+				float center[2] = { image.zoomBlurCenterX, image.zoomBlurCenterY };
+				if (ImGui::SliderFloat2("Zoom blur centre", center, 0.0f, 1.0f, "%.2f")) {
+					image.zoomBlurCenterX = center[0];
+					image.zoomBlurCenterY = center[1];
+				}
+				ImGui::SetItemTooltip("Where it stays sharp: 0..1 of the screen from the top left (0.5, 0.5 the middle)");
+			}
 			if (ImGui::Button("Reset image")) {
 				image = Scene::ImageGrade{};
 			}

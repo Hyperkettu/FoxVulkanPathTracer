@@ -400,6 +400,14 @@ namespace Fox {
                     int cursorHotspotX = 0;
                     int cursorHotspotY = 0;
                     bool cursorHidden = false;
+                    // A script's zoom blur (Screen.ZoomBlur, ZoomBlurCenter) in place of the scene's (environment.image);
+                    // undone when play stops. Below 0: the scene's
+                    float zoomBlur = -1.0f;
+                    bool zoomBlurCenterSet = false;
+                    glm::vec2 zoomBlurCenter{ 0.5f };  // 0..1 of the screen from the top left
+                    // A script's screen view (Screen.View: 0 the image, 1 world normals, 2 view normals) in place of the
+                    // editor's (Render > View); undone when play stops. Below 0: the editor's
+                    int view = -1;
                 };
                 ScriptInput& GetScriptInput() { return scriptInput; }
                 // Named actions and axes for the scripts (Settings/Input.json; the Input Actions window edits them)

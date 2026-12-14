@@ -100,6 +100,7 @@ namespace Fox.Interop
         public delegate* unmanaged<byte*, int, int> GetSceneFile;
         public delegate* unmanaged<int, int, float, float> GridCullControl;
         public delegate* unmanaged<byte*, float> GpuTime;
+        public delegate* unmanaged<int, float, float, float> ZoomBlurControl;
     }
 
     [StructLayout(LayoutKind.Sequential)]

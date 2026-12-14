@@ -10,6 +10,9 @@ struct VertexOutput
 [[vk::binding(0, 0)]] Sampler2D hdrBuffer;
 // The bloom's first level (bloom.slang): the glow of bright light, at half the display's size
 [[vk::binding(1, 0)]] Sampler2D bloomBuffer;
+// The path tracer's G-buffer: xyz the world space shading normal of the surface seen, w its depth (<= 0: the sky).
+// Read only by the normal views.
+[[vk::binding(2, 0)]] Sampler2D normalDepthBuffer;
 
 // Mirrors ToneMappingConstants in PostProcess.cpp
 struct ToneMappingConstants
@@ -20,6 +23,15 @@ struct ToneMappingConstants
     float saturation; // 1 leaves it, 0 grey, 2 twice as colourful
     float bloom;      // How much of the image is the glow: 0 none (bloomBuffer is not read)
     float bloomScale; // 1 / the levels added up in bloomBuffer
+    float zoomBlur;   // Zoom blur: how far towards its centre the image is smeared (0 off, 0.1 a dash, 0.3 a warp)
+    float zoomCenterX; // Its centre: 0..1 of the screen from the top left
+    float zoomCenterY;
+    // What is shown (PostProcessor::View): 0 the image, 1 the surfaces' normals in world space, 2 in view space
+    float view;
+    // The camera's axes in world space, for the view space normals
+    float rightX, rightY, rightZ;
+    float upX, upY, upZ;
+    float forwardX, forwardY, forwardZ;
 };
 
 [[vk::push_constant]] ToneMappingConstants constants;
@@ -102,16 +114,66 @@ float3 Dither(float3 color, float2 pixel)
     return color + (noise - 0.5f) / 255.0f;
 }
 
-[shader("fragment")]
-float4 main(VertexOutput input) : SV_Target
+// The linear light at a point of the screen, the bloom mixed in
+float3 SceneLight(float2 uv)
 {
-    float3 color = hdrBuffer.Sample(input.uv).rgb;
+    float3 color = hdrBuffer.SampleLevel(uv, 0.0f).rgb;
     if (constants.bloom > 0.0f)
     {
         // Energy conserving: a share of each pixel's light is spread around it
-        float3 glow = bloomBuffer.SampleLevel(input.uv, 0.0f).rgb * constants.bloomScale;
+        float3 glow = bloomBuffer.SampleLevel(uv, 0.0f).rgb * constants.bloomScale;
         color = lerp(color, glow, constants.bloom);
     }
+    return color;
+}
+
+// Zoom blur: the light along the line from the pixel towards the centre, averaged in linear light (before the tone
+// curve, so bright lamps streak). The smear grows with the distance from the centre: the centre stays sharp, as in a
+// dash or a camera zoomed while the shutter is open. Steps start at a per pixel offset (interleaved gradient noise),
+// which turns the banding of a few samples into fine grain.
+static const int ZOOM_BLUR_SAMPLES = 24;
+float3 ZoomBlur(float2 uv, float2 pixel)
+{
+    const float2 toCenter = float2(constants.zoomCenterX, constants.zoomCenterY) - uv;
+    const float offset = frac(52.9829189f * frac(dot(pixel, float2(0.06711056f, 0.00583715f))));
+    float3 sum = 0.0f;
+    for (int i = 0; i < ZOOM_BLUR_SAMPLES; i++)
+    {
+        const float t = (float(i) + offset) / float(ZOOM_BLUR_SAMPLES);
+        sum += SceneLight(uv + toCenter * (constants.zoomBlur * t));
+    }
+    return sum / float(ZOOM_BLUR_SAMPLES);
+}
+
+// The normal views: the normal of the surface seen at each pixel as a colour, x red, y green, z blue (n * 0.5 + 0.5).
+// In world space +x is red, +y (up) green and +z blue; in view space right is red, up green and towards the camera
+// blue, so surfaces facing the camera are blue-violet. The sky is black. Shading normals: normal maps and decals
+// included, turned to face the viewer (every surface is double sided), and what a mirror or glass shows.
+float4 NormalView(float2 uv)
+{
+    uint width, height;
+    normalDepthBuffer.GetDimensions(width, height);
+    const int2 texel = int2(min(uv * float2(width, height), float2(width - 1, height - 1)));
+    const float4 normalDepth = normalDepthBuffer.Load(int3(texel, 0));
+    if (normalDepth.w <= 0.0f)
+        return float4(0.0f, 0.0f, 0.0f, 1.0f);
+    float3 n = normalize(normalDepth.xyz);
+    if (constants.view > 1.5f)
+    {
+        n = float3(dot(n, float3(constants.rightX, constants.rightY, constants.rightZ)),
+                   dot(n, float3(constants.upX, constants.upY, constants.upZ)),
+                  -dot(n, float3(constants.forwardX, constants.forwardY, constants.forwardZ)));
+    }
+    return float4(n * 0.5f + 0.5f, 1.0f);
+}
+
+[shader("fragment")]
+float4 main(VertexOutput input) : SV_Target
+{
+    if (constants.view > 0.5f)
+        return NormalView(input.uv);
+
+    float3 color = constants.zoomBlur > 0.0f ? ZoomBlur(input.uv, input.position.xy) : SceneLight(input.uv);
     color *= constants.exposure;
 
     color = Grade(AgXOutput(AgXLook(AgX(color))));

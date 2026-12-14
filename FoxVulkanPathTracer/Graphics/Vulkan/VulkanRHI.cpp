@@ -1138,6 +1138,9 @@ if (!gbuffer) {
 				RayTracing::Denoiser& denoiser = *denoisers[activeDenoiser];
 
 				postProcessor->SetInput(denoiser.GetOutputView(), VK_IMAGE_LAYOUT_GENERAL);
+				if (gbuffer) {
+					postProcessor->SetNormalInput(gbuffer->normalDepth->GetView());
+				}
 				ResetHistory();
 				// The hybrid path tracer's screen traces read the denoised image of the previous frame (and the raster's
 				// images are new after a resize)
@@ -1676,7 +1679,27 @@ if (!gbuffer) {
 					const auto& daylight = raytracingScene->GetDaylight();
 					auto grade = raytracingScene->GetEnvironment().image;
 					grade.exposure += daylight.exposureOffset;
+					// A script's zoom blur (Screen.ZoomBlur) in place of the scene's while the game plays (edit mode too: the
+					// editor open while playing shows what the scripts do; play stopping undoes them)
+					const auto& scriptInput = raytracingScene->GetScriptInput();
+					if (scriptInput.zoomBlur >= 0.0f) {
+						grade.zoomBlur = scriptInput.zoomBlur;
+					}
+					if (scriptInput.zoomBlurCenterSet) {
+						grade.zoomBlurCenterX = scriptInput.zoomBlurCenter.x;
+						grade.zoomBlurCenterY = scriptInput.zoomBlurCenter.y;
+					}
 					postProcessor->SetGrade(grade);
+
+					// Render > View, or a script's (Screen.View) while the game plays: the image or the surfaces' normals
+					int view = normalView;
+					if (scriptInput.view >= 0) {
+						view = scriptInput.view;
+					}
+					auto& camera = Managers::SceneManager::Get().GetCurrentScene()->GetMainCamera();
+					const glm::vec3 forward = glm::normalize(camera->GetForward());
+					const glm::vec3 right = glm::normalize(glm::cross(forward, camera->GetUp()));
+					postProcessor->SetView(static_cast<PostProcessor::View>(std::clamp(view, 0, 2)), right, glm::cross(right, forward), forward);
 					if (daylight.skyScale != Fox::Graphics::Managers::Vulkan::TextureManager::SKY_SCALE || daylight.skyTint != Fox::Graphics::Managers::Vulkan::TextureManager::SKY_TINT) {
 						// A jump (the hour set, not passing): what the image accumulated is of another light
 						const float ratio = std::max(daylight.skyScale, Fox::Graphics::Managers::Vulkan::TextureManager::SKY_SCALE) / std::max(std::min(daylight.skyScale, Fox::Graphics::Managers::Vulkan::TextureManager::SKY_SCALE), 1e-4f);

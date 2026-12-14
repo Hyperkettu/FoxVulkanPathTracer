@@ -59,6 +59,23 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   seven times and blurred back up (`Shaders/bloom.slang`, the filters of Call of Duty: Advanced Warfare), a lone bright
   pixel of path tracing noise averaged away first so it cannot make a blotch. The **Bloom** slider in the Image section
   says how much of the light is spread (0: off and free; 0.03 subtle, 0.2 dreamy); saved with the scene (`image.bloom`).
+* **Zoom blur** The image smears towards a centre, more the further a pixel is from it, so the centre stays sharp. Use it for a dash, a warp
+  or a hit. In the Image section, **Zoom blur** sets how far towards the centre the smear reaches (0: off; 0.05 a hint, 0.1 a dash, 0.3 a
+  warp). **Zoom blur centre** sets where it stays sharp, in 0..1 of the screen from the top left. Both are saved with the scene
+  (`image.zoomBlur`, `zoomBlurCenterX/Y`). The tone mapping pass averages 24 samples of linear light along the line to the centre,
+  bloom included, so bright lamps streak. Per-pixel jittered steps turn banding into fine grain, and the game UI stays sharp.
+  * **Scripts:** `Screen.ZoomBlur = 0.15f` and `Screen.ZoomBlurCenter = new Vector2(0.25f, 0.3f)` take over from the scene's
+    values while the game plays, edit mode included. `Screen.ResetZoomBlur()` goes back to the scene's, and play stopping undoes them. To centre it
+    on a point of the world, use `Screen.FromWorld(point, out var p, out _)` and then `p / Screen.Size`.
+* **Normal view** Shows the normal of the surface seen at each pixel as a colour (n × 0.5 + 0.5), for checking normal maps,
+  meshes and decals. **Render > View** switches between **Image**, **World Normals** and **View Normals**. In world normals, +x is red,
+  +y (up) green and +z blue, so flat ground is green. In view normals, right is red, up green and towards the camera blue, so a
+  surface facing the camera is blue-violet. The sky is black. These are the path tracer's shading normals from its G-buffer, with
+  normal maps and decals applied. They are turned to face the viewer because every surface is double sided, and where a mirror or
+  glass is in the way they belong to what it shows. The final pass reads them directly, with no denoising, tone mapping or bloom.
+  The setting isn't saved.
+  * **Scripts:** `Screen.View = ScreenView.WorldNormals` (or `ViewNormals`, `Image`) takes over from the menu while the game plays,
+    edit mode included. `Screen.ResetView()` goes back to the menu's view, and play stopping undoes it.
 * **GPU Profiler** Window > **GPU Profiler** (or F1 "gpu profiler") shows:
   * the GPU's busy time and the CPU frame time as graphs of the last 240 frames;
   * each pass's averaged GPU time from timestamp queries (skin, LOD select, clusters, instances, TLAS, trace, denoise, tonemap);

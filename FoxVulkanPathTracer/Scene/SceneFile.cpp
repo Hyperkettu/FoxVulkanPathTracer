@@ -101,7 +101,7 @@ namespace Fox {
 	}
 
 	namespace Graphics::Vulkan {
-		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PostProcessor::Grade, exposure, brightness, contrast, saturation, bloom)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PostProcessor::Grade, exposure, brightness, contrast, saturation, bloom, zoomBlur, zoomBlurCenterX, zoomBlurCenterY)
 	}
 
 	namespace Animation {

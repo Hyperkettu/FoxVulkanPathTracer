@@ -131,6 +131,10 @@ namespace Fox {
 				// instead of one of them, and its ripples in every ray. Cleaner, and noticeably slower where water fills the view
 				bool highQualityWater = false;
 
+				// Render > View: what the screen shows, the image or the surfaces' normals (PostProcessor::View). Not saved:
+				// a debugging view. Scripts set their own while the game plays (Screen.View).
+				int normalView = 0;
+
 				// Lighter on battery (Render > Lighter on Battery): a laptop's GPU, unplugged, has a fraction of its power and
 				// memory speed, so the preset is turned down for as long as it is
 				static constexpr uint32_t BATTERY_LINES = 720; // The image's height at most; the window shows it stretched

@@ -126764,11 +126764,11 @@
   },
   "environment": {
     "cursor": {
-      "hotspotX": 0,
-      "hotspotY": 0,
-      "image": "",
+      "hotspotX": 4,
+      "hotspotY": 3,
+      "image": "Textures/Cursors/Pointer.png",
       "scaleWithUI": true,
-      "size": 32.0
+      "size": 40.0
     },
     "environmentIntensity": 0.85,
     "environmentMap": "Textures/sky/enchanted_twilight.hdr",

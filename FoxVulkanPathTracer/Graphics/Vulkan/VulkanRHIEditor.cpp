@@ -1005,6 +1005,13 @@ namespace Fox {
 					shell.Add(label, [this, p] { Defer([this, p] { SetRenderPreset(p); }); }, "", true, preset == p ? 1 : 0,
 						"render speed laptop bounces frame cap fps");
 				}
+				{
+					const char* views[] = { "Render/View/Image", "Render/View/World Normals", "Render/View/View Normals" };
+					for (int v = 0; v < 3; v++) {
+						shell.Add(views[v], [this, v] { normalView = v; }, "", true, normalView == v ? 1 : 0,
+							"debug normals normal map shading surface visualize buffer");
+					}
+				}
 				shell.Add("Render/High Quality Water", [this] { highQualityWater = !highQualityWater; SaveRenderSettings(); }, "",
 					true, highQualityWater ? 1 : 0, "water lake river reflection refraction ripples waves quality performance");
 				shell.Add("Render/Lighter on Battery", [this] { Defer([this] { lighterOnBattery = !lighterOnBattery; SaveRenderSettings(); UpdateBatteryMode(true); }); }, "",

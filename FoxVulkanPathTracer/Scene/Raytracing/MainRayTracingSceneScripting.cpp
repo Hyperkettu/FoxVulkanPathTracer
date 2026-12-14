@@ -1407,6 +1407,26 @@ namespace Fox {
 					}
 					return 0;
 				}
+				// 0 set the strength (a; below 0: the scene's), 1 set the centre (a, b; a below 0: the scene's), 2 the strength
+				// now, 3 and 4 the centre's x and y now
+				static float ZoomBlurControl(int32_t action, float a, float b) {
+					auto& input = scene->GetScriptInput();
+					const auto& image = scene->environment.image;
+					switch (action) {
+					case 0: input.zoomBlur = a < 0.0f ? -1.0f : std::min(a, 1.0f); return input.zoomBlur;
+					case 1:
+						input.zoomBlurCenterSet = a >= 0.0f;
+						input.zoomBlurCenter = glm::vec2(a, b);
+						return 1.0f;
+					case 2: return input.zoomBlur >= 0.0f ? input.zoomBlur : image.zoomBlur;
+					case 3: return input.zoomBlurCenterSet ? input.zoomBlurCenter.x : image.zoomBlurCenterX;
+					case 4: return input.zoomBlurCenterSet ? input.zoomBlurCenter.y : image.zoomBlurCenterY;
+					case 5: input.view = a < 0.0f ? -1 : std::min(static_cast<int>(a), 2); return static_cast<float>(input.view);
+					case 6: return static_cast<float>(input.view);
+					}
+					return 0.0f;
+				}
+
 				static int32_t GetSceneFile(char* buffer, int32_t capacity) {
 					const std::string& file = scene->GetScenePath();
 					if (buffer && capacity > 0) {
@@ -1536,6 +1556,7 @@ namespace Fox {
 				api.GetSceneFile = ScriptBindings::GetSceneFile;
 				api.GridCullControl = ScriptBindings::GridCullControl;
 				api.GpuTime = ScriptBindings::GpuTime;
+				api.ZoomBlurControl = ScriptBindings::ZoomBlurControl;
 
 				// The game's named input
 				std::string inputError;
@@ -1635,6 +1656,9 @@ namespace Fox {
 				scriptInput.cursorSet = false;
 				scriptInput.cursorImage.clear();
 				scriptInput.cursorHidden = false;
+				scriptInput.zoomBlur = -1.0f;
+				scriptInput.zoomBlurCenterSet = false;
+				scriptInput.view = -1;
 				graph.GetRegistry().Each<ScriptComponent>([](Entity, ScriptComponent& component) {
 					for (auto& entry : component.scripts) {
 						entry.instance = 0;

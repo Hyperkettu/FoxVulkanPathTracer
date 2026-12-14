@@ -32,16 +32,30 @@ namespace Fox {
 					float contrast = 1.0f;   // About mid grey: 1 unchanged
 					float saturation = 1.0f; // 0 grey, 1 unchanged
 					float bloom = 0.0f;      // How much of the image is the glow of bright light: 0 none, 0.05 subtle, 0.3 dreamy
+					// Zoom blur: the image smeared towards a centre, more the further from it (a dash, a warp, a hit).
+					// How far towards the centre: 0 none, 0.1 a dash, 0.3 a warp, 1 all the way
+					float zoomBlur = 0.0f;
+					float zoomBlurCenterX = 0.5f; // Its centre: 0..1 of the screen from the top left
+					float zoomBlurCenterY = 0.5f;
 				};
 				void SetGrade(const Grade& newGrade) { grade = newGrade; }
 				const Grade& GetGrade() const { return grade; }
+
+				// What the pass shows: the image, or the normals of the surfaces seen (the G-buffer's) as colours, in world
+				// space or in the camera's (right, up and forward: its axes in world space). A debugging view.
+				enum class View { Image = 0, WorldNormals = 1, ViewNormals = 2 };
+				void SetView(View newView, const glm::vec3& right, const glm::vec3& up, const glm::vec3& forward) {
+					view = newView; viewRight = right; viewUp = up; viewForward = forward;
+				}
+				// The G-buffer's normals and depth (RayTracing::GBuffer::normalDepth). Call again whenever it is recreated.
+				void SetNormalInput(VkImageView normalDepthView);
 
 				// Exposure in stops (EV): each +1 doubles the brightness of the image.
 				void SetExposure(float stops) { grade.exposure = stops; }
 				float GetExposure() const { return grade.exposure; }
 
 				// Size of the fragment shader's push constant block (see tonemapping_frag.slang)
-				static constexpr uint32_t PUSH_CONSTANT_SIZE = 6 * sizeof(float);
+				static constexpr uint32_t PUSH_CONSTANT_SIZE = 19 * sizeof(float);
 
 				// Levels of the bloom: each half the size of the one before, the first half the display's
 				static constexpr uint32_t BLOOM_LEVELS = 7;
@@ -55,6 +69,8 @@ namespace Fox {
 				VkDevice device = VK_NULL_HANDLE;
 				VkSampler sampler = VK_NULL_HANDLE;
 				Grade grade;
+				View view = View::Image;
+				glm::vec3 viewRight{ 1.0f, 0.0f, 0.0f }, viewUp{ 0.0f, 1.0f, 0.0f }, viewForward{ 0.0f, 0.0f, -1.0f };
 
 				std::unique_ptr<Fox::Graphics::Vulkan::DescriptorSet> descriptorSet;
 

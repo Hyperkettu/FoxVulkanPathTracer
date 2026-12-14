@@ -621,6 +621,17 @@ namespace Fox
         public Vector3 GetPoint(float distance) => Origin + Direction * distance;
     }
 
+    /// <summary>What the screen shows (Screen.View)</summary>
+    public enum ScreenView
+    {
+        /// <summary>The rendered image</summary>
+        Image = 0,
+        /// <summary>The surfaces' normals in world space: +x red, +y (up) green, +z blue</summary>
+        WorldNormals = 1,
+        /// <summary>The surfaces' normals in the camera's space: right red, up green, towards the camera blue</summary>
+        ViewNormals = 2,
+    }
+
     /// <summary>The screen and the view through it (the camera looked through, as last drawn). Points of the screen are
     /// pixels from its top left, as Input.MousePosition gives them.</summary>
     public static unsafe class Screen
@@ -653,6 +664,46 @@ namespace Fox
         {
             Ray ray = PointToRay(point);
             return Physics.Raycast(ray.Origin, ray.Direction, maxDistance, out hit, layerMask, ignore, hitTriggers);
+        }
+
+        /// <summary>Zoom blur: the image smeared towards ZoomBlurCenter, more the further from it (a dash, a warp, a hit).
+        /// How far towards the centre: 0 none, 0.05 a hint, 0.1 a dash, 0.3 a warp, 1 all the way. Starts as the scene's
+        /// (Environment window > Image); set below 0 for the scene's again. Undone when play stops.</summary>
+        public static float ZoomBlur
+        {
+            get => Native.Api->ZoomBlurControl(2, 0.0f, 0.0f);
+            set => Native.Api->ZoomBlurControl(0, value, 0.0f);
+        }
+
+        /// <summary>Where the zoom blur stays sharp: 0..1 of the screen from the top left ((0.5, 0.5) the middle). For a
+        /// point of the world: Screen.FromWorld(point, out var p, out _) and p / Screen.Size.</summary>
+        public static Vector2 ZoomBlurCenter
+        {
+            get => new Vector2(Native.Api->ZoomBlurControl(3, 0.0f, 0.0f), Native.Api->ZoomBlurControl(4, 0.0f, 0.0f));
+            set => Native.Api->ZoomBlurControl(1, Math.Clamp(value.X, 0.0f, 1.0f), Math.Clamp(value.Y, 0.0f, 1.0f));
+        }
+
+        /// <summary>What the screen shows: the image, or the normals of the surfaces seen as colours (x red, y green,
+        /// z blue; n * 0.5 + 0.5), in world space or the camera's (facing the camera: blue-violet). For debugging normal
+        /// maps and meshes, or as an effect. Starts as the editor's (Render > View); undone when play stops.</summary>
+        public static ScreenView View
+        {
+            get
+            {
+                int set = (int)Native.Api->ZoomBlurControl(6, 0.0f, 0.0f);
+                return set >= 0 ? (ScreenView)set : ScreenView.Image;
+            }
+            set => Native.Api->ZoomBlurControl(5, (float)(int)value, 0.0f);
+        }
+
+        /// <summary>The editor's view again (Render > View)</summary>
+        public static void ResetView() => Native.Api->ZoomBlurControl(5, -1.0f, 0.0f);
+
+        /// <summary>The scene's zoom blur again (strength and centre)</summary>
+        public static void ResetZoomBlur()
+        {
+            Native.Api->ZoomBlurControl(0, -1.0f, 0.0f);
+            Native.Api->ZoomBlurControl(1, -1.0f, 0.0f);
         }
     }
 

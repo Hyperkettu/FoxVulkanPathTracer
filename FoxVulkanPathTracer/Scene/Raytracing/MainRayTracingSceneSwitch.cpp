@@ -342,6 +342,10 @@ namespace Fox {
 				scriptInput.cursorHotspotX = cursor.cursorHotspotX;
 				scriptInput.cursorHotspotY = cursor.cursorHotspotY;
 				scriptInput.cursorHidden = cursor.cursorHidden;
+				scriptInput.zoomBlur = cursor.zoomBlur;
+				scriptInput.zoomBlurCenterSet = cursor.zoomBlurCenterSet;
+				scriptInput.zoomBlurCenter = cursor.zoomBlurCenter;
+				scriptInput.view = cursor.view;
 
 				for (const auto& [instance, entity] : next.scripts) {
 					runningScripts[instance] = entity;

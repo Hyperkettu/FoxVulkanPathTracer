@@ -17,6 +17,13 @@ namespace Fox {
 					float saturation;
 					float bloom;      // 0: no bloom (its image is not read)
 					float bloomScale; // 1 / the levels added up in the bloom's first level
+					float zoomBlur;   // 0: none
+					float zoomCenterX;
+					float zoomCenterY;
+					float view;       // View
+					float right[3];
+					float up[3];
+					float forward[3];
 				};
 
 				static_assert(sizeof(ToneMappingConstants) == PostProcessor::PUSH_CONSTANT_SIZE, "Push constant size mismatch");
@@ -64,6 +71,13 @@ namespace Fox {
 				if (!bloomLevels.empty()) {
 					bloomPrefilter.BindImages(0, { bloomLevels[0]->GetView() }, { inputView }, sampler, inputLayout);
 				}
+			}
+
+			void PostProcessor::SetNormalInput(VkImageView normalDepthView) {
+				// Read with Load (texel by texel): no filtering of the 32 bit float image is needed
+				descriptorSet->ClearWrites();
+				descriptorSet->SetCombinedImageSampler(2, normalDepthView, sampler, VK_IMAGE_LAYOUT_GENERAL);
+				descriptorSet->Update();
 			}
 
 			void PostProcessor::ResizeBloom(VkExtent2D extent) {
@@ -135,7 +149,9 @@ namespace Fox {
 				}
 
 				const ToneMappingConstants constants{ std::pow(2.0f, grade.exposure), grade.brightness, std::max(grade.contrast, 0.0f),
-					std::max(grade.saturation, 0.0f), inputView ? bloom : 0.0f, 1.0f / static_cast<float>(BLOOM_LEVELS) };
+					std::max(grade.saturation, 0.0f), inputView ? bloom : 0.0f, 1.0f / static_cast<float>(BLOOM_LEVELS),
+					std::clamp(grade.zoomBlur, 0.0f, 1.0f), grade.zoomBlurCenterX, grade.zoomBlurCenterY, static_cast<float>(view),
+					{ viewRight.x, viewRight.y, viewRight.z }, { viewUp.x, viewUp.y, viewUp.z }, { viewForward.x, viewForward.y, viewForward.z } };
 
 				commandList
 					.BeginRenderPass(renderPass, framebuffer, extent, clearValues.data(), static_cast<uint32_t>(clearValues.size()))
