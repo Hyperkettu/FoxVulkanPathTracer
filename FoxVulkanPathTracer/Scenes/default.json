@@ -113,7 +113,7 @@
       "active": true,
       "components": {
         "mesh": {
-          "displacement": true,
+          "displacement": false,
           "enabled": true,
           "file": "Models/cabin.glb",
           "type": "model"
@@ -173,7 +173,7 @@
       "active": true,
       "components": {
         "mesh": {
-          "displacement": true,
+          "displacement": false,
           "enabled": true,
           "file": "Models/cabin.glb",
           "type": "model"

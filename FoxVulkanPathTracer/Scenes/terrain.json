@@ -50,7 +50,7 @@
   },
   "models": [
     {
-      "displacement": true,
+      "displacement": false,
       "file": "Models/cabin.glb",
       "name": "Cabin",
       "transform": {
@@ -94,7 +94,7 @@
       }
     },
     {
-      "displacement": true,
+      "displacement": false,
       "file": "Models/cabin.glb",
       "name": "Second cabin",
       "transform": {

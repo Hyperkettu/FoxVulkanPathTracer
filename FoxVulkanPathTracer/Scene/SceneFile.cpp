@@ -6,7 +6,7 @@
 //   "environment": { "ground": true, "groundHeight": -3.73, "groundMaterial": {...} },
 //   "entities": [
 //     { "name": "Cabin", "active": true, "parent": -1,
-//       "components": { "transform": {...}, "mesh": { "type": "model", "file": "Models/cabin.glb", "displacement": true } } },
+//       "components": { "transform": {...}, "mesh": { "type": "model", "file": "Models/cabin.glb", "displacement": false } } },
 //     { "name": "Glass ball", "parent": 0,
 //       "components": { "transform": {...}, "mesh": { "type": "sphere", "radius": 1.2, "material": {...} } } },
 //     { "name": "Tree 1", "components": { "transform": {...}, "mesh": { "type": "tree", "asset": 0 } } },

@@ -1789,7 +1789,7 @@ The format (`Scene/SceneFile.cpp`), every value optional, defaults filled in for
     { "name": "Cabin", "active": true, "parent": -1,
       "components": {
         "transform": { "position": [20, 0, 0], "rotation": [0, 90, 0], "scale": [1, 1, 1] },
-        "mesh": { "type": "model", "file": "Models/cabin.glb", "displacement": true } } },
+        "mesh": { "type": "model", "file": "Models/cabin.glb", "displacement": false } } },
     { "name": "Glass ball", "parent": 0,
       "components": {
         "transform": { "position": [1, -2.53, 10] },
@@ -1813,8 +1813,8 @@ files (`"models"`, `"spheres"` and `"trees"` lists) still load, as root entities
 their environment's sun (`"sun"`, `"sunDirection"`, ...) turned into a Sun entity. Rotations are Euler angles in
 degrees. A tree's `shape`, `look` and `wind` hold everything the Trees window edits
 (saved in full, so a file shows every parameter). Adding, removing or loading rebuilds the scene's acceleration
-structures; models already loaded once are kept in memory, so this takes about half a second with two displaced
-cabins (the first load of a displaced model takes a few seconds).
+structures; models already loaded once are kept in memory, so this takes about half a second with two cabins (the
+first load of a model with displacement on takes a few seconds).
 
 ### Terrain
 
