@@ -179,8 +179,65 @@ namespace Fox {
 				build.Disc(bottom, radius, false, segments, tiled, tile);
 				break;
 			}
+			case MeshComponent::Type::Sphere: {
+				// As RayTracingScene::AddSphere makes it: rings of latitude from the north pole (+Y)
+				const float radius = std::max(mesh.radius, 1e-4f);
+				const uint32_t columns = segments, rows = std::max(segments / 2, 2u);
+				for (uint32_t row = 0; row <= rows; row++) {
+					const float v = static_cast<float>(row) / rows;
+					const float theta = v * glm::pi<float>();
+					for (uint32_t column = 0; column <= columns; column++) {
+						const float u = static_cast<float>(column) / columns;
+						const float phi = u * glm::two_pi<float>();
+						const glm::vec3 normal(std::sin(theta) * std::cos(phi), std::cos(theta), std::sin(theta) * std::sin(phi));
+						build.Add(normal * radius, normal, glm::vec2(u, v), glm::vec3(-std::sin(phi), 0.0f, std::cos(phi)), glm::vec3(0.0f, -1.0f, 0.0f));
+					}
+				}
+				for (uint32_t row = 0; row < rows; row++) {
+					for (uint32_t column = 0; column < columns; column++) {
+						const uint32_t a = row * (columns + 1) + column, b = a + columns + 1;
+						if (row > 0) indices.insert(indices.end(), { a, a + 1, b });
+						if (row < rows - 1) indices.insert(indices.end(), { a + 1, b + 1, b });
+					}
+				}
+				break;
+			}
 			default:
 				break;
+			}
+		}
+
+		void ApplyShapeDetail(const MeshComponent& mesh, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices,
+			std::vector<uint32_t>& indices, std::string* problem) {
+			if (!mesh.detail.Active()) {
+				return;
+			}
+			std::vector<Fox::Core::Loaders::GLTF::VertexData> data(vertices.size());
+			for (size_t i = 0; i < vertices.size(); i++) {
+				for (int c = 0; c < 3; c++) {
+					data[i].position[c] = vertices[i].position[c];
+					data[i].normal[c] = vertices[i].normal[c];
+				}
+				for (int c = 0; c < 4; c++) data[i].tangent[c] = vertices[i].tangent[c];
+				data[i].texCoord[0] = vertices[i].uv[0];
+				data[i].texCoord[1] = vertices[i].uv[1];
+			}
+			// A shape has no normal map of its own: without a height map it is only subdivided and rounded
+			Fox::Graphics::Geometry::SurfaceDetailer detailer(mesh.detail);
+			detailer.Apply(data, indices);
+			if (problem) {
+				*problem = detailer.Stats().problem;
+			}
+			vertices.assign(data.size(), Fox::Graphics::Vulkan::Vertex{});
+			for (size_t i = 0; i < data.size(); i++) {
+				for (int c = 0; c < 3; c++) {
+					vertices[i].position[c] = data[i].position[c];
+					vertices[i].normal[c] = data[i].normal[c];
+				}
+				vertices[i].position[3] = 1.0f;
+				for (int c = 0; c < 4; c++) vertices[i].tangent[c] = data[i].tangent[c];
+				vertices[i].uv[0] = data[i].texCoord[0];
+				vertices[i].uv[1] = data[i].texCoord[1];
 			}
 		}
 	}

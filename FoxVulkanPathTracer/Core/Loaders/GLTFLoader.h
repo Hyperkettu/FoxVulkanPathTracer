@@ -11,6 +11,15 @@ namespace tinygltf {
 }
 
 namespace Fox {
+    namespace Graphics {
+        namespace Geometry {
+            struct SurfaceDetail;
+            struct SurfaceDetailStats;
+        }
+    }
+}
+
+namespace Fox {
 
 	namespace Core {
 	
@@ -158,8 +167,24 @@ namespace Fox {
                         std::vector<LightData>& outLights, std::vector<CameraData>& outCameras,
                         std::vector<Fox::Graphics::Vulkan::RayTracing::RayTracingInstance>& outInstances,
                         std::vector<SubmeshData>& outSubmeshes,
-                        SkinData* outSkin = nullptr // Filled when the file has a skin (joints empty when it has none)
+                        SkinData* outSkin = nullptr, // Filled when the file has a skin (joints empty when it has none)
+                        // Subdivided and displaced while loading (not the skinned or morphing parts)
+                        const Fox::Graphics::Geometry::SurfaceDetail* detail = nullptr,
+                        Fox::Graphics::Geometry::SurfaceDetailStats* detailStats = nullptr
                     );
+
+                    // A copy of a model file with its surface detail done, as a new .glb: its meshes subdivided and
+                    // displaced, everything else (materials, textures, nodes, animations) as it was. The images go
+                    // into the file. Skinned and morphing parts stay as they are. False with error set if it fails.
+                    static bool BakeSurfaceDetail(const std::string& source, const std::string& destination,
+                        const Fox::Graphics::Geometry::SurfaceDetail& detail, std::string& error,
+                        Fox::Graphics::Geometry::SurfaceDetailStats* stats = nullptr);
+
+                    // A new .glb of one mesh (its own space) with one material; emissiveImage: an image file for its
+                    // emissive texture (in the file), or empty
+                    static bool WriteMeshFile(const std::string& destination, const std::vector<VertexData>& vertices,
+                        const std::vector<uint32_t>& indices, const MaterialData& material, const std::string& emissiveImage,
+                        std::string& error);
 
                     static VkTransformMatrixKHR glmToVkTransformMatrix(const glm::mat4& matrix)
                     {

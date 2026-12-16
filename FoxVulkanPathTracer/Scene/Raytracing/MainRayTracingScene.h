@@ -571,7 +571,11 @@ namespace Fox {
                 Entity AddModelInstance(const std::string& file, bool displacement, const Fox::Scene::Transform& transform, const std::string& name,
                     Entity parent = {}, bool rebuild = true);
                 // A model's lowest point in its own space (loads the model if it is not loaded yet; 0 if it cannot be)
-                float GetModelBottom(const std::string& file, bool displacement);
+                float GetModelBottom(const std::string& file, bool displacement, const Fox::Graphics::Geometry::SurfaceDetail& detail = {});
+                // Writes a model's or shape's surface detail into a new model file (Models/Baked/<name>.glb in the project)
+                // and makes the entity use it, without detail of its own: the relief is then part of the model, loads
+                // at once and can be detailed again. False with error set if it cannot be.
+                bool BakeSurfaceDetail(Entity entity, std::string& file, std::string& error);
 
                 // Models, spheres and the environment changed: everything is rebuilt (RebuildScene)
                 void MarkStructureChanged() { structureChanged = true; }
@@ -1113,7 +1117,7 @@ namespace Fox {
                 // Loaded glTF files, by file and displacement: reused when added again or the scene rebuilds
                 std::map<std::string, std::unique_ptr<Fox::Graphics::Geometry::Vulkan::Mesh>> loadedModels;
                 std::map<std::string, float> modelBottoms; // GetModelBottom, by the same key
-                Fox::Graphics::Geometry::Vulkan::Mesh& LoadModel(const std::string& file, bool displacement);
+                Fox::Graphics::Geometry::Vulkan::Mesh& LoadModel(const std::string& file, bool displacement, const Fox::Graphics::Geometry::SurfaceDetail& detail = {});
                 // Loading a scene is mostly reading and decoding images. Before a rebuild places anything, the model
                 // files not loaded yet and the image files of the terrain and trees are read and decoded on all cores
                 // at once; the rebuild then only uploads them (LoadModel, the texture library).

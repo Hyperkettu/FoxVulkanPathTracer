@@ -34,6 +34,10 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   coarser levels. The level is one finer than the footprint, since DLSS gathers several jittered samples into a
   pixel. Cut-out textures (leaves) get the average visible colour under their clear texels, so their smaller levels
   keep the leaf colour. Alpha tests still read the full-size level, so the cut-outs match the opacity micromaps.
+* **Specular anti-aliasing** The same footprint filters reflections: where a surface bends more within one pixel than
+  its roughness spreads light (a finely detailed or displaced mirror seen from afar), the bend is added to its roughness
+  (`Shaders/surface.slang`). The pixel shows its facets' average instead of single white dots (sky glints at grazing
+  angles), and up close the surface is a sharp mirror again. Flat and smoothly curved surfaces are unaffected.
 * **Refraction** Solid glass bends light where it enters and leaves, with exact dielectric Fresnel reflection, total
   internal reflection, rough (frosted) glass through GGX microfacets and coloured absorption inside (Beer–Lambert).
   The default scene (`Scenes/default.json`) has a glass ball in the foreground.
@@ -60,6 +64,8 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
 * **Displacement Mapping** Surfaces are tessellated and displaced when a model loads, so the relief is real geometry
   (silhouettes, shadows, reflections). Height maps can be assigned per material; models without them (glTF has no slot
   for displacement) get heights reconstructed from their normal maps.
+* **Surface detail** Any model or shape can be made more detailed in the Inspector (Mesh > **Surface detail**): its triangles
+  subdivided, rounded and displaced, then baked into a model file of its own (see *Surface detail* below).
 * **Denoising** Pluggable denoisers, switchable at runtime:
   * **DLSS Ray Reconstruction** (NVIDIA, optional): neural denoising + anti-aliasing with the newest transformer model.
   * **SVGF** (Spatiotemporal Variance-Guided Filtering): temporal reprojection + variance-guided a-trous wavelet filter, in compute shaders.
@@ -288,6 +294,37 @@ focus (clicks go through it), so the game's window keeps the keyboard and a full
 The editor matches it (`Editor/EditorTheme.cpp`): the splash's deep navy for panels, the logo's blue glow for what is
 hovered and selected, the orange of its letters for check marks, active sliders and tab underlines, rounded corners, and
 Segoe UI as on the splash (ImGui's own font where Segoe UI is missing).
+
+### Surface detail
+
+A model's or shape's mesh can be refined in the Inspector, under Mesh > **Surface detail** (`Graphics/Geometry/Displacement.h`,
+`SurfaceDetail`). The result is real geometry: silhouettes, shadows and reflections show it.
+
+* **Subdivisions** (0 to 8): each one splits every triangle in four. A model stops early where all its meshes together would
+  pass 4 million triangles.
+* **Smoothing** (0 to 1): 0 keeps the new points on the flat triangles. 1 rounds the surface off as a subdivision surface
+  does (Loop subdivision): a cube becomes a rounded cube a little smaller than it, and hard edges round and shade round too.
+  An open edge (a plane's border) keeps its line.
+* **Height map** and **Strength (m)**: every vertex then moves along its normal by an image (white is high), from the lowest to
+  the highest point by Strength. A negative strength inverts it. **Midlevel** is the value that stays on the surface (0 only
+  pushes out), and **Tiling** repeats the map over the texture coordinates.
+  * Without a height map, a model's heights are reconstructed from its own normal maps.
+  * A shape needs a height map to be displaced. A tiled shape's map follows its tiles.
+  * The map is read at a resolution matching the vertex spacing, so a coarse mesh gets a blurred relief: subdivide more for finer
+    detail.
+* **Seams stay closed:** copies of a vertex (along UV seams and hard edges) move together, by the average of their heights.
+  A model part's open border stays where it is, so parts that meet stay joined.
+* **Bake into a model file** writes the result as a new `.glb` in the project's `Models/Baked/` (named after the model or the entity,
+  numbered when taken), then the entity uses it with no detail of its own.
+  * The relief is then part of the model and loads at once.
+  * Its materials, textures, nodes and animations are kept; a shape's material (colour, roughness, metal, glass, glow and its
+    emissive map) goes into the file.
+  * A baked model can get detail again and be baked again, for detail on detail. Only the new geometry is written.
+* **Not displaced:** the skinned and morphing parts of a model, and meshes in compressed files (Draco, meshopt), which cannot be
+  baked. A model's physics shape is taken from it without the detail (baked, from the baked file).
+* While Surface detail is on, a model is detailed each time it loads (a few seconds for large ones). The scene file keeps the
+  settings (`"detail": { "iterations", "smoothing", "strength", "heightMap", "midlevel", "tiling" }` in the mesh).
+* **MCP:** `set_component` with the mesh's `detail`, and `bake_surface_detail`.
 
 ### Displacement mapping
 

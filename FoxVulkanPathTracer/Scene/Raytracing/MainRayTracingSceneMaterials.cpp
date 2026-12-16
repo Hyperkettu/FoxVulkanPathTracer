@@ -123,7 +123,7 @@ namespace Fox {
 					return 0;
 				}
 				try {
-					return LoadModel(mesh->file, mesh->displacement).GetMaterials().size();
+					return LoadModel(mesh->file, mesh->displacement, mesh->detail).GetMaterials().size();
 				}
 				catch (const std::exception&) {
 					return 0;

@@ -1,0 +1,80 @@
+{
+	"links": [
+		{
+			"from": 2,
+			"in": "Material",
+			"out": "Material",
+			"to": 1
+		},
+		{
+			"from": 3,
+			"in": "Metallic",
+			"out": "Value",
+			"to": 2
+		},
+		{
+			"from": 4,
+			"in": "Base Color",
+			"out": "RGB",
+			"to": 2
+		},
+		{
+			"from": 5,
+			"in": "Roughness",
+			"out": "Value",
+			"to": 2
+		}
+	],
+	"nodes": [
+		{
+			"id": 1,
+			"type": "output",
+			"values": {},
+			"x": 420.0,
+			"y": 0.0
+		},
+		{
+			"id": 2,
+			"type": "pbr",
+			"values": {},
+			"x": 80.0,
+			"y": 0.0
+		},
+		{
+			"id": 3,
+			"type": "constant",
+			"values": {
+				"Value": [
+					1.0,
+					0.0,
+					0.0,
+					0.0
+				]
+			},
+			"x": -173.30276489257813,
+			"y": 113.33331298828125
+		},
+		{
+			"id": 5,
+			"type": "constant",
+			"values": {},
+			"x": -149.0667724609375,
+			"y": 286.91278076171875
+		},
+		{
+			"id": 4,
+			"type": "color",
+			"values": {
+				"Color": [
+					0.25,
+					0.0,
+					0.0,
+					1.0
+				]
+			},
+			"x": -196.05506896972656,
+			"y": -21.2844181060791
+		}
+	],
+	"version": 1
+}

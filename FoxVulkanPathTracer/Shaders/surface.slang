@@ -17,6 +17,11 @@
 // submeshIndex: the instance's first submesh + the geometry index; primitive: the triangle in the submesh;
 // barycentrics: of vertices 0, 1, 2; position: the world space point (water's ripples); hitT: the ray's distance;
 // rayDirection: the ray's (world). payload.coneWidth and coneSpread: the ray's cone (texture level of detail)
+// Specular anti-aliasing (DescribeSurface): how much the normal's turn over a pixel's footprint adds to the squared
+// GGX alpha, and the most it adds (alpha 0.4, about roughness 0.63: what a far, finely bumped mirror averages to)
+static const float SPECULAR_AA_VARIANCE = 0.5f;
+static const float SPECULAR_AA_MAX = 0.16f;
+
 void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive, float3 barycentrics,
                      float3x3 objectToWorld, float3x3 worldToObject, float3 position, uint instanceIndex, float hitT,
                      float3 rayDirection)
@@ -223,6 +228,27 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         float wet = camera.wetness * exposure;
         baseColor *= lerp(1.0f, 0.55f, wet);
         roughness = lerp(roughness, 0.06f, wet * 0.85f);
+    }
+
+    // --- Specular anti-aliasing (Kaplanyan et al. 2016, with the ray cone in place of screen derivatives) ---
+    // Where the surface bends more within what one pixel covers than its roughness spreads light, the pixel would
+    // show whichever tiny facet a sample hits: a finely detailed mirror sparkles with single bright pixels (the sky
+    // at a grazing angle, where Fresnel turns every metal white). The bend over the footprint is added as roughness,
+    // so the pixel shows the facets' average. How fast the normal turns: the vertex normals' difference along the
+    // triangle's edges. Flat and gently curved surfaces (and those seen up close) keep their own roughness.
+    if (material.layerMaterial != WATER_MATERIAL)
+    {
+        float3 n0 = normalize(v0.normal.xyz + 1e-12f), n1 = normalize(v1.normal.xyz + 1e-12f), n2 = normalize(v2.normal.xyz + 1e-12f);
+        float3 worldEdge3 = worldEdge2 - worldEdge1;
+        float curvature = max(max(length(n1 - n0) * rsqrt(max(dot(worldEdge1, worldEdge1), 1e-16f)),
+                                  length(n2 - n0) * rsqrt(max(dot(worldEdge2, worldEdge2), 1e-16f))),
+                              length(n2 - n1) * rsqrt(max(dot(worldEdge3, worldEdge3), 1e-16f)));
+        // The footprint is longer along the view on a slanted surface
+        float slant = max(abs(dot(geometricNormal, rayDirection)), 0.1f);
+        float bend = curvature * coneWidth * rsqrt(slant);
+        float alpha = roughness * roughness;
+        float filtered = alpha * alpha + min(SPECULAR_AA_VARIANCE * bend * bend, SPECULAR_AA_MAX);
+        roughness = sqrt(sqrt(filtered));
     }
 
     payload.hitT = hitT;

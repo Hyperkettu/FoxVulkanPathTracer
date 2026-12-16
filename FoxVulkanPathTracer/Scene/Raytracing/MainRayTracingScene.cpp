@@ -73,8 +73,8 @@ namespace Fox {
 			}
 
 			namespace {
-				std::string ModelKey(const std::string& file, bool displacement) {
-					return file + (displacement ? "|displaced" : "");
+				std::string ModelKey(const std::string& file, bool displacement, const Fox::Graphics::Geometry::SurfaceDetail& detail = {}) {
+					return file + (displacement ? "|displaced" : "") + (detail.Active() ? "|detail|" + detail.Key() : "");
 				}
 
 				// Displacement: glTF has no height maps, so the relief is reconstructed from the normal maps (see
@@ -86,14 +86,15 @@ namespace Fox {
 				}
 			}
 
-			Fox::Graphics::Geometry::Vulkan::Mesh& MainRayTracingScene::LoadModel(const std::string& file, bool displacement) {
-				const std::string key = ModelKey(file, displacement);
+			Fox::Graphics::Geometry::Vulkan::Mesh& MainRayTracingScene::LoadModel(const std::string& file, bool displacement,
+				const Fox::Graphics::Geometry::SurfaceDetail& detail) {
+				const std::string key = ModelKey(file, displacement, detail);
 				if (auto it = loadedModels.find(key); it != loadedModels.end()) {
 					return *it->second;
 				}
 
 				auto mesh = std::make_unique<Fox::Graphics::Geometry::Vulkan::Mesh>(device, physicalDevice, queue, queueFamily);
-				mesh->LoadFromGLTF(file, ModelDisplacement(displacement));
+				mesh->LoadFromGLTF(file, ModelDisplacement(displacement), detail);
 				return *(loadedModels[key] = std::move(mesh));
 			}
 
@@ -101,12 +102,17 @@ namespace Fox {
 				auto& registry = graph.GetRegistry();
 
 				// Model files: of models and clutter, each once
-				std::vector<std::pair<std::string, bool>> models;
+				struct ModelToLoad {
+					std::string file;
+					bool displacement;
+					Fox::Graphics::Geometry::SurfaceDetail detail;
+				};
+				std::vector<ModelToLoad> models;
 				std::set<std::string> keys;
-				auto model = [&](const std::string& file, bool displacement) {
-					const std::string key = ModelKey(file, displacement);
+				auto model = [&](const std::string& file, bool displacement, const Fox::Graphics::Geometry::SurfaceDetail& detail = {}) {
+					const std::string key = ModelKey(file, displacement, detail);
 					if (!file.empty() && !loadedModels.count(key) && keys.insert(key).second) {
-						models.emplace_back(file, displacement);
+						models.push_back({ file, displacement, detail });
 					}
 				};
 				// Image files: colour ones (read as RGBA) and grey ones (one channel), as the library reads them
@@ -118,7 +124,7 @@ namespace Fox {
 				};
 				for (Entity entity : entities) {
 					if (const MeshComponent* mesh = registry.TryGet<MeshComponent>(entity); mesh && mesh->type == MeshComponent::Type::Model) {
-						model(mesh->file, mesh->displacement);
+						model(mesh->file, mesh->displacement, mesh->detail);
 					}
 					if (const Fox::Scene::ClutterComponent* clutter = registry.TryGet<Fox::Scene::ClutterComponent>(entity); clutter && clutter->enabled) {
 						model(clutter->model, false);
@@ -149,7 +155,7 @@ namespace Fox {
 				std::vector<std::optional<Fox::Graphics::Geometry::Vulkan::Mesh::ParsedGLTF>> parsed(models.size());
 				Fox::Core::ParallelFor(models.size(), [&](size_t i) {
 					try {
-						parsed[i] = Fox::Graphics::Geometry::Vulkan::Mesh::ParseGLTF(models[i].first, ModelDisplacement(models[i].second));
+						parsed[i] = Fox::Graphics::Geometry::Vulkan::Mesh::ParseGLTF(models[i].file, ModelDisplacement(models[i].displacement), models[i].detail);
 					}
 					catch (const std::exception&) {
 					}
@@ -162,7 +168,7 @@ namespace Fox {
 						auto mesh = std::make_unique<Fox::Graphics::Geometry::Vulkan::Mesh>(device, physicalDevice, queue, queueFamily);
 						mesh->LoadFromParsed(std::move(*parsed[i]));
 						parsed[i].reset();
-						loadedModels[ModelKey(models[i].first, models[i].second)] = std::move(mesh);
+						loadedModels[ModelKey(models[i].file, models[i].displacement, models[i].detail)] = std::move(mesh);
 					}
 				}
 			}
@@ -178,6 +184,29 @@ namespace Fox {
 
 				auto& registry = graph.GetRegistry();
 				const std::vector<Entity> entities = graph.DepthFirst();
+
+				// Detailed variants of models that no mesh asks for any more (its sliders moved on): each can be
+				// millions of triangles
+				{
+					std::set<std::string> wanted;
+					registry.Each<MeshComponent>([&](Entity, MeshComponent& mesh) {
+						if (mesh.type == MeshComponent::Type::Model) wanted.insert(ModelKey(mesh.file, mesh.displacement, mesh.detail));
+					});
+					bool waited = false;
+					for (auto it = loadedModels.begin(); it != loadedModels.end();) {
+						if (it->first.find("|detail|") != std::string::npos && !wanted.count(it->first)) {
+							if (!waited) {
+								vkDeviceWaitIdle(device); // The last frame may still read its textures
+								waited = true;
+							}
+							modelBottoms.erase(it->first);
+							it = loadedModels.erase(it);
+						}
+						else {
+							++it;
+						}
+					}
+				}
 				PrefetchAssets(entities);
 				auto placed = [&](Entity entity, MeshComponent& mesh, const glm::mat4& world) {
 					mesh.object = GetObjectCount() - 1;
@@ -212,7 +241,7 @@ namespace Fox {
 						}
 						try {
 							// Rigged (the file has a skin): a skinned mesh, posed by its Animator
-							const auto& model = LoadModel(mesh->file, mesh->displacement);
+							const auto& model = LoadModel(mesh->file, mesh->displacement, mesh->detail);
 							// Node materials (a Material component) in place of the model's own
 							Fox::Scene::MaterialComponent* nodeMaterial = registry.TryGet<Fox::Scene::MaterialComponent>(entity);
 							std::vector<Fox::Graphics::Vulkan::Material> materials = model.GetMaterials();
@@ -250,7 +279,7 @@ namespace Fox {
 						// below a metre (90 small glowing spheres at 128 made 1.45 million lights)
 						const float worldRadius = mesh->radius * std::max({ glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])) });
 						const bool glows = materials[0].emissive[0] > 0.0f || materials[0].emissive[1] > 0.0f || materials[0].emissive[2] > 0.0f;
-						if (mesh->type == MeshComponent::Type::Sphere) {
+						if (mesh->type == MeshComponent::Type::Sphere && !mesh->detail.Active()) {
 							uint32_t segments = static_cast<uint32_t>(std::clamp(std::ceil(worldRadius * 256.0f), 24.0f, 128.0f));
 							if (glows && worldRadius < 1.0f) {
 								segments = std::min(segments, 32u);
@@ -258,10 +287,20 @@ namespace Fox {
 							AddSphere(glm::vec3(0.0f), mesh->radius, materials[0], name, segments);
 						}
 						else {
-							// Cube, plane, cylinder, cone (Scene/Shapes.cpp)
+							// Cube, plane, cylinder, cone (Scene/Shapes.cpp); a sphere with surface detail. Subdivision adds
+							// the detail, so a detailed shape starts from fewer segments around.
 							std::vector<Fox::Graphics::Vulkan::Vertex> shapeVertices;
 							std::vector<uint32_t> shapeIndices;
-							Fox::Scene::BuildShape(*mesh, Fox::Scene::ShapeSegments(worldRadius, glows), shapeVertices, shapeIndices);
+							uint32_t segments = Fox::Scene::ShapeSegments(worldRadius, glows);
+							if (mesh->detail.iterations > 0) {
+								segments = std::max(16u, segments >> std::min(mesh->detail.iterations, 2));
+							}
+							Fox::Scene::BuildShape(*mesh, segments, shapeVertices, shapeIndices);
+							std::string detailProblem;
+							Fox::Scene::ApplyShapeDetail(*mesh, shapeVertices, shapeIndices, &detailProblem);
+							if (!detailProblem.empty()) {
+								problems += std::string(problems.empty() ? "" : "; ") + name + ": " + detailProblem;
+							}
 							AddGeneratedObject(shapeVertices, shapeIndices, materials[0], glm::mat4(1.0f), name);
 						}
 						placed(entity, *mesh, world);
@@ -657,7 +696,7 @@ namespace Fox {
 					|| graph.GetRegistry().Has<Fox::Scene::MaterialComponent>(entity)) {
 					return false;
 				}
-				const auto model = loadedModels.find(mesh.file + (mesh.displacement ? "|displaced" : ""));
+				const auto model = loadedModels.find(ModelKey(mesh.file, mesh.displacement, mesh.detail));
 				if (model == loadedModels.end()) {
 					return false;
 				}
@@ -3080,14 +3119,106 @@ namespace Fox {
 				return entity;
 			}
 
-			float MainRayTracingScene::GetModelBottom(const std::string& file, bool displacement) {
-				const std::string key = file + (displacement ? "|displaced" : "");
+			bool MainRayTracingScene::BakeSurfaceDetail(Entity entity, std::string& file, std::string& error) {
+				MeshComponent* mesh = graph.GetRegistry().TryGet<MeshComponent>(entity);
+				if (!mesh || !(mesh->type == MeshComponent::Type::Model || mesh->IsShape())) {
+					error = "only a model or a shape can be baked";
+					return false;
+				}
+				if (!mesh->detail.Active()) {
+					error = "it has no surface detail (Subdivisions and Strength are 0)";
+					return false;
+				}
+				if (mesh->type == MeshComponent::Type::Model && mesh->file.empty()) {
+					error = "it has no model file";
+					return false;
+				}
+
+				// Models/Baked/<the model's or the entity's name>.glb in the project, numbered when that is taken
+				std::string stem = mesh->type == MeshComponent::Type::Model ? std::filesystem::path(mesh->file).stem().string() : graph.GetName(entity);
+				for (char& c : stem) {
+					if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_') c = '-';
+				}
+				if (stem.empty()) stem = "Baked";
+				const std::filesystem::path root = Fox::Core::Project::ProjectRoot();
+				for (int n = 1;; n++) {
+					file = "Models/Baked/" + stem + (n > 1 ? "-" + std::to_string(n) : std::string()) + ".glb";
+					std::error_code ignored;
+					if (!std::filesystem::exists(root / file, ignored) && !Fox::Core::Project::Exists(file)) break;
+				}
+				const std::string path = (root / file).string();
+
+				Fox::Graphics::Geometry::SurfaceDetailStats stats;
+				if (mesh->type == MeshComponent::Type::Model) {
+					if (!Fox::Core::Loaders::GLTF::GLTFLoader::BakeSurfaceDetail(mesh->file, path, mesh->detail, error, &stats)) {
+						return false;
+					}
+				}
+				else {
+					// The shape as it is drawn (a glowing one's segments too), with its material
+					const SurfaceMaterial& surface = mesh->material;
+					const bool glows = surface.emissionStrength > 0.0f;
+					uint32_t segments = Fox::Scene::ShapeSegments(mesh->radius, glows);
+					if (mesh->detail.iterations > 0) {
+						segments = std::max(16u, segments >> std::min(mesh->detail.iterations, 2));
+					}
+					std::vector<Fox::Graphics::Vulkan::Vertex> vertices;
+					std::vector<uint32_t> indices;
+					Fox::Scene::BuildShape(*mesh, segments, vertices, indices);
+					Fox::Scene::ApplyShapeDetail(*mesh, vertices, indices, &stats.problem);
+					std::vector<Fox::Core::Loaders::GLTF::VertexData> data(vertices.size());
+					for (size_t i = 0; i < vertices.size(); i++) {
+						for (int c = 0; c < 3; c++) {
+							data[i].position[c] = vertices[i].position[c];
+							data[i].normal[c] = vertices[i].normal[c];
+						}
+						for (int c = 0; c < 4; c++) data[i].tangent[c] = vertices[i].tangent[c];
+						data[i].texCoord[0] = vertices[i].uv[0];
+						data[i].texCoord[1] = vertices[i].uv[1];
+					}
+					Fox::Core::Loaders::GLTF::MaterialData material;
+					material.name = graph.GetName(entity);
+					material.baseColorFactor[0] = surface.color.r;
+					material.baseColorFactor[1] = surface.color.g;
+					material.baseColorFactor[2] = surface.color.b;
+					material.roughnessFactor = surface.roughness;
+					material.metallicFactor = surface.metallic;
+					if (glows) {
+						material.emissiveFactor[0] = surface.emission.r;
+						material.emissiveFactor[1] = surface.emission.g;
+						material.emissiveFactor[2] = surface.emission.b;
+						material.emissiveStrength = surface.emissionStrength;
+					}
+					material.transmissionFactor = surface.transmission;
+					material.ior = surface.ior;
+					material.attenuationDistance = surface.attenuationDistance;
+					material.attenuationColor[0] = surface.attenuationColor.r;
+					material.attenuationColor[1] = surface.attenuationColor.g;
+					material.attenuationColor[2] = surface.attenuationColor.b;
+					if (!Fox::Core::Loaders::GLTF::GLTFLoader::WriteMeshFile(path, data, indices, material, glows ? surface.emissionMap : std::string(), error)) {
+						return false;
+					}
+				}
+				std::cout << "Baked surface detail into " << file << (stats.problem.empty() ? "" : " (" + stats.problem + ")") << "\n";
+
+				// The entity draws the baked file now, with no detail of its own (a Material component stays: slot 0)
+				const MeshComponent::Type previous = mesh->type;
+				mesh->type = MeshComponent::Type::Model;
+				mesh->file = file;
+				mesh->displacement = false;
+				mesh->detail = {};
+				MeshChanged(mesh, &previous);
+				return true;
+			}
+
+			float MainRayTracingScene::GetModelBottom(const std::string& file, bool displacement, const Fox::Graphics::Geometry::SurfaceDetail& detail) {
+				const std::string key = ModelKey(file, displacement, detail);
 				if (auto it = modelBottoms.find(key); it != modelBottoms.end()) {
 					return it->second;
 				}
 				float bottom = 0.0f;
 				try {
-					const auto& vertices = LoadModel(file, displacement).GetVertices();
+					const auto& vertices = LoadModel(file, displacement, detail).GetVertices();
 					if (!vertices.empty()) {
 						bottom = std::numeric_limits<float>::max();
 						for (const auto& vertex : vertices) {

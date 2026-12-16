@@ -360,7 +360,7 @@ namespace Fox {
 			float y = scene.GetGroundHeightAt(transform.position.x, transform.position.z);
 			const MeshComponent* mesh = graph.GetRegistry().TryGet<MeshComponent>(entity);
 			if (mesh && mesh->type == MeshComponent::Type::Model) {
-				y -= scene.GetModelBottom(mesh->file, mesh->displacement) * transform.scale.y;
+				y -= scene.GetModelBottom(mesh->file, mesh->displacement, mesh->detail) * transform.scale.y;
 			}
 			else if (mesh && mesh->IsShape()) {
 				y += Fox::Scene::ShapeHalfExtents(*mesh).y * transform.scale.y; // Resting on its bottom

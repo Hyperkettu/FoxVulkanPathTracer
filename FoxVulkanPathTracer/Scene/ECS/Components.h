@@ -94,6 +94,9 @@ namespace Fox {
 			// Model: a glTF file
 			std::string file;          // .glb / .gltf, from the working directory
 			bool displacement = false; // Relief reconstructed from its normal maps (slower to load)
+			// Models and shapes: subdivided and displaced (Graphics/Geometry/Displacement.h). Baking it writes a new
+			// model file with the result (MainRayTracingScene::BakeSurfaceDetail).
+			Fox::Graphics::Geometry::SurfaceDetail detail;
 
 			// Shapes, centred on the entity: a sphere's radius; a cube's size (x, y, z: a cuboid); a plane's size (x, z,
 			// facing up); a cylinder's and a cone's radius and height (the cone's tip up)

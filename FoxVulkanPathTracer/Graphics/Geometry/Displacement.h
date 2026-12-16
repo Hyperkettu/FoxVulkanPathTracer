@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -57,6 +59,64 @@ namespace Fox {
 				size_t trianglesBefore = 0; // Of the displaced surfaces only
 				size_t trianglesAfter = 0;
 				float edgeLength = 0.0f;    // Finest edge length used
+			};
+
+			// Surface detail of one mesh, chosen in the editor (MeshComponent::detail): its triangles are split in four
+			// `iterations` times, the new vertices optionally rounded between the old ones (smoothing), then every
+			// vertex is moved along its normal by a height map. Real geometry: silhouettes and shadows show it. A model
+			// gets it when it loads (or baked into a new model file: GLTFLoader::BakeSurfaceDetail), a shape when it is
+			// built.
+			struct SurfaceDetail {
+				int iterations = 0;       // Each one splits every triangle in four (0: the triangles stay)
+				float smoothing = 0.0f;   // 0: the new vertices stay on the flat triangles; 1: rounded between the normals
+				float strength = 0.0f;    // Lowest to highest point of the relief, model units (negative: inverted)
+				std::string heightMap;    // Image (red channel; white is high). Empty: models use their normal maps
+				float midlevel = 0.5f;    // The map value that leaves the surface in place (height maps only)
+				float tiling = 1.0f;      // Repeats of the height map over the texture coordinates (height maps only)
+
+				static constexpr int MAX_ITERATIONS = 8;
+				// More triangles than this per mesh stops the iterations early
+				static constexpr size_t MAX_TRIANGLES = 4'000'000;
+
+				bool Displaces() const { return strength != 0.0f; }
+				bool Active() const { return iterations > 0 || Displaces(); }
+				// Identifies the result (models are loaded once per file and key). Empty when inactive.
+				std::string Key() const;
+				bool operator==(const SurfaceDetail& other) const { return Key() == other.Key(); }
+			};
+
+			struct SurfaceDetailStats {
+				size_t trianglesBefore = 0;
+				size_t trianglesAfter = 0;
+				int iterations = 0;       // As done: fewer than asked when the triangle budget ran out
+				std::string problem;      // A height map that could not be read
+			};
+
+			// Applies a SurfaceDetail to meshes one at a time, keeping the height fields it reads (per file and normal map)
+			class SurfaceDetailer {
+			public:
+				explicit SurfaceDetailer(const SurfaceDetail& detail);
+				~SurfaceDetailer();
+
+				// The triangles of all the meshes to come, so the iterations stop where all of them together reach
+				// SurfaceDetail::MAX_TRIANGLES (each mesh alone is held to it too)
+				void PlanFor(size_t totalTriangles);
+
+				// One mesh's vertices and triangles, in its own space; changed in place. Normals and tangents are
+				// recomputed. normalMap: its material's (heights reconstructed from it when the detail has no height
+				// map), by a key that tells maps apart (-1: none); uvScale: the material's texture tiling.
+				void Apply(std::vector<Fox::Core::Loaders::GLTF::VertexData>& vertices, std::vector<uint32_t>& indices,
+					int normalMapKey = -1, const std::function<const Fox::Core::Loaders::GLTF::TextureData*()>& normalMap = {},
+					float normalScale = 1.0f, const float uvScale[2] = nullptr);
+
+				const SurfaceDetailStats& Stats() const { return stats; }
+
+			private:
+				struct Fields;
+				SurfaceDetail detail;
+				int allowedIterations = 0;
+				SurfaceDetailStats stats;
+				std::unique_ptr<Fields> fields;
 			};
 
 			// Tessellates and displaces the surfaces of a loaded model in place. All arrays are the outputs of

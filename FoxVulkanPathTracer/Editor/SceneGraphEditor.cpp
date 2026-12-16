@@ -784,6 +784,84 @@ namespace Fox {
 				}
 			}
 
+			// Subdivision, smoothing and displacement of a model or shape, and baking them into a model file
+			void DrawSurfaceDetail(Scene& scene, Entity entity, MeshComponent& mesh) {
+				using Fox::Graphics::Geometry::SurfaceDetail;
+				if (!ImGui::CollapsingHeader("Surface detail")) {
+					return;
+				}
+				SurfaceDetail& detail = mesh.detail;
+				const bool model = mesh.type == MeshComponent::Type::Model;
+				bool changed = false;
+				changed |= ImGui::SliderInt("Subdivisions", &detail.iterations, 0, SurfaceDetail::MAX_ITERATIONS);
+				ImGui::SetItemTooltip("Each one splits every triangle in four (4x the triangles), up to %d million triangles in all",
+					static_cast<int>(SurfaceDetail::MAX_TRIANGLES / 1'000'000));
+				changed |= ImGui::SliderFloat("Smoothing", &detail.smoothing, 0.0f, 1.0f, "%.2f");
+				ImGui::SetItemTooltip("0: the new vertices stay on the flat triangles.\n1: they round out between the old ones, as the normals curve (hard edges round too)");
+
+				static std::vector<std::string> images;
+				static bool listed = false;
+				if (!listed) {
+					// Height and displacement maps first
+					images = Fox::Scene::TextureLibrary::ListImages("Textures");
+					std::stable_partition(images.begin(), images.end(), [](const std::string& image) {
+						std::string lower = image;
+						std::transform(lower.begin(), lower.end(), lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+						return lower.find("displacement") != std::string::npos || lower.find("height") != std::string::npos || lower.find("bump") != std::string::npos;
+					});
+					listed = true;
+				}
+				const char* fromModel = model ? "(the model's normal maps)" : "(none: no displacement)";
+				if (ImGui::BeginCombo("Height map", detail.heightMap.empty() ? fromModel : detail.heightMap.c_str(), ImGuiComboFlags_HeightLarge)) {
+					if (ImGui::Selectable(fromModel, detail.heightMap.empty())) {
+						detail.heightMap.clear();
+						changed = true;
+					}
+					for (const std::string& image : images) {
+						if (ImGui::Selectable(image.c_str(), image == detail.heightMap)) {
+							detail.heightMap = image;
+							changed = true;
+						}
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::SetItemTooltip(model ? "White is high. None: heights reconstructed from the model's own normal maps"
+					: "White is high. Laid on by the shape's texture coordinates (tiled ones too)");
+				changed |= ImGui::DragFloat("Strength (m)", &detail.strength, 0.001f, -5.0f, 5.0f, "%.3f");
+				ImGui::SetItemTooltip("Lowest to highest point of the relief, along the normals (model units: metres for shapes and most models).\n"
+					"Negative: inverted. 0: no displacement");
+				if (!detail.heightMap.empty()) {
+					changed |= ImGui::SliderFloat("Midlevel", &detail.midlevel, 0.0f, 1.0f, "%.2f");
+					ImGui::SetItemTooltip("The map value that stays on the surface: 0 only pushes out, 0.5 out and in, 1 only in");
+					changed |= ImGui::DragFloat("Tiling", &detail.tiling, 0.01f, 0.01f, 100.0f, "%.2f");
+					ImGui::SetItemTooltip("Repeats of the height map over the texture coordinates");
+				}
+				if (changed) {
+					detail.iterations = std::clamp(detail.iterations, 0, SurfaceDetail::MAX_ITERATIONS);
+					detail.tiling = std::max(detail.tiling, 0.01f);
+					scene.MeshChanged(&mesh, nullptr); // Rebuilt once the control is let go
+				}
+				if (detail.Active() && detail.Displaces() && detail.iterations == 0) {
+					ImGui::TextDisabled("Only the existing vertices move: subdivide for finer relief");
+				}
+				if (model) {
+					ImGui::TextDisabled("Skinned and morphing parts are left as they are");
+				}
+
+				static std::string status;
+				ImGui::BeginDisabled(!detail.Active());
+				if (ImGui::Button("Bake into a model file")) {
+					std::string file, error;
+					status = scene.BakeSurfaceDetail(entity, file, error) ? "Baked into " + file : "Could not bake: " + error;
+				}
+				ImGui::EndDisabled();
+				ImGui::SetItemTooltip("Writes the result as a new model (Models/Baked) and uses it in place of this one: the relief becomes part\n"
+					"of the model, loads at once and can get detail of its own again (bake again for more)");
+				if (!status.empty()) {
+					ImGui::TextWrapped("%s", status.c_str());
+				}
+			}
+
 			void DrawMesh(Scene& scene, Entity entity, State& state) {
 				MeshComponent& mesh = scene.GetSceneGraph().GetRegistry().Get<MeshComponent>(entity);
 
@@ -826,6 +904,10 @@ namespace Fox {
 					}
 					ImGui::TextWrapped("Shape, materials and wind: in the Trees window, which edits the selected tree.");
 					break;
+				}
+
+				if (mesh.type == MeshComponent::Type::Model || mesh.IsShape()) {
+					DrawSurfaceDetail(scene, entity, mesh);
 				}
 
 				if (mesh.placed) {

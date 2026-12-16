@@ -36,7 +36,8 @@ namespace Fox {
 
 					// Loads a .glb / .gltf file. With displacement enabled, surfaces that have a height source are
 					// tessellated and displaced while loading (see Displacement.h).
-					void LoadFromGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement = {});
+					void LoadFromGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement = {},
+						const Fox::Graphics::Geometry::SurfaceDetail& detail = {});
 					// LoadFromGLTF in two parts. ParseGLTF reads the file, decodes its images and displaces it: no GPU
 					// work, so files can be parsed on several threads at once. LoadFromParsed then uploads the textures
 					// (on the thread that owns the queue). ParseGLTF throws if the file cannot be loaded.
@@ -51,7 +52,9 @@ namespace Fox {
 						std::vector<Fox::Core::Loaders::GLTF::SubmeshData> submeshes;
 						std::shared_ptr<Fox::Core::Loaders::GLTF::SkinData> skin;
 					};
-					static ParsedGLTF ParseGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement = {});
+					// detail: the file's meshes subdivided and displaced as they are read (Displacement.h)
+					static ParsedGLTF ParseGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement = {},
+						const Fox::Graphics::Geometry::SurfaceDetail& detail = {});
 					void LoadFromParsed(ParsedGLTF&& parsed);
 
 

@@ -442,6 +442,12 @@ namespace Fox {
 						}
 						break;
 					}
+					// Surface detail: only when there is some
+					if (mesh.detail.Active() && mesh.type != MeshComponent::Type::Tree) {
+						const auto& d = mesh.detail;
+						j["detail"] = { { "iterations", d.iterations }, { "smoothing", d.smoothing }, { "strength", d.strength },
+							{ "heightMap", d.heightMap }, { "midlevel", d.midlevel }, { "tiling", d.tiling } };
+					}
 					return j;
 				}
 
@@ -479,6 +485,15 @@ namespace Fox {
 						mesh.type = MeshComponent::Type::Model;
 						mesh.file = j.value("file", std::string());
 						mesh.displacement = j.value("displacement", false);
+					}
+					if (j.contains("detail") && j["detail"].is_object() && mesh.type != MeshComponent::Type::Tree) {
+						const json& d = j["detail"];
+						mesh.detail.iterations = std::clamp(d.value("iterations", 0), 0, Fox::Graphics::Geometry::SurfaceDetail::MAX_ITERATIONS);
+						mesh.detail.smoothing = d.value("smoothing", 0.0f);
+						mesh.detail.strength = d.value("strength", 0.0f);
+						mesh.detail.heightMap = d.value("heightMap", std::string());
+						mesh.detail.midlevel = d.value("midlevel", 0.5f);
+						mesh.detail.tiling = d.value("tiling", 1.0f);
 					}
 					return mesh;
 				}
@@ -1565,7 +1580,8 @@ namespace Fox {
 				snapshot->restores.push_back(SnapshotOf<MeshComponent>(graph,
 					[](const MeshComponent& now, const MeshComponent& saved) {
 						return now.type == saved.type && now.file == saved.file && now.displacement == saved.displacement
-							&& now.tree == saved.tree && now.radius == saved.radius;
+							&& now.tree == saved.tree && now.radius == saved.radius && now.size == saved.size && now.height == saved.height
+							&& now.tiled == saved.tiled && now.tileSize == saved.tileSize && now.detail == saved.detail;
 					},
 					[](const MeshComponent& now, MeshComponent& value) {
 						const bool enabled = value.enabled;

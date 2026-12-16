@@ -1,78 +1,725 @@
 {
-  "version": 1,
+  "activeCameraPath": 0,
   "camera": {
-    "position": [29.0, -2.6, 17.0],
-    "target": [4.0, -0.6, -3.0]
-  },
-  "environment": {
-    "ground": true,
-    "groundHeight": -3.73,
-    "groundMaterial": { "color": [0.07, 0.07, 0.08], "roughness": 0.12, "metallic": 0.0 },
-    "sun": true,
-    "sunDirection": [0.876, 0.22, 0.479],
-    "sunColor": [1.0, 0.58, 0.30],
-    "sunIntensity": 18.0,
-    "sunAngularRadius": 1.2
+    "position": [
+      26.14725,
+      -0.14209203,
+      7.0812297
+    ],
+    "target": [
+      26.994507,
+      -0.544445,
+      6.734436
+    ]
   },
   "cameraPaths": [
     {
-      "name": "Around the cabin",
-      "speed": 6.0,
       "ease": 1.5,
-      "loop": true,
-      "lookAlongPath": false,
       "keys": [
-        { "position": [29, -2.6, 17], "target": [4, -0.6, -3] },
-        { "position": [12, -1.5, 30], "target": [12, -1.5, 4] },
-        { "position": [-12, 0, 22], "target": [10, -1.5, 4] },
-        { "position": [-22, 2, -2], "target": [12, -1, 2] },
-        { "position": [0, 4, -28], "target": [16, 0, 2] },
-        { "position": [34, 3, -26], "target": [16, -1, 2] },
-        { "position": [46, 1, 0], "target": [18, -1, 4] }
-      ]
+        {
+          "position": [
+            29.0,
+            -2.6,
+            17.0
+          ],
+          "target": [
+            4.0,
+            -0.6,
+            -3.0
+          ]
+        },
+        {
+          "position": [
+            12.0,
+            -1.5,
+            30.0
+          ],
+          "target": [
+            12.0,
+            -1.5,
+            4.0
+          ]
+        },
+        {
+          "position": [
+            -12.0,
+            0.0,
+            22.0
+          ],
+          "target": [
+            10.0,
+            -1.5,
+            4.0
+          ]
+        },
+        {
+          "position": [
+            -22.0,
+            2.0,
+            -2.0
+          ],
+          "target": [
+            12.0,
+            -1.0,
+            2.0
+          ]
+        },
+        {
+          "position": [
+            0.0,
+            4.0,
+            -28.0
+          ],
+          "target": [
+            16.0,
+            0.0,
+            2.0
+          ]
+        },
+        {
+          "position": [
+            34.0,
+            3.0,
+            -26.0
+          ],
+          "target": [
+            16.0,
+            -1.0,
+            2.0
+          ]
+        },
+        {
+          "position": [
+            46.0,
+            1.0,
+            0.0
+          ],
+          "target": [
+            18.0,
+            -1.0,
+            4.0
+          ]
+        }
+      ],
+      "lookAlongPath": false,
+      "loop": true,
+      "name": "Around the cabin",
+      "speed": 6.0
     }
   ],
-  "activeCameraPath": 0,
-  "models": [
+  "cutscenes": [],
+  "entities": [
     {
-      "name": "Cabin",
-      "file": "Models/cabin.glb",
-      "displacement": true,
-      "transform": { "position": [20.0, 0.0, 0.0], "rotation": [0.0, 90.0, 0.0], "scale": [1.0, 1.0, 1.0] }
-    },
-    {
-      "name": "Box",
-      "file": "Models/box.glb",
-      "displacement": false,
-      "transform": { "position": [0.0, -3.18, 0.0], "rotation": [0.0, 25.0, 0.0], "scale": [1.0, 1.0, 1.0] }
-    },
-    {
-      "name": "Second cabin",
-      "file": "Models/cabin.glb",
-      "displacement": true,
-      "transform": { "position": [70.7107, 0.0, 0.0], "rotation": [0.0, 45.0, 0.0], "scale": [1.0, 1.0, 1.0] }
-    }
-  ],
-  "spheres": [
-    {
-      "name": "Glass ball",
-      "radius": 1.2,
-      "material": {
-        "color": [1.0, 1.0, 1.0],
-        "roughness": 0.0,
-        "metallic": 0.0,
-        "transmission": 1.0,
-        "ior": 1.5,
-        "attenuationColor": [0.80, 0.94, 0.90],
-        "attenuationDistance": 2.0
+      "active": true,
+      "components": {
+        "mesh": {
+          "displacement": true,
+          "enabled": true,
+          "file": "Models/cabin.glb",
+          "type": "model"
+        },
+        "transform": {
+          "position": [
+            20.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            89.98022,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
       },
-      "transform": { "position": [21.0, -2.53, 10.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] }
+      "name": "Cabin",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "mesh": {
+          "displacement": false,
+          "enabled": true,
+          "file": "Models/box.glb",
+          "type": "model"
+        },
+        "transform": {
+          "position": [
+            0.0,
+            -3.18,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            25.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Box",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "mesh": {
+          "displacement": true,
+          "enabled": true,
+          "file": "Models/cabin.glb",
+          "type": "model"
+        },
+        "transform": {
+          "position": [
+            70.7107,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            45.000004,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Second cabin",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "material": {
+          "enabled": true,
+          "material": "Materials/Fantasy.foxmat",
+          "parameters": {},
+          "slots": []
+        },
+        "mesh": {
+          "enabled": true,
+          "material": {
+            "attenuationColor": [
+              0.8,
+              0.94,
+              0.9
+            ],
+            "attenuationDistance": 2.0,
+            "color": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emission": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissionMap": "",
+            "emissionStrength": 0.0,
+            "ior": 1.5,
+            "metallic": 0.0,
+            "roughness": 0.0,
+            "transmission": 1.0
+          },
+          "radius": 1.2,
+          "type": "sphere"
+        },
+        "transform": {
+          "position": [
+            21.0,
+            -2.53,
+            10.0
+          ],
+          "rotation": [
+            0.0,
+            -0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Glass ball",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "mesh": {
+          "asset": 0,
+          "enabled": true,
+          "type": "tree"
+        },
+        "transform": {
+          "position": [
+            14.0,
+            -3.73,
+            12.0
+          ],
+          "rotation": [
+            0.0,
+            -0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Tree 1",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "light": {
+          "angularRadius": 1.2,
+          "color": [
+            1.0,
+            1.0,
+            1.0
+          ],
+          "enabled": true,
+          "intensity": 18.0,
+          "type": "directional"
+        },
+        "transform": {
+          "position": [
+            0.0,
+            20.0,
+            0.0
+          ],
+          "rotation": [
+            -24.66884,
+            58.96389,
+            -14.094693
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Sun",
+      "parent": -1
+    },
+    {
+      "active": true,
+      "components": {
+        "material": {
+          "enabled": true,
+          "material": "Materials/MetalRed.foxmat",
+          "parameters": {},
+          "slots": []
+        },
+        "mesh": {
+          "displacement": false,
+          "enabled": true,
+          "file": "Models/Baked/Empty-2.glb",
+          "type": "model"
+        },
+        "transform": {
+          "position": [
+            30.887423,
+            -2.6079555,
+            5.255693
+          ],
+          "rotation": [
+            0.0,
+            79.00052,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Metalli",
+      "parent": -1
     }
   ],
-  "trees": [
+  "environment": {
+    "clouds": {
+      "albedo": 0.98,
+      "anisotropy": 0.7,
+      "bottom": 250.0,
+      "coverage": 0.5,
+      "density": 0.05,
+      "enabled": false,
+      "shadows": true,
+      "size": 700.0,
+      "top": 700.0,
+      "wind": [
+        8.0,
+        0.0,
+        3.0
+      ]
+    },
+    "cullingGrid": {
+      "cellSizeX": 32.0,
+      "cellSizeZ": 32.0,
+      "columns": 16,
+      "enabled": false,
+      "keepOutside": true,
+      "margin": 1,
+      "mode": 0,
+      "originX": -256.0,
+      "originZ": -256.0,
+      "player": "Player",
+      "rows": 16,
+      "show": true,
+      "viewDistance": 300.0
+    },
+    "cursor": {
+      "hotspotX": 0,
+      "hotspotY": 0,
+      "image": "",
+      "scaleWithUI": true,
+      "size": 32.0
+    },
+    "environmentIntensity": 1.0,
+    "environmentMap": "Textures/environment_map.hdr",
+    "fog": {
+      "anisotropy": 0.6,
+      "baseHeight": -3.73,
+      "color": [
+        0.92,
+        0.92,
+        0.92
+      ],
+      "density": 0.02,
+      "enabled": false,
+      "falloff": 0.08
+    },
+    "ground": true,
+    "groundHeight": -3.73,
+    "groundMaterial": {
+      "attenuationColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "attenuationDistance": 0.0,
+      "color": [
+        0.07,
+        0.07,
+        0.08
+      ],
+      "emission": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionMap": "",
+      "emissionStrength": 0.0,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "roughness": 0.12,
+      "transmission": 0.0
+    },
+    "image": {
+      "bloom": 0.0,
+      "brightness": 0.0,
+      "contrast": 1.0,
+      "exposure": 0.0,
+      "saturation": 1.0,
+      "zoomBlur": 0.0,
+      "zoomBlurCenterX": 0.5,
+      "zoomBlurCenterY": 0.5
+    },
+    "layers": {
+      "collides": [
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535
+      ],
+      "names": [
+        "Default",
+        "Ground",
+        "Player",
+        "Enemy",
+        "Projectile",
+        "Trigger",
+        "Debris",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "terrain": false,
+    "timeOfDay": {
+      "dayLength": 1200.0,
+      "dayOfYear": 100,
+      "enabled": false,
+      "hour": 10.0,
+      "latitude": 45.0,
+      "moonColor": [
+        0.55,
+        0.68,
+        1.0
+      ],
+      "moonIntensity": 0.35,
+      "nightExposure": 1.5,
+      "nightSky": 0.03,
+      "nightTint": [
+        0.35,
+        0.48,
+        1.0
+      ],
+      "north": 0.0,
+      "runInEditor": false,
+      "sun": "Sun",
+      "sunColor": [
+        1.0,
+        0.95,
+        0.88
+      ],
+      "sunIntensity": 18.0,
+      "twilightTint": [
+        1.0,
+        0.62,
+        0.42
+      ]
+    },
+    "ui": {
+      "match": 0.5,
+      "referenceHeight": 1080.0,
+      "referenceWidth": 1920.0
+    },
+    "windDirection": 19.3
+  },
+  "treeAssets": [
     {
-      "name": "Tree 1",
-      "transform": { "position": [14.0, -3.73, 12.0], "rotation": [0.0, 0.0, 0.0], "scale": [1.0, 1.0, 1.0] }
+      "growth": {
+        "duration": 20.0,
+        "enabled": false,
+        "leafLag": 0.3,
+        "loop": false,
+        "startScale": 0.08
+      },
+      "look": {
+        "alphaCutoff": 0.5,
+        "bark": {
+          "albedo": "Textures/bark/albedo.png",
+          "displacement": "Textures/bark/displacement.png",
+          "invertDisplacement": false,
+          "metallic": "Textures/bark/metallic.png",
+          "normal": "Textures/bark/normal.png",
+          "normalGreenUp": true,
+          "occlusion": "Textures/bark/ao.png",
+          "roughness": "Textures/bark/roughness.png"
+        },
+        "barkRoughness": 1.0,
+        "barkTint": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "fruitColor": [
+          0.72,
+          0.05,
+          0.02
+        ],
+        "fruitRoughness": 0.3,
+        "leaf": {
+          "albedo": "Textures/bark/leaf-albedo.png",
+          "displacement": "Textures/bark/leaf_displacement.png",
+          "invertDisplacement": true,
+          "metallic": "Textures/bark/leaf-metallic.png",
+          "normal": "Textures/bark/leaf_normal.png",
+          "normalGreenUp": false,
+          "occlusion": "Textures/bark/leaf_ambient_occlusion.png",
+          "roughness": "Textures/bark/leaf-roughness.png"
+        },
+        "leafRoughness": 1.0,
+        "leafTint": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "shape": {
+        "angleVariation": 0.2,
+        "azimuthVariation": 0.3,
+        "bendiness": 0.09,
+        "branchAngle": 50.0,
+        "branchBranches": 2,
+        "branchCrossSection": 0.0,
+        "branchLengthRatio": 0.55,
+        "branchLevels": 3,
+        "branchProfile": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "branchRadiusRatio": 0.55,
+        "crossSection": {
+          "points": [
+            [
+              1.0,
+              0.0
+            ],
+            [
+              0.70710677,
+              0.70710677
+            ],
+            [
+              -4.371139e-08,
+              1.0
+            ],
+            [
+              -0.70710677,
+              0.70710677
+            ],
+            [
+              -1.0,
+              -8.742278e-08
+            ],
+            [
+              -0.70710665,
+              -0.7071069
+            ],
+            [
+              1.1924881e-08,
+              -1.0
+            ],
+            [
+              0.707107,
+              -0.70710653
+            ]
+          ]
+        },
+        "crossSectionBase": 1.0,
+        "crossSectionTop": 0.4,
+        "detailEdgeLength": 0.03,
+        "displacementMidlevel": 0.5,
+        "displacementScale": 0.15,
+        "firstBranchHeight": 0.3,
+        "fruit": false,
+        "fruitClusterSize": 0.12,
+        "fruitClusters": 0.6,
+        "fruitHang": 0.12,
+        "fruitPerCluster": 18,
+        "fruitRadius": 0.025,
+        "fruitSizeVariation": 0.15,
+        "irregularity": 0.0,
+        "irregularityScale": 0.6,
+        "leafColumns": 8,
+        "leafCurl": 0.07,
+        "leafDisplacementMidlevel": 0.5,
+        "leafDisplacementScale": 0.04,
+        "leafLevel": 2,
+        "leafRollVariation": 35.0,
+        "leafRows": 10,
+        "leafSize": 0.6,
+        "leafSizeVariation": 0.2,
+        "leaves": true,
+        "leavesPerCylinder": 2,
+        "lengthVariation": 0.15,
+        "minDisplacedRadius": 0.025,
+        "positionVariation": 0.3,
+        "ringsPerCylinder": 3,
+        "seed": 11,
+        "surface": [],
+        "surfaceColumns": 8,
+        "surfaceOnBranches": 0.0,
+        "surfaceRows": 6,
+        "textureSize": 1.0,
+        "trunkBranches": 2,
+        "trunkCurve": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0
+          ]
+        ],
+        "trunkCylinders": 8,
+        "trunkLength": 7.0,
+        "trunkProfile": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "trunkRadius": 0.3,
+        "trunkTaper": 0.2,
+        "trunkTwist": 0.0,
+        "trunkWander": 0.02,
+        "upwardTendency": 0.14
+      },
+      "wind": {
+        "dampingRatio": 0.12,
+        "gustSpeed": 6.0,
+        "gustStrength": 0.7,
+        "maxAngle": 0.3,
+        "maxFrequency": 3.5,
+        "response": 5.0,
+        "trunkFrequency": 0.45,
+        "turbulence": 0.35,
+        "windDirection": [
+          0.943801,
+          0.0,
+          0.33051437
+        ],
+        "windSpeed": 8.0
+      }
     }
-  ]
+  ],
+  "version": 4
 }

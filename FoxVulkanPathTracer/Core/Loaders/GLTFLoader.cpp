@@ -170,13 +170,504 @@ namespace Fox {
                 }
             }
 
+            namespace {
+                using Fox::Graphics::Geometry::SurfaceDetail;
+                using Fox::Graphics::Geometry::SurfaceDetailStats;
+                using Fox::Graphics::Geometry::SurfaceDetailer;
+
+                // An accessor's elements as floats, `components` each (floats, or integers: normalized ones to 0..1 / -1..1)
+                std::vector<float> ReadFloats(const tinygltf::Model& model, int index, int components) {
+                    std::vector<float> out;
+                    if (index < 0 || index >= static_cast<int>(model.accessors.size())) {
+                        return out;
+                    }
+                    const tinygltf::Accessor& accessor = model.accessors[index];
+                    out.assign(accessor.count * components, 0.0f);
+                    const int have = tinygltf::GetNumComponentsInType(static_cast<uint32_t>(accessor.type));
+                    const int size = tinygltf::GetComponentSizeInBytes(static_cast<uint32_t>(accessor.componentType));
+                    if (have <= 0 || size <= 0 || accessor.bufferView < 0 || accessor.bufferView >= static_cast<int>(model.bufferViews.size())) {
+                        return out;
+                    }
+                    const tinygltf::BufferView& view = model.bufferViews[accessor.bufferView];
+                    const auto& buffer = model.buffers[view.buffer].data;
+                    const size_t stride = view.byteStride ? view.byteStride : static_cast<size_t>(have) * size;
+                    const size_t start = view.byteOffset + accessor.byteOffset;
+                    const bool normalized = accessor.normalized;
+                    auto component = [&](const unsigned char* p) -> float {
+                        switch (accessor.componentType) {
+                        case TINYGLTF_COMPONENT_TYPE_FLOAT: { float f; std::memcpy(&f, p, 4); return f; }
+                        case TINYGLTF_COMPONENT_TYPE_BYTE: { const float v = static_cast<int8_t>(*p); return normalized ? std::max(v / 127.0f, -1.0f) : v; }
+                        case TINYGLTF_COMPONENT_TYPE_UNSIGNED_BYTE: { const float v = *p; return normalized ? v / 255.0f : v; }
+                        case TINYGLTF_COMPONENT_TYPE_SHORT: { int16_t v; std::memcpy(&v, p, 2); return normalized ? std::max(v / 32767.0f, -1.0f) : static_cast<float>(v); }
+                        case TINYGLTF_COMPONENT_TYPE_UNSIGNED_SHORT: { uint16_t v; std::memcpy(&v, p, 2); return normalized ? v / 65535.0f : static_cast<float>(v); }
+                        case TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT: { uint32_t v; std::memcpy(&v, p, 4); return static_cast<float>(v); }
+                        default: return 0.0f;
+                        }
+                    };
+                    for (size_t i = 0; i < accessor.count && start + i * stride + static_cast<size_t>(have) * size <= buffer.size(); i++) {
+                        for (int c = 0; c < std::min(have, components); c++) {
+                            out[i * components + c] = component(&buffer[start + i * stride + static_cast<size_t>(c) * size]);
+                        }
+                    }
+                    return out;
+                }
+
+                // A primitive's triangles (its index accessor, else its vertices in order)
+                std::vector<uint32_t> ReadIndexList(const tinygltf::Model& model, int index, size_t vertexCount) {
+                    std::vector<uint32_t> out;
+                    if (index < 0 || index >= static_cast<int>(model.accessors.size())) {
+                        out.resize(vertexCount);
+                        for (size_t i = 0; i < vertexCount; i++) out[i] = static_cast<uint32_t>(i);
+                        return out;
+                    }
+                    const tinygltf::Accessor& accessor = model.accessors[index];
+                    if (accessor.bufferView < 0 || accessor.bufferView >= static_cast<int>(model.bufferViews.size())) {
+                        return out;
+                    }
+                    const tinygltf::BufferView& view = model.bufferViews[accessor.bufferView];
+                    const auto& buffer = model.buffers[view.buffer].data;
+                    const int size = tinygltf::GetComponentSizeInBytes(static_cast<uint32_t>(accessor.componentType));
+                    const size_t stride = view.byteStride ? view.byteStride : static_cast<size_t>(size);
+                    const size_t start = view.byteOffset + accessor.byteOffset;
+                    out.reserve(accessor.count);
+                    for (size_t i = 0; i < accessor.count && start + i * stride + size <= buffer.size(); i++) {
+                        const unsigned char* p = &buffer[start + i * stride];
+                        uint32_t value = 0;
+                        if (size == 4) std::memcpy(&value, p, 4);
+                        else if (size == 2) { uint16_t v; std::memcpy(&v, p, 2); value = v; }
+                        else value = *p;
+                        out.push_back(value);
+                    }
+                    return out;
+                }
+
+                // New buffer views and accessors, at the end of the first buffer
+                struct BufferWriter {
+                    tinygltf::Model& model;
+
+                    int View(const void* data, size_t bytes, int target) {
+                        if (model.buffers.empty()) {
+                            model.buffers.emplace_back();
+                        }
+                        auto& out = model.buffers[0].data;
+                        while (out.size() % 4) out.push_back(0);
+                        tinygltf::BufferView view;
+                        view.buffer = 0;
+                        view.byteOffset = out.size();
+                        view.byteLength = bytes;
+                        view.target = target;
+                        const unsigned char* p = static_cast<const unsigned char*>(data);
+                        out.insert(out.end(), p, p + bytes);
+                        model.bufferViews.push_back(view);
+                        return static_cast<int>(model.bufferViews.size()) - 1;
+                    }
+
+                    int Accessor(const void* data, size_t count, int componentType, int type, size_t elementBytes, int target,
+                        const float* minimum = nullptr, const float* maximum = nullptr, int components = 0) {
+                        tinygltf::Accessor accessor;
+                        accessor.bufferView = View(data, count * elementBytes, target);
+                        accessor.byteOffset = 0;
+                        accessor.componentType = componentType;
+                        accessor.type = type;
+                        accessor.count = count;
+                        if (minimum && maximum) {
+                            accessor.minValues.assign(minimum, minimum + components);
+                            accessor.maxValues.assign(maximum, maximum + components);
+                        }
+                        model.accessors.push_back(accessor);
+                        return static_cast<int>(model.accessors.size()) - 1;
+                    }
+                };
+
+                // A primitive's vertices and triangles as new accessors (floats; uint32 indices)
+                void SetPrimitive(tinygltf::Model& model, tinygltf::Primitive& primitive, const std::vector<VertexData>& vertices, const std::vector<uint32_t>& indices) {
+                    std::vector<float> positions, normals, uvs, tangents;
+                    positions.reserve(vertices.size() * 3);
+                    normals.reserve(vertices.size() * 3);
+                    uvs.reserve(vertices.size() * 2);
+                    bool hasTangents = false;
+                    float minimum[3] = { FLT_MAX, FLT_MAX, FLT_MAX }, maximum[3] = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
+                    for (const VertexData& v : vertices) {
+                        for (int c = 0; c < 3; c++) {
+                            positions.push_back(v.position[c]);
+                            normals.push_back(v.normal[c]);
+                            minimum[c] = std::min(minimum[c], v.position[c]);
+                            maximum[c] = std::max(maximum[c], v.position[c]);
+                        }
+                        uvs.push_back(v.texCoord[0]);
+                        uvs.push_back(v.texCoord[1]);
+                        hasTangents = hasTangents || v.tangent[3] != 0.0f;
+                    }
+                    if (hasTangents) {
+                        tangents.reserve(vertices.size() * 4);
+                        for (const VertexData& v : vertices) {
+                            tangents.insert(tangents.end(), { v.tangent[0], v.tangent[1], v.tangent[2], v.tangent[3] < 0.0f ? -1.0f : 1.0f });
+                        }
+                    }
+                    BufferWriter writer{ model };
+                    primitive.attributes.clear();
+                    primitive.attributes["POSITION"] = writer.Accessor(positions.data(), vertices.size(), TINYGLTF_COMPONENT_TYPE_FLOAT, TINYGLTF_TYPE_VEC3, 12,
+                        TINYGLTF_TARGET_ARRAY_BUFFER, minimum, maximum, 3);
+                    primitive.attributes["NORMAL"] = writer.Accessor(normals.data(), vertices.size(), TINYGLTF_COMPONENT_TYPE_FLOAT, TINYGLTF_TYPE_VEC3, 12, TINYGLTF_TARGET_ARRAY_BUFFER);
+                    primitive.attributes["TEXCOORD_0"] = writer.Accessor(uvs.data(), vertices.size(), TINYGLTF_COMPONENT_TYPE_FLOAT, TINYGLTF_TYPE_VEC2, 8, TINYGLTF_TARGET_ARRAY_BUFFER);
+                    if (hasTangents) {
+                        primitive.attributes["TANGENT"] = writer.Accessor(tangents.data(), vertices.size(), TINYGLTF_COMPONENT_TYPE_FLOAT, TINYGLTF_TYPE_VEC4, 16, TINYGLTF_TARGET_ARRAY_BUFFER);
+                    }
+                    primitive.indices = writer.Accessor(indices.data(), indices.size(), TINYGLTF_COMPONENT_TYPE_UNSIGNED_INT, TINYGLTF_TYPE_SCALAR, 4, TINYGLTF_TARGET_ELEMENT_ARRAY_BUFFER);
+                    primitive.mode = TINYGLTF_MODE_TRIANGLES;
+                }
+
+                // Subdivides and displaces every mesh of a file in place (each glTF mesh once, however many nodes use
+                // it). imageOf: an image of the file, decoded (for heights from its normal maps).
+                SurfaceDetailStats DetailModel(tinygltf::Model& model, const SurfaceDetail& detail, const std::function<const TextureData*(int image)>& imageOf) {
+                    SurfaceDetailer detailer(detail);
+                    auto eligible = [](const tinygltf::Primitive& primitive) {
+                        return (primitive.mode == TINYGLTF_MODE_TRIANGLES || primitive.mode == -1) && primitive.attributes.count("POSITION")
+                            && !primitive.attributes.count("JOINTS_0") && primitive.targets.empty();
+                    };
+                    size_t total = 0;
+                    for (const tinygltf::Mesh& mesh : model.meshes) {
+                        for (const tinygltf::Primitive& primitive : mesh.primitives) {
+                            if (!eligible(primitive)) continue;
+                            const int counted = primitive.indices >= 0 ? primitive.indices : primitive.attributes.at("POSITION");
+                            if (counted >= 0 && counted < static_cast<int>(model.accessors.size())) total += model.accessors[counted].count / 3;
+                        }
+                    }
+                    detailer.PlanFor(total);
+
+                    for (tinygltf::Mesh& mesh : model.meshes) {
+                        for (tinygltf::Primitive& primitive : mesh.primitives) {
+                            if (!eligible(primitive)) {
+                                continue;
+                            }
+                            const int position = primitive.attributes.at("POSITION");
+                            if (position < 0 || position >= static_cast<int>(model.accessors.size())) {
+                                continue;
+                            }
+                            const size_t count = model.accessors[position].count;
+                            auto attribute = [&](const char* name, int components) {
+                                auto it = primitive.attributes.find(name);
+                                return it == primitive.attributes.end() ? std::vector<float>() : ReadFloats(model, it->second, components);
+                            };
+                            const std::vector<float> positions = ReadFloats(model, position, 3);
+                            const std::vector<float> normals = attribute("NORMAL", 3), uvs = attribute("TEXCOORD_0", 2), tangents = attribute("TANGENT", 4);
+                            std::vector<VertexData> vertices(count);
+                            for (size_t i = 0; i < count; i++) {
+                                VertexData& v = vertices[i];
+                                for (int c = 0; c < 3; c++) {
+                                    v.position[c] = positions[i * 3 + c];
+                                    if (!normals.empty()) v.normal[c] = normals[i * 3 + c];
+                                }
+                                if (!uvs.empty()) { v.texCoord[0] = uvs[i * 2]; v.texCoord[1] = uvs[i * 2 + 1]; }
+                                if (!tangents.empty()) for (int c = 0; c < 4; c++) v.tangent[c] = tangents[i * 4 + c];
+                            }
+                            std::vector<uint32_t> indices = ReadIndexList(model, primitive.indices, count);
+
+                            // Its material's normal map (heights from it when the detail has no height map) and tiling
+                            int normalImage = -1;
+                            float normalScale = 1.0f;
+                            float uvScale[2] = { 1.0f, 1.0f };
+                            if (primitive.material >= 0 && primitive.material < static_cast<int>(model.materials.size())) {
+                                const tinygltf::Material& material = model.materials[primitive.material];
+                                const int texture = material.normalTexture.index;
+                                if (texture >= 0 && texture < static_cast<int>(model.textures.size())) {
+                                    const int source = model.textures[texture].source;
+                                    if (source >= 0 && source < static_cast<int>(model.images.size())) {
+                                        normalImage = source;
+                                        normalScale = static_cast<float>(material.normalTexture.scale);
+                                    }
+                                }
+                                const auto& baseColor = material.pbrMetallicRoughness.baseColorTexture.extensions;
+                                auto transform = baseColor.find("KHR_texture_transform");
+                                if (transform != baseColor.end() && transform->second.Has("scale") && transform->second.Get("scale").ArrayLen() == 2) {
+                                    uvScale[0] = static_cast<float>(transform->second.Get("scale").Get(0).GetNumberAsDouble());
+                                    uvScale[1] = static_cast<float>(transform->second.Get("scale").Get(1).GetNumberAsDouble());
+                                }
+                            }
+                            std::function<const TextureData*()> normalMap;
+                            if (normalImage >= 0) {
+                                normalMap = [&imageOf, normalImage]() { return imageOf(normalImage); };
+                            }
+                            detailer.Apply(vertices, indices, normalImage, normalMap, normalScale, uvScale);
+                            SetPrimitive(model, primitive, vertices, indices);
+                        }
+                    }
+                    return detailer.Stats();
+                }
+
+                // Only what the file still uses, in one buffer (the .glb's binary chunk): replaced geometry is dropped,
+                // separate .bin files are merged
+                void CompactBuffers(tinygltf::Model& model) {
+                    std::vector<char> accessorUsed(model.accessors.size(), 0);
+                    auto use = [&](int accessor) { if (accessor >= 0 && accessor < static_cast<int>(accessorUsed.size())) accessorUsed[accessor] = 1; };
+                    for (const tinygltf::Mesh& mesh : model.meshes) {
+                        for (const tinygltf::Primitive& primitive : mesh.primitives) {
+                            for (const auto& attribute : primitive.attributes) use(attribute.second);
+                            use(primitive.indices);
+                            for (const auto& target : primitive.targets) for (const auto& attribute : target) use(attribute.second);
+                        }
+                    }
+                    for (const tinygltf::Skin& skin : model.skins) use(skin.inverseBindMatrices);
+                    for (const tinygltf::Animation& animation : model.animations) {
+                        for (const tinygltf::AnimationSampler& sampler : animation.samplers) { use(sampler.input); use(sampler.output); }
+                    }
+
+                    std::vector<char> viewUsed(model.bufferViews.size(), 0);
+                    auto useView = [&](int view) { if (view >= 0 && view < static_cast<int>(viewUsed.size())) viewUsed[view] = 1; };
+                    for (size_t a = 0; a < model.accessors.size(); a++) {
+                        if (!accessorUsed[a]) continue;
+                        useView(model.accessors[a].bufferView);
+                        if (model.accessors[a].sparse.isSparse) {
+                            useView(model.accessors[a].sparse.indices.bufferView);
+                            useView(model.accessors[a].sparse.values.bufferView);
+                        }
+                    }
+                    for (const tinygltf::Image& image : model.images) useView(image.bufferView);
+
+                    tinygltf::Buffer merged;
+                    std::vector<tinygltf::BufferView> views;
+                    std::vector<int> viewMap(model.bufferViews.size(), -1);
+                    for (size_t v = 0; v < model.bufferViews.size(); v++) {
+                        const tinygltf::BufferView& view = model.bufferViews[v];
+                        if (!viewUsed[v] || view.buffer < 0 || view.buffer >= static_cast<int>(model.buffers.size())) continue;
+                        const auto& source = model.buffers[view.buffer].data;
+                        if (view.byteOffset + view.byteLength > source.size()) continue;
+                        while (merged.data.size() % 4) merged.data.push_back(0);
+                        tinygltf::BufferView copy = view;
+                        copy.buffer = 0;
+                        copy.byteOffset = merged.data.size();
+                        merged.data.insert(merged.data.end(), source.begin() + view.byteOffset, source.begin() + view.byteOffset + view.byteLength);
+                        viewMap[v] = static_cast<int>(views.size());
+                        views.push_back(copy);
+                    }
+                    auto mapView = [&](int view) { return view >= 0 && view < static_cast<int>(viewMap.size()) ? viewMap[view] : -1; };
+
+                    std::vector<tinygltf::Accessor> accessors;
+                    std::vector<int> accessorMap(model.accessors.size(), -1);
+                    for (size_t a = 0; a < model.accessors.size(); a++) {
+                        if (!accessorUsed[a]) continue;
+                        tinygltf::Accessor copy = model.accessors[a];
+                        copy.bufferView = mapView(copy.bufferView);
+                        if (copy.sparse.isSparse) {
+                            copy.sparse.indices.bufferView = mapView(copy.sparse.indices.bufferView);
+                            copy.sparse.values.bufferView = mapView(copy.sparse.values.bufferView);
+                        }
+                        accessorMap[a] = static_cast<int>(accessors.size());
+                        accessors.push_back(copy);
+                    }
+                    auto mapAccessor = [&](int accessor) { return accessor >= 0 && accessor < static_cast<int>(accessorMap.size()) ? accessorMap[accessor] : -1; };
+                    for (tinygltf::Mesh& mesh : model.meshes) {
+                        for (tinygltf::Primitive& primitive : mesh.primitives) {
+                            for (auto& attribute : primitive.attributes) attribute.second = mapAccessor(attribute.second);
+                            primitive.indices = mapAccessor(primitive.indices);
+                            for (auto& target : primitive.targets) for (auto& attribute : target) attribute.second = mapAccessor(attribute.second);
+                        }
+                    }
+                    for (tinygltf::Skin& skin : model.skins) skin.inverseBindMatrices = mapAccessor(skin.inverseBindMatrices);
+                    for (tinygltf::Animation& animation : model.animations) {
+                        for (tinygltf::AnimationSampler& sampler : animation.samplers) {
+                            sampler.input = mapAccessor(sampler.input);
+                            sampler.output = mapAccessor(sampler.output);
+                        }
+                    }
+                    for (tinygltf::Image& image : model.images) image.bufferView = mapView(image.bufferView);
+
+                    model.accessors = std::move(accessors);
+                    model.bufferViews = std::move(views);
+                    model.buffers.clear();
+                    model.buffers.push_back(std::move(merged));
+                }
+
+                bool KeepImagesAsTheyAre(const std::string*, const std::string*, tinygltf::Image*, bool, void*) {
+                    return true;
+                }
+
+                // Writes a .glb: the file's JSON and its one buffer as the binary chunk (this tinygltf would write the
+                // buffer into the JSON as base64)
+                bool WriteGlb(tinygltf::Model& model, const std::string& destination, std::string& error) {
+                    CompactBuffers(model);
+                    std::vector<unsigned char> binary = std::move(model.buffers[0].data);
+                    model.buffers[0] = tinygltf::Buffer{};
+
+                    tinygltf::TinyGLTF writer;
+                    writer.SetImageWriter(KeepImagesAsTheyAre, nullptr);
+                    std::stringstream stream;
+                    writer.WriteGltfSceneToStream(&model, stream, false, false);
+                    nlohmann::json document;
+                    try {
+                        document = nlohmann::json::parse(stream.str());
+                    }
+                    catch (const std::exception& e) {
+                        error = std::string("could not write the file's JSON: ") + e.what();
+                        return false;
+                    }
+                    document["buffers"] = nlohmann::json::array({ { { "byteLength", binary.size() } } });
+                    std::string text = document.dump();
+                    while (text.size() % 4) text.push_back(' ');
+                    while (binary.size() % 4) binary.push_back(0);
+
+                    std::error_code ignored;
+                    const std::filesystem::path path(destination);
+                    if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path(), ignored);
+                    std::ofstream file(path, std::ios::binary);
+                    if (!file) {
+                        error = "cannot write " + destination;
+                        return false;
+                    }
+                    auto word = [&](uint32_t value) { file.write(reinterpret_cast<const char*>(&value), 4); };
+                    file.write("glTF", 4);
+                    word(2);
+                    word(static_cast<uint32_t>(12 + 8 + text.size() + 8 + binary.size()));
+                    word(static_cast<uint32_t>(text.size()));
+                    word(0x4E4F534Au); // JSON
+                    file.write(text.data(), static_cast<std::streamsize>(text.size()));
+                    word(static_cast<uint32_t>(binary.size()));
+                    word(0x004E4942u); // BIN
+                    file.write(reinterpret_cast<const char*>(binary.data()), static_cast<std::streamsize>(binary.size()));
+                    if (!file) {
+                        error = "could not write " + destination;
+                        return false;
+                    }
+                    return true;
+                }
+
+                std::string MimeOf(const std::vector<unsigned char>& bytes, const std::string& fallback) {
+                    if (bytes.size() > 4 && bytes[0] == 0x89 && bytes[1] == 'P') return "image/png";
+                    if (bytes.size() > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8) return "image/jpeg";
+                    return fallback.empty() ? "image/png" : fallback;
+                }
+            }
+
+            bool GLTFLoader::BakeSurfaceDetail(const std::string& source, const std::string& destination,
+                const SurfaceDetail& detail, std::string& error, SurfaceDetailStats* stats) {
+                tinygltf::Model model;
+                tinygltf::TinyGLTF loader;
+                std::string err, warn;
+                std::vector<EncodedImage> encoded;
+                loader.SetImageLoader(KeepEncoded, &encoded);
+                const std::string file = Fox::Core::Project::Resolve(source);
+                const bool isBinary = file.size() >= 4 && file.compare(file.size() - 4, 4, ".glb") == 0;
+                const bool loaded = isBinary ? loader.LoadBinaryFromFile(&model, &err, &warn, file) : loader.LoadASCIIFromFile(&model, &err, &warn, file);
+                if (!loaded) {
+                    error = "cannot read " + source + (err.empty() ? "" : ": " + err);
+                    return false;
+                }
+                for (const std::string& required : model.extensionsRequired) {
+                    if (required == "KHR_draco_mesh_compression" || required == "EXT_meshopt_compression") {
+                        error = source + " has compressed meshes (" + required + "): they cannot be baked";
+                        return false;
+                    }
+                }
+
+                // Images in files of their own (a .gltf's) or in data URIs: into the new file
+                BufferWriter writer{ model };
+                for (size_t i = 0; i < model.images.size(); i++) {
+                    tinygltf::Image& image = model.images[i];
+                    if (image.bufferView >= 0 || i >= encoded.size() || encoded[i].bytes.empty()) {
+                        continue;
+                    }
+                    image.bufferView = writer.View(encoded[i].bytes.data(), encoded[i].bytes.size(), 0);
+                    image.mimeType = MimeOf(encoded[i].bytes, image.mimeType);
+                    image.uri.clear();
+                }
+
+                std::unordered_map<int, TextureData> decoded;
+                const SurfaceDetailStats result = DetailModel(model, detail, [&](int image) -> const TextureData* {
+                    TextureData& texture = decoded[image];
+                    if (texture.pixelData.empty() && image >= 0 && image < static_cast<int>(encoded.size()) && !encoded[image].bytes.empty()) {
+                        int width = 0, height = 0, channels = 0;
+                        if (stbi_uc* pixels = stbi_load_from_memory(encoded[image].bytes.data(), static_cast<int>(encoded[image].bytes.size()), &width, &height, &channels, 4)) {
+                            texture.pixelData.assign(pixels, pixels + static_cast<size_t>(width) * height * 4);
+                            texture.width = width;
+                            texture.height = height;
+                            texture.componentCount = 4;
+                            texture.srgb = false;
+                            stbi_image_free(pixels);
+                        }
+                    }
+                    return texture.pixelData.empty() ? nullptr : &texture;
+                });
+                if (stats) {
+                    *stats = result;
+                }
+                return WriteGlb(model, destination, error);
+            }
+
+            bool GLTFLoader::WriteMeshFile(const std::string& destination, const std::vector<VertexData>& vertices,
+                const std::vector<uint32_t>& indices, const MaterialData& material, const std::string& emissiveImage, std::string& error) {
+                tinygltf::Model model;
+                model.asset.version = "2.0";
+                model.asset.generator = "Fox Engine";
+                model.buffers.emplace_back();
+
+                tinygltf::Material out;
+                out.name = material.name.empty() ? "Material" : material.name;
+                out.pbrMetallicRoughness.baseColorFactor.assign(material.baseColorFactor, material.baseColorFactor + 4);
+                out.pbrMetallicRoughness.roughnessFactor = material.roughnessFactor;
+                out.pbrMetallicRoughness.metallicFactor = material.metallicFactor;
+                out.emissiveFactor.assign(material.emissiveFactor, material.emissiveFactor + 3);
+                auto extension = [&](const char* name, tinygltf::Value::Object values) {
+                    out.extensions[name] = tinygltf::Value(std::move(values));
+                    model.extensionsUsed.push_back(name);
+                };
+                if (material.emissiveStrength != 1.0f) {
+                    extension("KHR_materials_emissive_strength", { { "emissiveStrength", tinygltf::Value(static_cast<double>(material.emissiveStrength)) } });
+                }
+                if (material.transmissionFactor > 0.0f) {
+                    extension("KHR_materials_transmission", { { "transmissionFactor", tinygltf::Value(static_cast<double>(material.transmissionFactor)) } });
+                    extension("KHR_materials_ior", { { "ior", tinygltf::Value(static_cast<double>(material.ior)) } });
+                    tinygltf::Value::Object volume{ { "thicknessFactor", tinygltf::Value(static_cast<double>(std::max(material.thicknessFactor, 1.0f))) } };
+                    if (material.attenuationDistance > 0.0f) {
+                        volume["attenuationDistance"] = tinygltf::Value(static_cast<double>(material.attenuationDistance));
+                        volume["attenuationColor"] = tinygltf::Value(tinygltf::Value::Array{ tinygltf::Value(static_cast<double>(material.attenuationColor[0])),
+                            tinygltf::Value(static_cast<double>(material.attenuationColor[1])), tinygltf::Value(static_cast<double>(material.attenuationColor[2])) });
+                    }
+                    extension("KHR_materials_volume", std::move(volume));
+                }
+                if (!emissiveImage.empty()) {
+                    std::ifstream image(Fox::Core::Project::Resolve(emissiveImage), std::ios::binary);
+                    const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(image)), std::istreambuf_iterator<char>());
+                    if (!bytes.empty()) {
+                        BufferWriter writer{ model };
+                        tinygltf::Image gltfImage;
+                        gltfImage.bufferView = writer.View(bytes.data(), bytes.size(), 0);
+                        gltfImage.mimeType = MimeOf(bytes, "image/png");
+                        model.images.push_back(gltfImage);
+                        tinygltf::Texture texture;
+                        texture.source = 0;
+                        model.textures.push_back(texture);
+                        out.emissiveTexture.index = 0;
+                    }
+                }
+                model.materials.push_back(out);
+
+                tinygltf::Mesh mesh;
+                mesh.name = std::filesystem::path(destination).stem().string();
+                tinygltf::Primitive primitive;
+                primitive.material = 0;
+                SetPrimitive(model, primitive, vertices, indices);
+                mesh.primitives.push_back(primitive);
+                model.meshes.push_back(mesh);
+                tinygltf::Node node;
+                node.mesh = 0;
+                node.name = mesh.name;
+                model.nodes.push_back(node);
+                tinygltf::Scene scene;
+                scene.nodes.push_back(0);
+                model.scenes.push_back(scene);
+                model.defaultScene = 0;
+                return WriteGlb(model, destination, error);
+            }
+
             bool GLTFLoader::LoadGLTFBinaryFile(const std::string& filename,
                 std::vector<VertexData>& outVertices, std::vector<uint32_t>& outIndices,
                 std::vector<MaterialData>& outMaterials, std::vector<TextureData>& outTextures,
                 std::vector<LightData>& outLights, std::vector<CameraData>& outCameras,
                 std::vector<Fox::Graphics::Vulkan::RayTracing::RayTracingInstance>& outInstances,
                 std::vector<SubmeshData>& outSubmeshes,
-                SkinData* outSkin
+                SkinData* outSkin,
+                const SurfaceDetail* detail,
+                SurfaceDetailStats* detailStats
             )
             {
                 tinygltf::Model model;
@@ -202,6 +693,28 @@ namespace Fox {
                         std::cerr << "Failed to load glTF file " << filename << ": " << err << "\n";
                         return false;
                     }
+
+                // Surface detail: the file's meshes subdivided and displaced before they are read
+                if (detail && detail->Active()) {
+                    std::unordered_map<int, TextureData> decoded;
+                    const SurfaceDetailStats stats = DetailModel(model, *detail, [&](int image) -> const TextureData* {
+                        if (image < 0 || image >= static_cast<int>(model.images.size()) || model.images[image].image.empty()) {
+                            return nullptr;
+                        }
+                        TextureData& texture = decoded[image];
+                        if (texture.pixelData.empty()) {
+                            const tinygltf::Image& source = model.images[image];
+                            texture = TextureData{ source.image, source.width, source.height, source.component };
+                            texture.srgb = false;
+                        }
+                        return &texture;
+                    });
+                    if (detailStats) {
+                        *detailStats = stats;
+                    }
+                    std::cout << "Surface detail (" << filename << "): " << stats.trianglesBefore << " -> " << stats.trianglesAfter
+                        << " triangles, " << stats.iterations << " subdivisions" << (stats.problem.empty() ? "" : "; " + stats.problem) << "\n";
+                }
 
                 std::vector<int> gltfImageMap(model.images.size(), -1);
                 double identityMatrix[16] = { 1,0,0,0,  0,1,0,0,  0,0,1,0,  0,0,0,1 };

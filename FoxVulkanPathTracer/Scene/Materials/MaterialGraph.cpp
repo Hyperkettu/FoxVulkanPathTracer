@@ -392,7 +392,9 @@ namespace Fox {
 						error = "Node ids must be unique and above 0 (" + std::to_string(node.id) + ")";
 						return false;
 					}
-					for (const auto& [name, value] : n.value("values", json::object()).items()) {
+					// Kept in a variable: items() of a temporary would outlive it (the loop then reads freed memory)
+					const json values = n.value("values", json::object());
+					for (const auto& [name, value] : values.items()) {
 						NodeValue v;
 						const SettingDef* setting = FindSetting(*type, name);
 						if (!setting && !FindPin(type->inputs, name)) {

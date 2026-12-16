@@ -558,6 +558,449 @@ namespace Fox {
 				}
 			}
 
+			// ----------------------------------------------------------------------------------
+			// Surface detail: subdivision, smoothing and displacement of one mesh at a time
+			// ----------------------------------------------------------------------------------
+
+			namespace {
+
+				glm::vec3 Vec3Of(const float* v) { return glm::vec3(v[0], v[1], v[2]); }
+				void Store3(float* to, const glm::vec3& v) { to[0] = v.x; to[1] = v.y; to[2] = v.z; }
+
+				// Copies of one position (models repeat a vertex along UV seams and hard edges) as one group each.
+				// Copies are exact (midpoints of copies are computed the same way), so rounding to 0.01 mm joins them.
+				uint32_t WeldPositions(const std::vector<VertexData>& vertices, std::vector<uint32_t>& groupOf) {
+					struct Key {
+						int64_t x, y, z;
+						bool operator==(const Key& other) const { return x == other.x && y == other.y && z == other.z; }
+					};
+					struct Hash {
+						size_t operator()(const Key& key) const {
+							return static_cast<size_t>(key.x * 73856093ll) ^ static_cast<size_t>(key.y * 19349663ll) ^ static_cast<size_t>(key.z * 83492791ll);
+						}
+					};
+					std::unordered_map<Key, uint32_t, Hash> groups;
+					groups.reserve(vertices.size());
+					groupOf.resize(vertices.size());
+					for (size_t i = 0; i < vertices.size(); i++) {
+						const Key key{ std::llround(vertices[i].position[0] * 1e5), std::llround(vertices[i].position[1] * 1e5), std::llround(vertices[i].position[2] * 1e5) };
+						groupOf[i] = groups.emplace(key, static_cast<uint32_t>(groups.size())).first->second;
+					}
+					return static_cast<uint32_t>(groups.size());
+				}
+
+				// The direction a group moves along and rounds about: its copies' normals averaged
+				std::vector<glm::vec3> GroupNormals(const std::vector<VertexData>& vertices, const std::vector<uint32_t>& groupOf, uint32_t groups) {
+					std::vector<glm::vec3> normals(groups, glm::vec3(0.0f));
+					for (size_t i = 0; i < vertices.size(); i++) {
+						const glm::vec3 n = Vec3Of(vertices[i].normal);
+						const float length = glm::length(n);
+						if (length > 1e-8f) {
+							normals[groupOf[i]] += n / length;
+						}
+					}
+					for (glm::vec3& n : normals) {
+						const float length = glm::length(n);
+						n = length > 1e-8f ? n / length : glm::vec3(0.0f);
+					}
+					return normals;
+				}
+
+				// Normals for vertices that have none (a file without them): their triangles' (area weighted)
+				void FillMissingNormals(std::vector<VertexData>& vertices, const std::vector<uint32_t>& indices) {
+					std::vector<char> missing(vertices.size(), 0);
+					bool any = false;
+					for (size_t i = 0; i < vertices.size(); i++) {
+						if (glm::length(Vec3Of(vertices[i].normal)) < 1e-6f) {
+							missing[i] = 1;
+							any = true;
+						}
+					}
+					if (!any) {
+						return;
+					}
+					std::vector<glm::vec3> sums(vertices.size(), glm::vec3(0.0f));
+					for (size_t t = 0; t + 2 < indices.size(); t += 3) {
+						const glm::vec3 a = Vec3Of(vertices[indices[t]].position), b = Vec3Of(vertices[indices[t + 1]].position), c = Vec3Of(vertices[indices[t + 2]].position);
+						const glm::vec3 face = glm::cross(b - a, c - a);
+						for (int k = 0; k < 3; k++) sums[indices[t + k]] += face;
+					}
+					for (size_t i = 0; i < vertices.size(); i++) {
+						if (missing[i] && glm::length(sums[i]) > 1e-12f) {
+							Store3(vertices[i].normal, glm::normalize(sums[i]));
+						}
+					}
+				}
+
+				// Every triangle into four. Midpoints are shared by the triangles of an edge (by vertex index);
+				// copies of an edge get identical midpoints, as (a + b) does not depend on the order. smoothing blends
+				// towards Loop subdivision (Loop 1987), worked out on the positions (copies along seams and hard edges
+				// count as one), so it rounds a surface off as a subdivision surface does, without bulging past it:
+				// new points weigh in the far corners of an edge's two triangles, old points move towards their
+				// neighbours. An edge of a single triangle keeps its line (it only rounds along itself).
+				void SubdivideOnce(std::vector<VertexData>& vertices, std::vector<uint32_t>& indices, float smoothing) {
+					std::vector<uint32_t> groupOf;
+					std::vector<glm::vec3> groupNormal;
+					struct EdgeInfo {
+						uint32_t count = 0;
+						uint32_t opposite[2] = { 0, 0 };
+					};
+					std::unordered_map<uint64_t, EdgeInfo> groupEdges;
+					std::vector<glm::vec3> groupPosition, smoothedGroup;
+					const size_t originalCount = vertices.size();
+					auto edgeKey = [](uint32_t a, uint32_t b) { return (static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b); };
+					if (smoothing > 0.0f) {
+						const uint32_t groups = WeldPositions(vertices, groupOf);
+						groupNormal = GroupNormals(vertices, groupOf, groups);
+						groupPosition.assign(groups, glm::vec3(0.0f));
+						for (size_t i = 0; i < vertices.size(); i++) groupPosition[groupOf[i]] = Vec3Of(vertices[i].position);
+
+						// The edges between positions, with the far corner of each of their triangles
+						groupEdges.reserve(indices.size());
+						for (size_t t = 0; t + 2 < indices.size(); t += 3) {
+							for (int k = 0; k < 3; k++) {
+								const uint32_t a = groupOf[indices[t + k]], b = groupOf[indices[t + (k + 1) % 3]], c = groupOf[indices[t + (k + 2) % 3]];
+								if (a == b) continue;
+								EdgeInfo& edge = groupEdges[edgeKey(a, b)];
+								if (edge.count < 2) edge.opposite[edge.count] = c;
+								edge.count++;
+							}
+						}
+						// Where the old points go: towards their neighbours (on an open edge, along it; a corner stays)
+						std::vector<glm::vec3> neighbourSum(groups, glm::vec3(0.0f)), borderSum(groups, glm::vec3(0.0f));
+						std::vector<uint32_t> valence(groups, 0), borderCount(groups, 0);
+						std::vector<char> onBorder(groups, 0);
+						for (const auto& [key, edge] : groupEdges) {
+							const uint32_t a = static_cast<uint32_t>(key >> 32), b = static_cast<uint32_t>(key & 0xFFFFFFFFull);
+							neighbourSum[a] += groupPosition[b];
+							neighbourSum[b] += groupPosition[a];
+							valence[a]++;
+							valence[b]++;
+							if (edge.count != 2) {
+								onBorder[a] = onBorder[b] = 1;
+								borderSum[a] += groupPosition[b];
+								borderSum[b] += groupPosition[a];
+								borderCount[a]++;
+								borderCount[b]++;
+							}
+						}
+						smoothedGroup = groupPosition;
+						for (uint32_t g = 0; g < groups; g++) {
+							if (onBorder[g]) {
+								if (borderCount[g] == 2) smoothedGroup[g] = groupPosition[g] * 0.75f + borderSum[g] * 0.125f;
+							}
+							else if (valence[g] >= 3) {
+								const float n = static_cast<float>(valence[g]);
+								const float beta = valence[g] == 3 ? 3.0f / 16.0f : 3.0f / (8.0f * n);
+								smoothedGroup[g] = groupPosition[g] * (1.0f - n * beta) + neighbourSum[g] * beta;
+							}
+						}
+						// Rounded edges shade round: the copies' normals lean towards their average as much as it rounds
+						for (size_t i = 0; i < vertices.size(); i++) {
+							const glm::vec3 own = Vec3Of(vertices[i].normal);
+							const glm::vec3 shared = groupNormal[groupOf[i]];
+							if (glm::length(own) > 1e-8f && glm::length(shared) > 1e-8f) {
+								const glm::vec3 blended = glm::normalize(own) * (1.0f - smoothing) + shared * smoothing;
+								if (glm::length(blended) > 1e-8f) Store3(vertices[i].normal, glm::normalize(blended));
+							}
+						}
+					}
+
+					std::unordered_map<uint64_t, uint32_t> midpoints;
+					midpoints.reserve(indices.size());
+					vertices.reserve(vertices.size() + indices.size() / 2 + 16);
+					auto midpoint = [&](uint32_t a, uint32_t b) -> uint32_t {
+						const uint64_t key = (static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b);
+						if (auto found = midpoints.find(key); found != midpoints.end()) {
+							return found->second;
+						}
+						const VertexData va = vertices[a], vb = vertices[b]; // Copies: push_back below may reallocate
+						const glm::vec3 pa = Vec3Of(va.position), pb = Vec3Of(vb.position);
+						glm::vec3 p = (pa + pb) * 0.5f;
+						if (smoothing > 0.0f) {
+							const uint32_t ga = groupOf[a], gb = groupOf[b];
+							glm::vec3 loop = smoothedGroup[ga]; // An edge within one position (a pole): stays on it
+							if (ga != gb) {
+								const EdgeInfo& edge = groupEdges.at(edgeKey(ga, gb));
+								const glm::vec3 A = groupPosition[std::min(ga, gb)], B = groupPosition[std::max(ga, gb)];
+								loop = edge.count == 2
+									? (A + B) * 0.375f + (groupPosition[edge.opposite[0]] + groupPosition[edge.opposite[1]]) * 0.125f
+									: (A + B) * 0.5f;
+							}
+							p += (loop - p) * smoothing;
+						}
+						VertexData m{};
+						Store3(m.position, p);
+						glm::vec3 n = Vec3Of(va.normal) + Vec3Of(vb.normal);
+						if (glm::length(n) > 1e-8f) n = glm::normalize(n);
+						Store3(m.normal, n);
+						m.texCoord[0] = (va.texCoord[0] + vb.texCoord[0]) * 0.5f;
+						m.texCoord[1] = (va.texCoord[1] + vb.texCoord[1]) * 0.5f;
+						for (int i = 0; i < 3; i++) m.tangent[i] = (va.tangent[i] + vb.tangent[i]) * 0.5f;
+						m.tangent[3] = va.tangent[3] != 0.0f ? va.tangent[3] : vb.tangent[3];
+						const uint32_t index = static_cast<uint32_t>(vertices.size());
+						vertices.push_back(m);
+						midpoints.emplace(key, index);
+						return index;
+					};
+
+					std::vector<uint32_t> out;
+					out.reserve(indices.size() * 4);
+					for (size_t t = 0; t + 2 < indices.size(); t += 3) {
+						const uint32_t a = indices[t], b = indices[t + 1], c = indices[t + 2];
+						const uint32_t ab = midpoint(a, b), bc = midpoint(b, c), ca = midpoint(c, a);
+						out.insert(out.end(), { a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca });
+					}
+					indices.swap(out);
+
+					// The old points move last (the new ones were placed from where they were)
+					if (smoothing > 0.0f) {
+						for (size_t i = 0; i < originalCount; i++) {
+							const glm::vec3 p = Vec3Of(vertices[i].position);
+							Store3(vertices[i].position, p + (smoothedGroup[groupOf[i]] - p) * smoothing);
+						}
+					}
+				}
+
+				// Groups on the edge of the surface: an edge (between groups) only one triangle has. They stay where
+				// they are, so the surface stays joined to what it meets (another part of the model)
+				std::vector<char> BorderGroups(const std::vector<uint32_t>& indices, const std::vector<uint32_t>& groupOf, uint32_t groups) {
+					std::vector<uint64_t> edges;
+					edges.reserve(indices.size());
+					for (size_t t = 0; t + 2 < indices.size(); t += 3) {
+						for (int k = 0; k < 3; k++) {
+							const uint32_t a = groupOf[indices[t + k]], b = groupOf[indices[t + (k + 1) % 3]];
+							if (a != b) edges.push_back((static_cast<uint64_t>(std::min(a, b)) << 32) | std::max(a, b));
+						}
+					}
+					std::sort(edges.data(), edges.data() + edges.size());
+					std::vector<char> border(groups, 0);
+					for (size_t i = 0; i < edges.size();) {
+						size_t end = i + 1;
+						while (end < edges.size() && edges[end] == edges[i]) end++;
+						if (end - i == 1) {
+							border[static_cast<uint32_t>(edges[i] >> 32)] = 1;
+							border[static_cast<uint32_t>(edges[i] & 0xFFFFFFFFull)] = 1;
+						}
+						i = end;
+					}
+					return border;
+				}
+
+				// Normals of the displaced surface: its triangles' (area weighted), shared between the copies of a
+				// position whose normals were alike (a UV seam), kept apart where they differed (a hard edge)
+				void RecomputeNormals(std::vector<VertexData>& vertices, const std::vector<uint32_t>& indices,
+					const std::vector<uint32_t>& groupOf, uint32_t groups, const std::vector<glm::vec3>& before) {
+					std::vector<glm::vec3> faceSum(vertices.size(), glm::vec3(0.0f));
+					for (size_t t = 0; t + 2 < indices.size(); t += 3) {
+						const glm::vec3 a = Vec3Of(vertices[indices[t]].position), b = Vec3Of(vertices[indices[t + 1]].position), c = Vec3Of(vertices[indices[t + 2]].position);
+						const glm::vec3 face = glm::cross(b - a, c - a);
+						for (int k = 0; k < 3; k++) faceSum[indices[t + k]] += face;
+					}
+					// The members of each group, by counting sort
+					std::vector<uint32_t> start(groups + 1, 0), members(vertices.size());
+					for (uint32_t g : groupOf) start[g + 1]++;
+					for (uint32_t g = 0; g < groups; g++) start[g + 1] += start[g];
+					std::vector<uint32_t> fill(start.begin(), start.end() - 1);
+					for (uint32_t i = 0; i < vertices.size(); i++) members[fill[groupOf[i]]++] = i;
+
+					for (uint32_t i = 0; i < vertices.size(); i++) {
+						const uint32_t g = groupOf[i];
+						glm::vec3 sum(0.0f);
+						for (uint32_t k = start[g]; k < start[g + 1]; k++) {
+							const uint32_t other = members[k];
+							if (glm::dot(before[other], before[i]) > 0.5f) sum += faceSum[other];
+						}
+						const float length = glm::length(sum);
+						Store3(vertices[i].normal, length > 1e-20f ? sum / length : before[i]);
+					}
+				}
+			}
+
+			std::string SurfaceDetail::Key() const {
+				if (!Active()) {
+					return {};
+				}
+				char text[128];
+				std::snprintf(text, sizeof(text), "i%d|s%.3f|h%.5f|m%.3f|t%.4f|", iterations, smoothing, strength, midlevel, tiling);
+				return text + heightMap;
+			}
+
+			struct SurfaceDetailer::Fields {
+				std::unordered_map<std::string, HeightField> files;  // 0..1, by file
+				std::unordered_map<int, HeightField> derived;        // Lowest to highest 1, around 0, by normal map key
+			};
+
+			SurfaceDetailer::SurfaceDetailer(const SurfaceDetail& settings) : detail(settings), fields(std::make_unique<Fields>()) {
+				detail.iterations = std::clamp(detail.iterations, 0, SurfaceDetail::MAX_ITERATIONS);
+				detail.smoothing = std::clamp(detail.smoothing, 0.0f, 1.0f);
+				allowedIterations = detail.iterations;
+				stats.iterations = detail.iterations;
+			}
+
+			SurfaceDetailer::~SurfaceDetailer() = default;
+
+			void SurfaceDetailer::PlanFor(size_t totalTriangles) {
+				allowedIterations = 0;
+				size_t triangles = std::max<size_t>(totalTriangles, 1);
+				while (allowedIterations < detail.iterations && triangles * 4 <= SurfaceDetail::MAX_TRIANGLES) {
+					triangles *= 4;
+					allowedIterations++;
+				}
+			}
+
+			void SurfaceDetailer::Apply(std::vector<VertexData>& vertices, std::vector<uint32_t>& indices,
+				int normalMapKey, const std::function<const TextureData*()>& normalMap, float normalScale, const float uvScale[2]) {
+				stats.trianglesBefore += indices.size() / 3;
+				if (!detail.Active() || indices.size() < 3 || vertices.empty()) {
+					stats.trianglesAfter += indices.size() / 3;
+					return;
+				}
+				// An index out of range would read past the vertices
+				for (uint32_t index : indices) {
+					if (index >= vertices.size()) {
+						stats.trianglesAfter += indices.size() / 3;
+						return;
+					}
+				}
+				indices.resize(indices.size() / 3 * 3);
+				FillMissingNormals(vertices, indices);
+				bool hasTangents = false;
+				for (const VertexData& v : vertices) {
+					hasTangents = hasTangents || v.tangent[0] != 0.0f || v.tangent[1] != 0.0f || v.tangent[2] != 0.0f;
+				}
+
+				// --- Subdivision ---
+				int done = 0;
+				while (done < allowedIterations && indices.size() / 3 * 4 <= SurfaceDetail::MAX_TRIANGLES) {
+					SubdivideOnce(vertices, indices, detail.smoothing);
+					done++;
+				}
+				stats.iterations = std::min(stats.iterations, done);
+
+				// --- Displacement ---
+				const HeightField* field = nullptr;
+				float scale = detail.strength, bias = 0.0f;
+				glm::vec2 uvMultiplier(1.0f);
+				if (detail.Displaces()) {
+					if (!detail.heightMap.empty()) {
+						auto found = fields->files.find(detail.heightMap);
+						if (found == fields->files.end()) {
+							HeightField loaded;
+							int width = 0, height = 0, channels = 0;
+							if (stbi_us* pixels = stbi_load_16(Fox::Core::Project::Resolve(detail.heightMap).c_str(), &width, &height, &channels, 1)) {
+								loaded.width = width;
+								loaded.height = height;
+								loaded.values.resize(static_cast<size_t>(width) * height);
+								for (size_t i = 0; i < loaded.values.size(); i++) loaded.values[i] = pixels[i] / 65535.0f;
+								stbi_image_free(pixels);
+								loaded.inModelUnits = true;
+								loaded.UpdateMaxAbsolute();
+								loaded.BuildMips();
+							}
+							found = fields->files.emplace(detail.heightMap, std::move(loaded)).first;
+						}
+						if (found->second.IsValid()) {
+							field = &found->second;
+							bias = detail.midlevel;
+							uvMultiplier = glm::vec2(std::max(detail.tiling, 1e-4f));
+						}
+						else if (stats.problem.empty()) {
+							stats.problem = "Could not read the height map " + detail.heightMap;
+						}
+					}
+					else if (normalMapKey >= 0 && normalMap) {
+						auto found = fields->derived.find(normalMapKey);
+						if (found == fields->derived.end()) {
+							HeightField derived;
+							if (const TextureData* texture = normalMap()) {
+								derived = DeriveFromNormalMap(*texture, normalScale);
+								// Lowest to highest 1, around its average: the strength is then the depth of the relief
+								if (derived.IsValid()) {
+									const auto [low, high] = std::minmax_element(derived.values.begin(), derived.values.end());
+									const float range = *high - *low;
+									const float mean = std::accumulate(derived.values.begin(), derived.values.end(), 0.0) / static_cast<double>(derived.values.size());
+									if (range > 1e-8f) {
+										for (float& value : derived.values) value = (value - mean) / range;
+										derived.UpdateMaxAbsolute();
+										derived.BuildMips();
+									}
+									else {
+										derived = HeightField{};
+									}
+								}
+							}
+							found = fields->derived.emplace(normalMapKey, std::move(derived)).first;
+						}
+						if (found->second.IsValid()) {
+							field = &found->second;
+							if (uvScale) uvMultiplier = glm::vec2(uvScale[0], uvScale[1]);
+						}
+					}
+				}
+
+				if (field) {
+					// The mip level that matches the spacing of the vertices (in texels), so the relief does not alias
+					double spacing = 0.0;
+					for (size_t t = 0; t + 2 < indices.size(); t += 3) {
+						const VertexData& a = vertices[indices[t]];
+						const VertexData& b = vertices[indices[t + 1]];
+						const glm::vec2 d = glm::vec2(b.texCoord[0] - a.texCoord[0], b.texCoord[1] - a.texCoord[1]) * uvMultiplier;
+						spacing += glm::length(d * glm::vec2(static_cast<float>(field->width), static_cast<float>(field->height)));
+					}
+					spacing /= std::max<size_t>(indices.size() / 3, 1);
+					const float lod = static_cast<float>(std::log2(std::max(spacing, 1.0)));
+
+					std::vector<uint32_t> groupOf;
+					const uint32_t groups = WeldPositions(vertices, groupOf);
+					const std::vector<glm::vec3> groupNormal = GroupNormals(vertices, groupOf, groups);
+					const std::vector<char> border = BorderGroups(indices, groupOf, groups);
+					// Every copy of a position asks for the height at its own texture coordinates; they move by the average
+					std::vector<float> heightSum(groups, 0.0f);
+					std::vector<uint32_t> count(groups, 0);
+					for (size_t i = 0; i < vertices.size(); i++) {
+						const glm::vec2 uv = glm::vec2(vertices[i].texCoord[0], vertices[i].texCoord[1]) * uvMultiplier;
+						heightSum[groupOf[i]] += (field->Sample(uv.x, uv.y, lod) - bias) * scale;
+						count[groupOf[i]]++;
+					}
+					std::vector<glm::vec3> before(vertices.size());
+					for (size_t i = 0; i < vertices.size(); i++) {
+						before[i] = Vec3Of(vertices[i].normal);
+						const uint32_t g = groupOf[i];
+						if (border[g] || count[g] == 0) {
+							continue;
+						}
+						const glm::vec3 moved = Vec3Of(vertices[i].position) + groupNormal[g] * (heightSum[g] / static_cast<float>(count[g]));
+						Store3(vertices[i].position, moved);
+					}
+					RecomputeNormals(vertices, indices, groupOf, groups, before);
+				}
+				else if (detail.smoothing > 0.0f && done > 0) {
+					// Rounded: the normals of the new shape (copies that lean alike share them)
+					std::vector<uint32_t> groupOf;
+					const uint32_t groups = WeldPositions(vertices, groupOf);
+					std::vector<glm::vec3> before(vertices.size());
+					for (size_t i = 0; i < vertices.size(); i++) before[i] = glm::normalize(Vec3Of(vertices[i].normal) + glm::vec3(1e-12f));
+					RecomputeNormals(vertices, indices, groupOf, groups, before);
+				}
+
+				// Tangents: as interpolated, square to the normals again
+				if (hasTangents) {
+					for (VertexData& v : vertices) {
+						const glm::vec3 n = Vec3Of(v.normal);
+						glm::vec3 t = Vec3Of(v.tangent);
+						t -= n * glm::dot(n, t);
+						if (glm::length(t) < 1e-8f) {
+							t = glm::cross(n, std::abs(n.y) < 0.9f ? glm::vec3(0.0f, 1.0f, 0.0f) : glm::vec3(1.0f, 0.0f, 0.0f));
+						}
+						Store3(v.tangent, glm::normalize(t));
+						if (v.tangent[3] == 0.0f) v.tangent[3] = 1.0f;
+					}
+				}
+
+				stats.trianglesAfter += indices.size() / 3;
+			}
+
 			DisplacementStats ApplyDisplacement(
 				const DisplacementSettings& settings,
 				std::vector<VertexData>& vertices,

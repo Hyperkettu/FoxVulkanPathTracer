@@ -505,7 +505,10 @@ namespace Fox {
 						const std::string key = args.value("component", "");
 						if (key.empty()) {
 							return replyJson(reply, { { "component_types", Scene::GetComponentKeys() },
-								{ "notes", "mesh.type is model (file: a .glb/.gltf in Models), sphere or tree. light.type: directional, point, spot, area. "
+								{ "notes", "mesh.type is model (file: a .glb/.gltf in Models), sphere, cube, plane, cylinder, cone or tree. "
+									"A model or shape mesh takes \"detail\": { iterations (0-8, each splits every triangle in four), smoothing (0-1), "
+									"strength (metres, lowest to highest), heightMap (image; empty: a model's normal maps), midlevel, tiling } "
+									"(bake_surface_detail writes it into a model file). light.type: directional, point, spot, area. "
 									"physics.motion: 0 static, 1 dynamic, 2 kinematic. A script component lists C# classes with their fields." } });
 						}
 						std::string error;
@@ -1944,6 +1947,21 @@ namespace Fox {
 							replyJson(reply, result);
 						});
 				}
+
+				add("bake_surface_detail", "Bake surface detail",
+					"Writes a model's or shape's surface detail (its mesh's \"detail\": iterations of subdivision, smoothing, and a "
+					"displacement of strength metres by heightMap, or by a model's own normal maps) into a new model file in "
+					"Models/Baked, and makes the entity use that file with no detail of its own. Returns the file.",
+					Schema({ { "entity", ENTITY_REF } }), false, [this, resolve](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						std::string file, error;
+						if (!raytracingScene->BakeSurfaceDetail(e, file, error)) {
+							reply(Mcp::Result::Error("Could not bake: " + error));
+							return;
+						}
+						reply(Mcp::Result::Text("Baked into " + file));
+					});
 
 				add("open_particle_editor", "Open particle editor", "Shows the Particle Editor window, editing an entity's effect if one is given.",
 					Schema({ { "entity", ENTITY_REF } }), false, [this, resolve](const json& args, Mcp::Reply reply) {

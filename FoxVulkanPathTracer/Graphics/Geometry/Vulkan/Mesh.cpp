@@ -8,11 +8,13 @@ namespace Fox {
         namespace Geometry {
             namespace Vulkan {
 
-                void Mesh::LoadFromGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement) {
-                    LoadFromParsed(ParseGLTF(filePath, displacement));
+                void Mesh::LoadFromGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement,
+                    const Fox::Graphics::Geometry::SurfaceDetail& detail) {
+                    LoadFromParsed(ParseGLTF(filePath, displacement, detail));
                 }
 
-                Mesh::ParsedGLTF Mesh::ParseGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement) {
+                Mesh::ParsedGLTF Mesh::ParseGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement,
+                    const Fox::Graphics::Geometry::SurfaceDetail& detail) {
                     ParsedGLTF parsed;
                     auto& vertices = parsed.vertices;
                     auto& indices = parsed.indices;
@@ -23,7 +25,8 @@ namespace Fox {
 
                     Fox::Platform::Splash::SetStatus("Loading " + filePath);
                     auto skinData = std::make_shared<Fox::Core::Loaders::GLTF::SkinData>();
-                    if (!Fox::Core::Loaders::GLTF::GLTFLoader::LoadGLTFBinaryFile(filePath, vertices, indices, materials, textures, parsed.lights, parsed.cameras, instances, submeshes, skinData.get())) {
+                    if (!Fox::Core::Loaders::GLTF::GLTFLoader::LoadGLTFBinaryFile(filePath, vertices, indices, materials, textures, parsed.lights, parsed.cameras, instances, submeshes, skinData.get(),
+                        detail.Active() ? &detail : nullptr)) {
                         throw std::runtime_error("Failed to load model: " + filePath);
                     }
                     // Rigged: its vertices follow the skin (displacement would make new vertices without joints)
