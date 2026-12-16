@@ -318,6 +318,18 @@ namespace Fox {
 					}
 				}
 			}
+			// Baked relief (any layer, any mode): how much of it shows
+			if (terrain.HasDetail() && !terrain.GetDetailPatches().empty()) {
+				float strength = terrain.settings.detailStrength;
+				if (ImGui::SliderFloat("Displacement strength", &strength, 0.0f, 3.0f, "%.2f")) {
+					terrain.SetDetailStrength(strength); // The patches reshaped as it moves
+				}
+				if (ImGui::IsItemDeactivatedAfterEdit()) {
+					strokeEnded = true; // Their acceleration structures built anew once it is let go
+				}
+				ImGui::SetItemTooltip("How much of the baked relief shows: 0 flat, 1 as baked, 2 twice as deep. The baked\n"
+					"relief is kept, so it can be turned back any time. Bake depth sets how much new strokes add.");
+			}
 			ImGui::TextDisabled("Ctrl: lower / raise instead. [ ]: radius");
 			ImGui::BeginDisabled(!terrain.CanUndo() || stroking);
 			char undoLabel[48];

@@ -1,10 +1,11 @@
-// Terrain surfaces (Scene/Terrain, MainRayTracingScene::PlaceTerrain): up to 16 ground types blended by blend
+// Terrain surfaces (Scene/Terrain, MainRayTracingScene::PlaceTerrain): up to 32 ground types blended by blend
 // maps, each layer's textures projected along the three axes (triplanar), so that steep slopes do not
 // stretch them the way a single top-down projection would.
 //
 // The terrain's material: the blend maps (RGBA = weights of four layers each, over the whole terrain by the vertex
 // uv) in baseColorTexture (layers 0..3), metallicRoughnessTexture (4..7), normalTexture (8..11) and emissiveTexture
-// (12..15), -1 past the last; layerMaterial = the first layer material, occlusionStrength = blend softness.
+// (12..15), -1 past the last; layerMaterial = the first layer material, occlusionStrength = blend softness,
+// occlusionTexture = the material holding blend maps 5..8 (layers 16..31) in the same four textures, -1 for none.
 // A layer material: baseColor = tint, baseColorTexture = albedo, normalTexture + normalScale, metallicRoughnessTexture
 // = packed occlusion (R) / roughness (G) / metallic (B) with the roughness and metallic factors, occlusionTexture
 // (the same packed texture, or -1), emissiveTexture = height map (R), uvScale.x = texture repeats per meter,
@@ -15,7 +16,7 @@
 
 #include "common.slang"
 
-static const int TERRAIN_BLEND_MAPS = 4;
+static const int TERRAIN_BLEND_MAPS = 8;
 // Layers sampled at one point: the strongest there. Painting fades the others out, so a point rarely has more.
 static const int TERRAIN_ACTIVE_LAYERS = 4;
 
@@ -147,7 +148,16 @@ LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w, Tex
 TerrainSurface EvaluateTerrain(Material terrain, float3 position, float3 normal, float2 blendUV, TextureFootprint footprint)
 {
     // The strongest layers here, from all the blend maps (kept sorted, strongest first)
-    int maps[TERRAIN_BLEND_MAPS] = { terrain.baseColorTexture, terrain.metallicRoughnessTexture, terrain.normalTexture, terrain.emissiveTexture };
+    int maps[TERRAIN_BLEND_MAPS] = { terrain.baseColorTexture, terrain.metallicRoughnessTexture, terrain.normalTexture, terrain.emissiveTexture,
+        -1, -1, -1, -1 };
+    if (terrain.emissiveTexture >= 0 && terrain.occlusionTexture >= 0)
+    {
+        Material more = gAllMaterials[terrain.occlusionTexture];
+        maps[4] = more.baseColorTexture;
+        maps[5] = more.metallicRoughnessTexture;
+        maps[6] = more.normalTexture;
+        maps[7] = more.emissiveTexture;
+    }
     int layers[TERRAIN_ACTIVE_LAYERS];
     float weights[TERRAIN_ACTIVE_LAYERS];
     [unroll]

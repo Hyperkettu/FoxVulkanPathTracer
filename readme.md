@@ -1781,17 +1781,22 @@ patch surfaces are kept, so baking into new ground needs no rebuild until they r
 ends). Memory: about 5 MB a patch at x8, 20 MB at x16. They are saved in `<scene>.terrain-detail.bin`. Changing
 Bake detail, the grid size or the resolution drops them. **Height grid** bakes into the grid itself, as before.
 
+**Displacement strength** (shown once something is baked): how much of the baked relief shows, 0 flat, 1 as baked,
+3 three times as deep. The ground reshapes as the slider moves; the baked relief itself is kept, so it can be turned
+back, and it is saved with the scene. Relief baked into the height grid is not scaled.
+
 **Undo** (**Undo stroke** in the window, Ctrl+Z while the brush is on, Edit > Terrain Brush > Undo Stroke): sculpting,
 painting and baking, one stroke at a time, the last first. Each stroke records the heights and blend texels it touched
 as they were. Up to 32 strokes (or 256 MB) are kept; resizing, Reset flat, loading and a change in the number of blend
 maps clear them.
 
-**Layers**: every ground type in `Textures/terrain`, that is every folder there with an `albedo.png`. Each of the
+**Layers**: every ground type in `Textures/terrain`, that is every folder there with an `albedo.png`, the engine's and
+a project's own (`<project>/Textures/terrain/<type>/`) alike. Each of the
 other maps (`normal.png`, `roughness.png`, `metallic.png`, `ao.png`, `displacement.png`) is used if the folder has it
 and read as neutral if not: no normal map gives a flat surface, no roughness map roughness 1 (times the layer's
 roughness), no metallic map not metallic, no ao map no occlusion, and no height map mid grey (flat, both for blending
 with other layers and for baking). The layer's entry in the Terrain window lists the maps it goes without. Grass, rocky, badland and bumpy come first (as before),
-the others follow by name; up to 16 layers. To add a ground type, put a new folder there: scenes opened afterwards get
+the others follow by name; up to 32 layers (eight blend maps). To add a ground type, put a new folder there: scenes opened afterwards get
 it as a layer painted nowhere yet, and **Rescan textures** adds it to the open one. **Add layer...** adds any texture
 folder under `Textures` that has an `albedo.png`. Each layer has a texture set
 (any such folder, or single files), a tiling in meters, a tint, a roughness factor and a normal strength; changes

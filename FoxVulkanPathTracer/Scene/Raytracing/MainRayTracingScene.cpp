@@ -2511,9 +2511,19 @@ namespace Fox {
 				material.metallicRoughnessTexture = map(1);
 				material.normalTexture = map(2);
 				material.emissiveTexture = map(3);
+				// Blend maps 5-8 (layers 17-32): in the material after the layers' (TerrainLayerMaterials), its index
+				// set where the materials are placed (TerrainSurfaceIndices)
+				material.occlusionTexture = -1;
 				material.roughness = 1.0f;
 				material.metallic = 0.0f;
 				material.occlusionStrength = std::max(terrain.settings.blendSoftness, 0.001f);
+				return material;
+			}
+
+			Fox::Graphics::Vulkan::Material MainRayTracingScene::TerrainSurfaceMaterialAt(uint32_t index) const {
+				Fox::Graphics::Vulkan::Material material = TerrainSurfaceMaterial();
+				material.layerMaterial = static_cast<int>(index + 1);
+				material.occlusionTexture = static_cast<int>(index + 1 + terrain.settings.LayerCount());
 				return material;
 			}
 
@@ -2546,6 +2556,19 @@ namespace Fox {
 					material.uvRotation = layer.normalGreenUp ? 0.0f : 1.0f;
 					layers.push_back(material);
 				}
+				// Last: the blend maps 5-8 in the four textures the terrain material holds maps 1-4 in (read by
+				// Shaders/terrain.slang through the terrain material's occlusionTexture)
+				Fox::Graphics::Vulkan::Material more;
+				const int maps = terrain.settings.BlendMapCount();
+				auto map = [&](int index) {
+					return index < maps && index < static_cast<int>(terrain.blendTextures.size()) ? terrain.blendTextures[index] : -1;
+				};
+				more.baseColorTexture = map(4);
+				more.metallicRoughnessTexture = map(5);
+				more.normalTexture = map(6);
+				more.emissiveTexture = map(7);
+				more.emissive[0] = more.emissive[1] = more.emissive[2] = 0.0f;
+				layers.push_back(more);
 				return layers;
 			}
 
@@ -2590,6 +2613,7 @@ namespace Fox {
 				terrainSurface = AddEditableSurface(terrainVertices, terrainIndices, TerrainSurfaceMaterial(), TerrainLayerMaterials(),
 					glm::translate(glm::mat4(1.0f), terrain.settings.position), "Terrain");
 				terrainPlaced = true;
+				SetMaterial(GetSurfaceMaterial(terrainSurface), TerrainSurfaceMaterialAt(GetSurfaceMaterial(terrainSurface)));
 				PlaceTerrainDetail();
 			}
 
@@ -2606,8 +2630,7 @@ namespace Fox {
 					return;
 				}
 				// The terrain's own material, its layers shared: the patches show the same ground
-				Fox::Graphics::Vulkan::Material material = TerrainSurfaceMaterial();
-				material.layerMaterial = static_cast<int>(GetSurfaceMaterial(terrainSurface) + 1);
+				Fox::Graphics::Vulkan::Material material = TerrainSurfaceMaterialAt(GetSurfaceMaterial(terrainSurface));
 				std::vector<uint32_t> indices;
 				terrain.BuildDetailIndices(indices);
 				const int v = terrain.DetailVerticesPerSide();
@@ -2679,8 +2702,7 @@ namespace Fox {
 					return;
 				}
 				const uint32_t index = GetSurfaceMaterial(terrainSurface);
-				Fox::Graphics::Vulkan::Material surface = TerrainSurfaceMaterial();
-				surface.layerMaterial = static_cast<int>(index + 1);
+				const Fox::Graphics::Vulkan::Material surface = TerrainSurfaceMaterialAt(index);
 				SetMaterial(index, surface);
 				const std::vector<Fox::Graphics::Vulkan::Material> layers = TerrainLayerMaterials();
 				for (size_t i = 0; i < layers.size(); i++) {

@@ -298,7 +298,7 @@ namespace Fox {
 			glow, glowStrength, noiseSize, noiseStrength, velocity)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainLayer, name, albedo, normal, roughness, metallic, occlusion, height,
 			normalGreenUp, tiling, tint, roughnessScale, normalStrength)
-		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainSettings, size, resolution, blendResolution, position, blendSoftness, layers, detailFactor)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainSettings, size, resolution, blendResolution, position, blendSoftness, layers, detailFactor, detailStrength)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraPath, name, speed, ease, loop, lookAlongPath, keys)
 		NLOHMANN_JSON_SERIALIZE_ENUM(CutsceneCameraKey::Ease, {
 			{ CutsceneCameraKey::Ease::Smooth, "smooth" }, { CutsceneCameraKey::Ease::Linear, "linear" },

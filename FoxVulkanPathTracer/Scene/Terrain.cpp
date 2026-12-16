@@ -303,7 +303,21 @@ namespace Fox {
 			const int i = std::clamp(static_cast<int>(px), 0, v - 2), j = std::clamp(static_cast<int>(pz), 0, v - 2);
 			const float tx = glm::clamp(px - i, 0.0f, 1.0f), tz = glm::clamp(pz - j, 0.0f, 1.0f);
 			auto at = [&](int a, int b) { return patch.offsets[static_cast<size_t>(b) * v + a]; };
-			return glm::mix(glm::mix(at(i, j), at(i + 1, j), tx), glm::mix(at(i, j + 1), at(i + 1, j + 1), tx), tz);
+			return settings.detailStrength * glm::mix(glm::mix(at(i, j), at(i + 1, j), tx), glm::mix(at(i, j + 1), at(i + 1, j + 1), tx), tz);
+		}
+
+		void Terrain::SetDetailStrength(float strength) {
+			strength = std::clamp(strength, 0.0f, 10.0f);
+			if (strength == settings.detailStrength) {
+				return;
+			}
+			edits++;
+			settings.detailStrength = strength;
+			boundsValid = false;
+			for (DetailPatch& patch : patches) {
+				patch.dirtyRow0 = 0;
+				patch.dirtyRow1 = DetailVerticesPerSide() - 1;
+			}
 		}
 
 		bool Terrain::HiddenByDetail(int column, int row) const {
@@ -363,7 +377,7 @@ namespace Fox {
 					const float x = -half + gc * s, z = -half + gr * s;
 					Fox::Graphics::Vulkan::Vertex vertex{};
 					vertex.position[0] = x;
-					vertex.position[1] = GridHeight(gc, gr) + patch.offsets[static_cast<size_t>(j) * v + i];
+					vertex.position[1] = GridHeight(gc, gr) + settings.detailStrength * patch.offsets[static_cast<size_t>(j) * v + i];
 					vertex.position[2] = z;
 					vertex.position[3] = 1.0f;
 					// Central differences of the whole surface (across into the neighbouring patches)
@@ -512,8 +526,9 @@ namespace Fox {
 				detailLow = std::min(detailLow, *a);
 				detailHigh = std::max(detailHigh, *b);
 			}
-			minHeight += detailLow;
-			maxHeight += detailHigh;
+			const float strength = settings.detailStrength;
+			minHeight += std::min(detailLow * strength, detailHigh * strength);
+			maxHeight += std::max(detailLow * strength, detailHigh * strength);
 			boundsValid = true;
 		}
 

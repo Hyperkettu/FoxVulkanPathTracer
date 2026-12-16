@@ -10,9 +10,9 @@ namespace Fox {
 	namespace Scene {
 
 		// Layers a terrain blends between: one per channel (RGBA) of its blend maps, four layers to a map. The
-		// shader has room for four blend maps (Shaders/terrain.slang), so at most 16 layers.
+		// shader has room for eight blend maps (Shaders/terrain.slang), so at most 32 layers.
 		static constexpr int TERRAIN_LAYERS_PER_MAP = 4;
-		static constexpr int TERRAIN_MAX_LAYERS = 16;
+		static constexpr int TERRAIN_MAX_LAYERS = 32; // 8 blend maps (Shaders/terrain.slang)
 		// Where the engine finds its ground types: every folder in it with an albedo.png is one (the other maps are
 		// optional: a missing one reads as flat, see TerrainLayer)
 		static constexpr const char* TERRAIN_TEXTURE_FOLDER = "Textures/terrain";
@@ -58,6 +58,9 @@ namespace Fox {
 			// Baking displacement (TerrainBrush::bakeDisplacement): finer cells per grid cell in the detail patches it
 			// makes (8: about 10 cm with the default grid). 1: the relief goes into the height grid itself.
 			int detailFactor = 8;
+			// How much of the baked detail shows: its relief times this (0: flat, 1: as baked). Changing it reshapes the
+			// patches at once (SetDetailStrength), the baked relief itself is kept.
+			float detailStrength = 1.0f;
 
 			// Every ground type of TERRAIN_TEXTURE_FOLDER: grass, rock, badland and bumpy ground first (as layers
 			// 1-4, which older scenes' blend maps paint), then the others by name
@@ -157,6 +160,7 @@ namespace Fox {
 			bool TakeDirtyDetail(DetailPatch& patch, int& firstRow, int& lastRow);
 			// Another detail factor: the patches (and the undo, which records them) are dropped
 			void SetDetailFactor(int factor);
+			void SetDetailStrength(float strength);
 			// <scene>.terrain-detail.bin: the patches; nothing is written when there are none
 			bool SaveDetail(const std::string& path, std::string& error) const;
 			bool LoadDetail(const std::string& path, std::string& error);

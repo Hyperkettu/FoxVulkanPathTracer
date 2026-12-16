@@ -1092,6 +1092,9 @@ namespace Fox {
                 void PlaceTerrain();
                 void ResetTerrain();
                 Fox::Graphics::Vulkan::Material TerrainSurfaceMaterial() const;
+                // TerrainSurfaceMaterial for the terrain surface whose material is at index: its layers' and the material
+                // with blend maps 5-8 after it (TerrainLayerMaterials) pointed at
+                Fox::Graphics::Vulkan::Material TerrainSurfaceMaterialAt(uint32_t index) const;
                 std::vector<Fox::Graphics::Vulkan::Material> TerrainLayerMaterials();
                 bool structureChanged = false;
                 CameraPose pendingCamera;
