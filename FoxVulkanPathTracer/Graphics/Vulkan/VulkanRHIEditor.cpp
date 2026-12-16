@@ -770,6 +770,12 @@ namespace Fox {
 						gizmo.Select(scene.AddSphereObject(spawn + glm::vec3(0.0f, 1.0f, 0.0f), 1.0f, Fox::Editor::SceneEditor::SpherePreset(i)));
 					}, "", true, -1, "ball mesh");
 				}
+				for (Fox::Scene::MeshComponent::Type shape : { Fox::Scene::MeshComponent::Type::Cube, Fox::Scene::MeshComponent::Type::Plane,
+					Fox::Scene::MeshComponent::Type::Cylinder, Fox::Scene::MeshComponent::Type::Cone }) {
+					shell.Add(std::string("Create/") + Fox::Scene::MeshComponent::TypeName(shape), [&, shape] {
+						gizmo.Select(Fox::Editor::SceneEditor::AddShapeOnGround(scene, shape, spawn));
+					}, "", true, -1, "shape mesh primitive box cuboid cylinder cone plane floor wall");
+				}
 				shell.Add("Create/Tree", [&] { gizmo.Select(scene.AddTree(spawn)); }, "", true, -1, "plant mesh");
 				using ParticleEffect = Fox::Scene::ParticleComponent::Effect;
 				shell.Add("Create/Effects/Fire", [&] { gizmo.Select(scene.AddParticles(spawn, ParticleEffect::Fire)); }, "", true, -1,

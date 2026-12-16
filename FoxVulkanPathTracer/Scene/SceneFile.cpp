@@ -373,6 +373,10 @@ namespace Fox {
 					switch (type) {
 					case MeshComponent::Type::Model: return "model";
 					case MeshComponent::Type::Sphere: return "sphere";
+					case MeshComponent::Type::Cube: return "cube";
+					case MeshComponent::Type::Plane: return "plane";
+					case MeshComponent::Type::Cylinder: return "cylinder";
+					case MeshComponent::Type::Cone: return "cone";
 					default: return "tree";
 					}
 				}
@@ -410,6 +414,21 @@ namespace Fox {
 						j["radius"] = mesh.radius;
 						j["material"] = mesh.material;
 						break;
+					case MeshComponent::Type::Cube:
+					case MeshComponent::Type::Plane:
+					case MeshComponent::Type::Cylinder:
+					case MeshComponent::Type::Cone:
+						if (mesh.type == MeshComponent::Type::Cube || mesh.type == MeshComponent::Type::Plane) {
+							j["size"] = mesh.size;
+						}
+						else {
+							j["radius"] = mesh.radius;
+							j["height"] = mesh.height;
+						}
+						j["tiled"] = mesh.tiled;
+						j["tileSize"] = mesh.tileSize;
+						j["material"] = mesh.material;
+						break;
 					case MeshComponent::Type::Tree:
 						if (mesh.tree && treeAssets) {
 							auto [it, added] = treeAssets->ids.emplace(mesh.tree.get(), static_cast<int>(treeAssets->list.size()));
@@ -433,6 +452,17 @@ namespace Fox {
 					if (type == "sphere") {
 						mesh.type = MeshComponent::Type::Sphere;
 						mesh.radius = j.value("radius", 1.0f);
+						mesh.material = j.value("material", Fox::Scene::SurfaceMaterial{});
+					}
+					else if (type == "cube" || type == "plane" || type == "cylinder" || type == "cone") {
+						mesh.type = type == "cube" ? MeshComponent::Type::Cube : type == "plane" ? MeshComponent::Type::Plane
+							: type == "cylinder" ? MeshComponent::Type::Cylinder : MeshComponent::Type::Cone;
+						MainRayTracingScene::SetShapeDefaults(mesh);
+						mesh.size = j.value("size", mesh.size);
+						mesh.radius = j.value("radius", mesh.radius);
+						mesh.height = j.value("height", mesh.height);
+						mesh.tiled = j.value("tiled", false);
+						mesh.tileSize = j.value("tileSize", 1.0f);
 						mesh.material = j.value("material", Fox::Scene::SurfaceMaterial{});
 					}
 					else if (type == "tree") {

@@ -21,6 +21,15 @@ namespace Fox {
 			return files;
 		}
 
+		Fox::ECS::Entity SceneEditor::AddShapeOnGround(Scene& scene, Fox::Scene::MeshComponent::Type type, const glm::vec3& position) {
+			Fox::Scene::MeshComponent probe;
+			probe.type = type;
+			Scene::SetShapeDefaults(probe);
+			// Its bottom on the ground (a plane a little above it, so the two do not flicker)
+			const float lift = type == Fox::Scene::MeshComponent::Type::Plane ? 0.01f : Fox::Scene::ShapeHalfExtents(probe).y;
+			return scene.AddShapeObject(type, position + glm::vec3(0.0f, lift, 0.0f), probe.material);
+		}
+
 		Fox::Scene::SurfaceMaterial SceneEditor::SpherePreset(int preset) {
 			Scene::SurfaceMaterial material;
 			switch (preset) {

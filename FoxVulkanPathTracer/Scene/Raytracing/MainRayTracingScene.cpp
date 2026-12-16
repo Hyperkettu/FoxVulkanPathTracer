@@ -235,7 +235,7 @@ namespace Fox {
 							problems += std::string(problems.empty() ? "" : "; ") + mesh->file + ": " + e.what();
 						}
 					}
-					else if (mesh->type == MeshComponent::Type::Sphere) {
+					else if (mesh->IsShape()) {
 						Fox::Graphics::Vulkan::Material material = mesh->material.ToMaterial();
 						if (!mesh->material.emissionMap.empty() && mesh->material.emissionStrength > 0.0f) {
 							material.emissiveTexture = textureLibrary->Texture(mesh->material.emissionMap, true);
@@ -250,11 +250,20 @@ namespace Fox {
 						// below a metre (90 small glowing spheres at 128 made 1.45 million lights)
 						const float worldRadius = mesh->radius * std::max({ glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])) });
 						const bool glows = materials[0].emissive[0] > 0.0f || materials[0].emissive[1] > 0.0f || materials[0].emissive[2] > 0.0f;
-						uint32_t segments = static_cast<uint32_t>(std::clamp(std::ceil(worldRadius * 256.0f), 24.0f, 128.0f));
-						if (glows && worldRadius < 1.0f) {
-							segments = std::min(segments, 32u);
+						if (mesh->type == MeshComponent::Type::Sphere) {
+							uint32_t segments = static_cast<uint32_t>(std::clamp(std::ceil(worldRadius * 256.0f), 24.0f, 128.0f));
+							if (glows && worldRadius < 1.0f) {
+								segments = std::min(segments, 32u);
+							}
+							AddSphere(glm::vec3(0.0f), mesh->radius, materials[0], name, segments);
 						}
-						AddSphere(glm::vec3(0.0f), mesh->radius, materials[0], name, segments);
+						else {
+							// Cube, plane, cylinder, cone (Scene/Shapes.cpp)
+							std::vector<Fox::Graphics::Vulkan::Vertex> shapeVertices;
+							std::vector<uint32_t> shapeIndices;
+							Fox::Scene::BuildShape(*mesh, Fox::Scene::ShapeSegments(worldRadius, glows), shapeVertices, shapeIndices);
+							AddGeneratedObject(shapeVertices, shapeIndices, materials[0], glm::mat4(1.0f), name);
+						}
 						placed(entity, *mesh, world);
 						if (nodeMaterial) {
 							AddMaterialUser(entity, { material }, materials, false);
@@ -686,15 +695,45 @@ namespace Fox {
 				return entity;
 			}
 
+			void MainRayTracingScene::SetShapeDefaults(MeshComponent& mesh) {
+				switch (mesh.type) {
+				case MeshComponent::Type::Sphere: mesh.radius = 1.0f; break;
+				case MeshComponent::Type::Cube: mesh.size = glm::vec3(1.0f); break;
+				case MeshComponent::Type::Plane: mesh.size = glm::vec3(4.0f, 0.0f, 4.0f); break;
+				case MeshComponent::Type::Cylinder: mesh.radius = 0.5f; mesh.height = 1.0f; break;
+				case MeshComponent::Type::Cone: mesh.radius = 0.5f; mesh.height = 1.0f; break;
+				default: return;
+				}
+				mesh.material.color = glm::vec3(0.85f);
+				mesh.material.roughness = 0.4f;
+			}
+
+			MainRayTracingScene::Entity MainRayTracingScene::AddShapeObject(MeshComponent::Type type, const glm::vec3& position, const SurfaceMaterial& material, Entity parent) {
+				size_t count = 0;
+				graph.GetRegistry().Each<MeshComponent>([&](Entity, MeshComponent& mesh) {
+					count += mesh.type == type ? 1 : 0;
+				});
+				const Entity entity = graph.CreateEntity(std::string(MeshComponent::TypeName(type)) + " " + std::to_string(count + 1), parent);
+				Fox::Scene::Transform transform;
+				transform.position = position;
+				graph.SetWorldTransform(entity, transform);
+
+				MeshComponent mesh;
+				mesh.type = type;
+				SetShapeDefaults(mesh);
+				mesh.material = material;
+				MeshChanged(&graph.GetRegistry().Add<MeshComponent>(entity, std::move(mesh)), nullptr);
+				return entity;
+			}
+
 			MeshComponent& MainRayTracingScene::AddMeshComponent(Entity entity, MeshComponent::Type type) {
 				MeshComponent mesh;
 				mesh.type = type;
 				if (type == MeshComponent::Type::Tree) {
 					mesh.tree = std::make_shared<Tree>();
 				}
-				else if (type == MeshComponent::Type::Sphere) {
-					mesh.material.color = glm::vec3(0.85f);
-					mesh.material.roughness = 0.4f;
+				else if (MeshComponent::IsShape(type)) {
+					SetShapeDefaults(mesh);
 				}
 				RemoveMeshComponent(entity);
 				MeshComponent& added = graph.GetRegistry().Add<MeshComponent>(entity, std::move(mesh));
@@ -3352,6 +3391,17 @@ namespace Fox {
 						desc.radius = mesh->radius * widest;
 						desc.center = glm::vec3(0.0f);
 					}
+					else if (mesh && (mesh->type == MeshComponent::Type::Cube || mesh->type == MeshComponent::Type::Plane)) {
+						// Its box (a plane: a thin one, its top the plane)
+						shape = PhysicsComponent::Shape::Box;
+						const bool plane = mesh->type == MeshComponent::Type::Plane;
+						desc.halfExtents = glm::max(Fox::Scene::ShapeHalfExtents(*mesh), glm::vec3(0.0f, plane ? 0.02f : 0.0f, 0.0f)) * scale;
+						desc.center = glm::vec3(0.0f, plane ? -0.02f * scale.y : 0.0f, 0.0f);
+					}
+					else if (mesh && (mesh->type == MeshComponent::Type::Cylinder || mesh->type == MeshComponent::Type::Cone)) {
+						shape = PhysicsComponent::Shape::ConvexHull; // Its own points
+						desc.center = glm::vec3(0.0f);
+					}
 					else if (mesh && mesh->type == MeshComponent::Type::Model) {
 						shape = component.motion == PhysicsComponent::Motion::Static ? PhysicsComponent::Shape::Mesh : PhysicsComponent::Shape::ConvexHull;
 					}
@@ -3375,6 +3425,25 @@ namespace Fox {
 				case PhysicsComponent::Shape::Capsule: desc.shape = World::ShapeType::Capsule; break;
 				case PhysicsComponent::Shape::ConvexHull:
 				case PhysicsComponent::Shape::Mesh: {
+					if (mesh && mesh->IsShape() && mesh->type != MeshComponent::Type::Sphere) {
+						// A shape's own corners (24 around: a hull needs no more)
+						std::vector<Fox::Graphics::Vulkan::Vertex> shapeVertices;
+						std::vector<uint32_t> shapeIndices;
+						Fox::Scene::BuildShape(*mesh, 24, shapeVertices, shapeIndices);
+						const bool triangles = shape == PhysicsComponent::Shape::Mesh;
+						desc.shape = triangles ? World::ShapeType::Mesh : World::ShapeType::ConvexHull;
+						for (const auto& v : shapeVertices) {
+							desc.points.push_back(glm::vec3(v.position[0], v.position[1], v.position[2]) * scale);
+						}
+						if (triangles) {
+							desc.indices = shapeIndices;
+						}
+						char key[160];
+						std::snprintf(key, sizeof(key), "shape|%d|%d|%.4f|%.4f|%.4f|%.4f|%.4f|%.4f|%.4f|%.4f", static_cast<int>(mesh->type), triangles ? 1 : 0,
+							mesh->size.x, mesh->size.y, mesh->size.z, mesh->radius, mesh->height, scale.x, scale.y, scale.z);
+						desc.cacheKey = key;
+						break;
+					}
 					if (!mesh || mesh->type != MeshComponent::Type::Model || mesh->file.empty()) {
 						desc.shape = World::ShapeType::Box; // Nothing to take the points from
 						break;

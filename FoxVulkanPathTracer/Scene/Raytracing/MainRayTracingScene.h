@@ -278,6 +278,10 @@ namespace Fox {
                 // New entities with a mesh (under parent, or a root), named after what they are
                 Entity AddModel(const std::string& file, bool displacement, const glm::vec3& position, Entity parent = {});
                 Entity AddSphereObject(const glm::vec3& position, float radius, const SurfaceMaterial& material, Entity parent = {});
+                // A cube, plane, cylinder or cone (or sphere) of its default size ("Cube 3"), its material given
+                Entity AddShapeObject(MeshComponent::Type type, const glm::vec3& position, const SurfaceMaterial& material, Entity parent = {});
+                // A shape's default size (a 1 m cube, a 4 x 4 m plane, ...) and material
+                static void SetShapeDefaults(MeshComponent& mesh);
                 // A new tree standing on the ground at position (copying another's settings if given)
                 Entity AddTree(const glm::vec3& position, const Tree* copyOf = nullptr, Entity parent = {});
                 Entity CreateEmpty(const std::string& name, Entity parent = {});

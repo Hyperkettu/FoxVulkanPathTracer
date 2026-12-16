@@ -141,6 +141,7 @@
 #include "FoxVulkanPathTracer/Scene/ECS/Entity.h"
 #include "FoxVulkanPathTracer/Scene/ECS/Registry.h"
 #include "FoxVulkanPathTracer/Scene/ECS/Components.h"
+#include "FoxVulkanPathTracer/Scene/Shapes.h"
 #include "FoxVulkanPathTracer/Scene/Particles/ParticleEffects.h"
 #include "FoxVulkanPathTracer/Scene/SceneGraph.h"
 #include "FoxVulkanPathTracer/Scene/WaterSimulation.h"

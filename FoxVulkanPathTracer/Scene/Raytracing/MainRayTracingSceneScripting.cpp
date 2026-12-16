@@ -109,6 +109,10 @@ namespace Fox {
 					if (lower == "ball") return Id(scene->AddPhysicsBall(p));
 					if (lower == "box") return Id(scene->AddPhysicsCrate(p));
 					if (lower == "sphere") return Id(scene->AddSphereObject(p, 0.5f, SurfaceMaterial{ glm::vec3(0.8f), 0.4f }));
+					if (lower == "cube" || lower == "cuboid") return Id(scene->AddShapeObject(MeshComponent::Type::Cube, p, SurfaceMaterial{ glm::vec3(0.8f), 0.4f }));
+					if (lower == "plane") return Id(scene->AddShapeObject(MeshComponent::Type::Plane, p, SurfaceMaterial{ glm::vec3(0.8f), 0.4f }));
+					if (lower == "cylinder") return Id(scene->AddShapeObject(MeshComponent::Type::Cylinder, p, SurfaceMaterial{ glm::vec3(0.8f), 0.4f }));
+					if (lower == "cone") return Id(scene->AddShapeObject(MeshComponent::Type::Cone, p, SurfaceMaterial{ glm::vec3(0.8f), 0.4f }));
 					if (lower == "smoke") return Id(scene->AddSmoke(p));
 					if (lower == "glowing smoke") return Id(scene->AddSmoke(p, true));
 					if (lower == "agent") return Id(scene->AddNavAgent(p));
@@ -223,6 +227,12 @@ namespace Fox {
 					case Property::LightIntensity: if (auto* l = r.TryGet<LightComponent>(e)) { v[0] = l->intensity; return 1; } return 0;
 					case Property::LightEnabled: if (auto* l = r.TryGet<LightComponent>(e)) { v[0] = l->enabled ? 1.0f : 0.0f; return 1; } return 0;
 					case Property::MeshVisible: if (auto* m = r.TryGet<MeshComponent>(e)) { v[0] = m->enabled ? 1.0f : 0.0f; return 1; } return 0;
+					case Property::MeshShapeSize:
+						if (auto* m = r.TryGet<MeshComponent>(e); m && m->IsShape()) {
+							if (m->type == MeshComponent::Type::Cube || m->type == MeshComponent::Type::Plane) return vec(m->size);
+							return vec(glm::vec3(m->radius, m->type == MeshComponent::Type::Sphere ? 0.0f : m->height, 0.0f));
+						}
+						return 0;
 					case Property::CameraFov: if (auto* c = r.TryGet<CameraComponent>(e)) { v[0] = c->fov; return 1; } return 0;
 					case Property::CameraEnabled: if (auto* c = r.TryGet<CameraComponent>(e)) { v[0] = c->enabled ? 1.0f : 0.0f; return 1; } return 0;
 					case Property::CameraPriority: if (auto* c = r.TryGet<CameraComponent>(e)) { v[0] = static_cast<float>(c->priority); return 1; } return 0;
@@ -267,6 +277,19 @@ namespace Fox {
 					case Property::LightIntensity: if (auto* l = r.TryGet<LightComponent>(e)) { l->intensity = v[0]; return 1; } return 0;
 					case Property::LightEnabled: if (auto* l = r.TryGet<LightComponent>(e)) { l->enabled = v[0] != 0.0f; return 1; } return 0;
 					case Property::MeshVisible: if (auto* m = r.TryGet<MeshComponent>(e)) { m->enabled = v[0] != 0.0f; return 1; } return 0;
+					case Property::MeshShapeSize:
+						if (auto* m = r.TryGet<MeshComponent>(e); m && m->IsShape()) {
+							if (m->type == MeshComponent::Type::Cube || m->type == MeshComponent::Type::Plane) {
+								m->size = glm::max(x, glm::vec3(0.01f));
+							}
+							else {
+								m->radius = std::max(x.x, 0.01f);
+								m->height = std::max(x.y, 0.01f);
+							}
+							scene->MeshChanged(m, nullptr);
+							return 1;
+						}
+						return 0;
 					case Property::CameraFov: if (auto* c = r.TryGet<CameraComponent>(e)) { c->fov = v[0]; return 1; } return 0;
 					case Property::CameraEnabled: if (auto* c = r.TryGet<CameraComponent>(e)) { c->enabled = v[0] != 0.0f; return 1; } return 0;
 					case Property::CameraPriority: if (auto* c = r.TryGet<CameraComponent>(e)) { c->priority = static_cast<int>(std::lround(v[0])); return 1; } return 0;

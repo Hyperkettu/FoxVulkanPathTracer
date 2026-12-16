@@ -152,6 +152,10 @@ namespace Fox {
 							radius = mesh->radius * std::max({ scale.x, scale.y, scale.z });
 							center = glm::vec3(world[3]);
 						}
+						else if (mesh && mesh->IsShape()) {
+							boxAround(Fox::Scene::ShapeHalfExtents(*mesh));
+							center = glm::vec3(world[3]);
+						}
 						else if (const ModelShape* shape = mesh && !mesh->file.empty() ? ModelShapeOf(mesh->file) : nullptr) {
 							boxAround((shape->high - shape->low) * 0.5f);
 							center = glm::vec3(world * glm::vec4((shape->high + shape->low) * 0.5f, 1.0f));

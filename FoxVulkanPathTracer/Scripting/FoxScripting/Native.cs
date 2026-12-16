@@ -143,6 +143,7 @@ namespace Fox.Interop
         // 20: the sound's file (not a number)
         CameraEnabled = 21,
         CameraPriority = 22,
+        MeshShapeSize = 23,
     }
 
     internal static unsafe class Native

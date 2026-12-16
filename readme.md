@@ -38,9 +38,22 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   internal reflection, rough (frosted) glass through GGX microfacets and coloured absorption inside (Beer–Lambert).
   The default scene (`Scenes/default.json`) has a glass ball in the foreground.
 * **Lighting** Importance-sampled HDR environment map (each scene picks its own), emissive quads as area lights, and light components: a sun with soft shadows, point, spot and area lights.
+* **Shapes** Besides spheres, **cubes and cuboids**, **planes**, **cylinders** and **cones**: Create > Cube / Plane / Cylinder / Cone
+  (on the ground at the view's centre), Add Component > Mesh, or the Inspector's **Mesh** type (switching between shapes keeps the
+  material).
+  * **Size:** a cube's width, height and depth (a cuboid when they differ), a plane's width and depth (it faces up), a cylinder's
+    or cone's radius and height. The entity's scale applies on top.
+  * **Tiled textures:** off, a texture (from a **Material** component or the emissive map) stretches once over each face, round
+    a cylinder or cone and over its caps. On, it repeats every **Tile size** metres, so a bigger wall or floor gets more tiles
+    instead of bigger ones.
+  * The same colour, roughness, metal, glass and emission settings as a sphere; a glowing shape lights its surroundings.
+  * **Physics (Auto):** a box for a cube, a thin box under a plane, the convex hull for a cylinder or cone. Shapes also block
+    navigation, foliage and cloth.
+  * Saved with the scene (`"type": "cube"`, `"size"`, `"radius"`, `"height"`, `"tiled"`, `"tileSize"`). Scripts:
+    `Scene.Spawn("cube" / "plane" / "cylinder" / "cone", position)` and `Entity.Mesh.ShapeSize`.
 * **Emissive surfaces** Every surface that glows lights its surroundings:
   * glTF models: `emissiveFactor` × `KHR_materials_emissive_strength` × the emissive map;
-  * spheres: Inspector > **Emission**, **Emission strength** and **Emissive map**, or the **Lamp (glowing)** preset; saved with the scene.
+  * spheres and the other shapes: Inspector > **Emission**, **Emission strength** and **Emissive map**, or the **Lamp (glowing)** preset (spheres); saved with the scene.
   * Every glowing triangle is a light. A glowing sphere under 1 m gets 32 segments (about 2000 lights) and small spheres fewer segments. A script that only makes a glow brighter or dimmer (`Material.SetScalar`) updates the lights in place, with no rebuild. Starting or stopping a glow rebuilds the scene.
 
   Each emissive triangle is also a light (at most 65536 per mesh). Light sampling picks one with a chance in proportion to the power it gives off, and the light at the sampled point is read from the emissive map. Hits on glowing surfaces are weighed against light sampling (multiple importance sampling), so small, bright emitters come out clean rather than as fireflies. When there are both, half of the light samples go to the sun and lamps, half to emissive surfaces.
@@ -1287,9 +1300,9 @@ stops or the script's entity goes. Scripts run first in the frame, before agents
 | | |
 | --- | --- |
 | `Entity` | `Name`, `Active`, `Parent`, `Children`; `Position` / `Rotation` (world), `LocalPosition` / `LocalRotation` / `Scale`; `Forward` / `Right` / `Up`, `Translate`, `Rotate`, `LookAt`, `AimAt` (cameras); `Destroy`, `Duplicate`; `Has` / `Add` / `Remove` components; `GetScript<T>`, `AddScript`; `Entity.Find(name)`, `Entity.Create(name)` |
-| Components | `Entity.Physics` (`Velocity`, `AngularVelocity`, `Mass`, `AddImpulse`, `AddForce`, `Layer`, `IsTrigger`), `Entity.Agent` (`Target`, `Speed`, `Arrived`, `Stop`), `Entity.Light` (`Color`, `Intensity`, `Enabled`), `Entity.Mesh` (`Visible`), `Entity.Camera` (`FieldOfView`, `Enabled`, `Priority`: of the enabled cameras the highest priority is looked through), `Entity.Volume` (`Density`, `Color`, `Glow`) |
+| Components | `Entity.Physics` (`Velocity`, `AngularVelocity`, `Mass`, `AddImpulse`, `AddForce`, `Layer`, `IsTrigger`), `Entity.Agent` (`Target`, `Speed`, `Arrived`, `Stop`), `Entity.Light` (`Color`, `Intensity`, `Enabled`), `Entity.Mesh` (`Visible`, `ShapeSize`: a shape's size, rebuilds the scene), `Entity.Camera` (`FieldOfView`, `Enabled`, `Priority`: of the enabled cameras the highest priority is looked through), `Entity.Volume` (`Density`, `Color`, `Glow`) |
 | `Scene` (other scenes), `GameData` | `Scene.Load("level2")`, `Keep(entity)`, `Restart`, `Current`, `Loading`; `GameData.Set` / `Get` / `Add` (see *Switching scenes*) |
-| `Scene` | `Spawn("ball" / "box" / "sphere" / "smoke" / "glowing smoke" / "agent" / "empty" / a model file, position)`, `Find`, `Raycast(origin, direction, maxDistance, out hit, ignore)` (physics bodies and the ground), `GameCamera` |
+| `Scene` | `Spawn("ball" / "box" / "sphere" / "cube" / "plane" / "cylinder" / "cone" / "smoke" / "glowing smoke" / "agent" / "empty" / a model file, position)`, `Find`, `Raycast(origin, direction, maxDistance, out hit, ignore)` (physics bodies and the ground), `GameCamera` |
 | `Screen` | The view through the camera looked through. `Size` (pixels), `PointToRay(point)` (a `Ray` from the camera through a point of the screen, e.g. `Input.MousePosition`), `FromWorld(point, out screen, out depth)` (where a world point is on the screen; false behind the camera), `Raycast(point, maxDistance, out hit, layerMask, ignore)` (what is under a point of the screen: picking) |
 | `CameraPaths` | The scene's camera paths: `Play(name)` (that path, else the active one; it is what the game looks through while it plays, a cutscene, then the game's camera again), `Pause()`, `Stop()` (back to the start), `Seek(seconds)`, `IsPlaying`, `Time`, `Duration(name)`, `Exists(name)`, `Count`. The scripting demo's `CameraDirector` plays its Flyover path (C, X), picks under the mouse and at the screen's centre (click, V) and switches to an overview camera (Tab) |
 | `Physics`, `Layers` | Queries (`Raycast`, `RaycastAll`, `SphereCast`, `BoxCast`, `CapsuleCast`, `OverlapSphere`, `OverlapBox`, `OverlapCapsule`) with layer masks (`Layers.Mask`, `NameToLayer`); events: `OnCollisionEnter` / `Exit`, `OnTriggerEnter` / `Exit` (see *Physics*) |
@@ -1395,7 +1408,7 @@ where it was. Saving while it plays saves the scene as it was before; loading a 
 
 | Shape | |
 | --- | --- |
-| Auto | A sphere mesh's sphere; a model's convex hull (moving) or its triangles (static); a tree's trunk (a capsule as thick as its middle); otherwise the box |
+| Auto | A sphere mesh's sphere; a cube's box (a plane's a thin box); a cylinder's or cone's convex hull; a model's convex hull (moving) or its triangles (static); a tree's trunk (a capsule as thick as its middle); otherwise the box |
 | Box, Sphere, Capsule | Their sizes (and a centre offset) in the entity's space: its world scale scales them |
 | Convex hull | Around the model's vertices (at most 256 corners), its parts where its glTF nodes put them (as rendered); kept while the scene lives, so playing again is quick |
 | Triangle mesh | The model's triangles (without displacement, placed by its glTF nodes): exact, for static and kinematic bodies only (it has no inside) |

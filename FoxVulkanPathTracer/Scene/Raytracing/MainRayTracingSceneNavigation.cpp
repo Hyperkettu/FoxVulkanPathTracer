@@ -261,16 +261,24 @@ namespace Fox {
 							}
 						}
 					}
-					else if (mesh.type == MeshComponent::Type::Tree) {
-						if (!mesh.tree) {
+					else if (mesh.type == MeshComponent::Type::Tree || mesh.IsShape()) {
+						if (mesh.type == MeshComponent::Type::Tree && !mesh.tree) {
 							return;
 						}
-						// The trunk (the crown is above it), grown by half a cell so a thin one is not missed
-						const auto& trunk = mesh.tree->shape;
-						const float radius = std::max(0.05f, trunk.trunkRadius * 0.5f * (1.0f + trunk.trunkTaper));
+						// The trunk (the crown is above it), or a shape's box, grown by half a cell so a thin one is not missed
 						const glm::vec3 grow = halfCell / glm::max(scale, glm::vec3(1e-4f));
-						const glm::vec3 low = glm::vec3(-radius, 0.0f, -radius) - grow;
-						const glm::vec3 high = glm::vec3(radius, trunk.trunkLength, radius) + grow;
+						glm::vec3 low, high;
+						if (mesh.type == MeshComponent::Type::Tree) {
+							const auto& trunk = mesh.tree->shape;
+							const float radius = std::max(0.05f, trunk.trunkRadius * 0.5f * (1.0f + trunk.trunkTaper));
+							low = glm::vec3(-radius, 0.0f, -radius) - grow;
+							high = glm::vec3(radius, trunk.trunkLength, radius) + grow;
+						}
+						else {
+							const glm::vec3 half = glm::max(Fox::Scene::ShapeHalfExtents(mesh), glm::vec3(0.01f));
+							low = -half - grow;
+							high = half + grow;
+						}
 						glm::vec3 worldLow(1e30f), worldHigh(-1e30f);
 						for (int i = 0; i < 8; i++) {
 							const glm::vec3 p = glm::vec3(world * glm::vec4((i & 1) ? high.x : low.x, (i & 2) ? high.y : low.y, (i & 4) ? high.z : low.z, 1.0f));

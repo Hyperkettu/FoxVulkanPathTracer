@@ -37,6 +37,8 @@ namespace Fox {
 			SoundFile,               // Not a number: see SetSoundFile
 			CameraEnabled,           // The entity's Camera component: on (of the enabled ones, the highest priority is looked through)
 			CameraPriority,
+			MeshShapeSize,           // vec3, the entity's shape: a cube's or plane's size, a cylinder's or cone's (radius, height, 0),
+			                         // a sphere's (radius, 0, 0). Writing it rebuilds the scene once
 		};
 
 		// Camera paths from scripts (NativeApi::CameraPathControl)

@@ -85,7 +85,8 @@ namespace Fox {
 
 		// The entity is rendered with this mesh
 		struct MeshComponent {
-			enum class Type { Model, Sphere, Tree };
+			// Sphere, Cube, Plane, Cylinder and Cone are shapes (IsShape): generated, with a material of their own
+			enum class Type { Model, Sphere, Tree, Cube, Plane, Cylinder, Cone };
 
 			bool enabled = true; // Unchecked: stays in the scene, hidden (no rebuild to toggle)
 			Type type = Type::Model;
@@ -94,9 +95,19 @@ namespace Fox {
 			std::string file;          // .glb / .gltf, from the working directory
 			bool displacement = false; // Relief reconstructed from its normal maps (slower to load)
 
-			// Sphere
+			// Shapes, centred on the entity: a sphere's radius; a cube's size (x, y, z: a cuboid); a plane's size (x, z,
+			// facing up); a cylinder's and a cone's radius and height (the cone's tip up)
 			float radius = 1.0f;
+			glm::vec3 size{ 1.0f };
+			float height = 1.0f;
+			// Texture coordinates: 0-1 across each face (stretched with the shape), or tiled: one repeat every tileSize
+			// meters of its surface, so a longer wall gets more bricks instead of bigger ones (not spheres)
+			bool tiled = false;
+			float tileSize = 1.0f;
 			SurfaceMaterial material;
+
+			static bool IsShape(Type type) { return type != Type::Model && type != Type::Tree; }
+			bool IsShape() const { return IsShape(type); }
 
 			// Tree: generated from its settings (see Editor/TreeEditor)
 			std::shared_ptr<Tree> tree;
@@ -111,6 +122,10 @@ namespace Fox {
 				switch (type) {
 				case Type::Model: return "Model";
 				case Type::Sphere: return "Sphere";
+				case Type::Cube: return "Cube";
+				case Type::Plane: return "Plane";
+				case Type::Cylinder: return "Cylinder";
+				case Type::Cone: return "Cone";
 				default: return "Tree";
 				}
 			}

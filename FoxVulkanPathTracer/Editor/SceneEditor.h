@@ -61,6 +61,8 @@ namespace Fox {
 			static constexpr int SPHERE_PRESET_COUNT = 7;
 			static const char* const SPHERE_PRESETS[SPHERE_PRESET_COUNT];
 			static Fox::Scene::SurfaceMaterial SpherePreset(int preset);
+			// A cube, plane, cylinder or cone of its default size, standing on the ground at position (light grey)
+			static Fox::ECS::Entity AddShapeOnGround(Scene& scene, Fox::Scene::MeshComponent::Type type, const glm::vec3& position);
 
 		private:
 			std::string path = Scene::DEFAULT_SCENE_FILE;

@@ -240,6 +240,11 @@ namespace Fox {
 						else if (mesh && mesh->type == Fox::Scene::MeshComponent::Type::Model) {
 							return; // A model's hull or triangles: not for cloth (give it a box)
 						}
+						else if (mesh && mesh->IsShape()) {
+							shape = PhysicsComponent::Shape::Box; // Its box (a cylinder's or cone's around it)
+							c.halfExtents = glm::max(Fox::Scene::ShapeHalfExtents(*mesh), glm::vec3(0.01f)) * scale;
+							center = glm::vec3(0.0f);
+						}
 						else {
 							shape = PhysicsComponent::Shape::Box;
 						}

@@ -116,7 +116,7 @@ namespace Fox {
 				if (!mesh) {
 					return 0;
 				}
-				if (mesh->type == MeshComponent::Type::Sphere) {
+				if (mesh->IsShape()) {
 					return 1;
 				}
 				if (mesh->type != MeshComponent::Type::Model || mesh->file.empty()) {
@@ -211,7 +211,7 @@ namespace Fox {
 				bool missing = false;
 				registry.Each<Fox::Scene::MaterialComponent>([&](Entity entity, Fox::Scene::MaterialComponent&) {
 					const MeshComponent* mesh = registry.TryGet<MeshComponent>(entity);
-					if (!mesh || !mesh->placed || (mesh->type != MeshComponent::Type::Model && mesh->type != MeshComponent::Type::Sphere)) {
+					if (!mesh || !mesh->placed || (mesh->type != MeshComponent::Type::Model && !mesh->IsShape())) {
 						return;
 					}
 					users++;

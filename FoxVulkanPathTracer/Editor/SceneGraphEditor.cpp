@@ -695,8 +695,41 @@ namespace Fox {
 				ImGui::SetItemTooltip("Real relief reconstructed from the model's normal maps: much more geometry, slower to load");
 			}
 
-			void DrawSphere(Scene& scene, MeshComponent& mesh) {
-				bool changed = ImGui::DragFloat("Radius (m)", &mesh.radius, 0.01f, 0.01f, 100.0f, "%.2f");
+			// A shape's size, texture coordinates and material (sphere, cube, plane, cylinder, cone)
+			void DrawShape(Scene& scene, MeshComponent& mesh) {
+				bool changed = false;
+				switch (mesh.type) {
+				case MeshComponent::Type::Cube:
+					changed |= ImGui::DragFloat3("Size (m)", &mesh.size.x, 0.01f, 0.01f, 1000.0f, "%.2f");
+					ImGui::SetItemTooltip("Width (x), height (y) and depth (z): a cuboid when they differ");
+					break;
+				case MeshComponent::Type::Plane: {
+					float size[2] = { mesh.size.x, mesh.size.z };
+					if (ImGui::DragFloat2("Size (m)", size, 0.01f, 0.01f, 10000.0f, "%.2f")) {
+						mesh.size.x = size[0];
+						mesh.size.z = size[1];
+						changed = true;
+					}
+					ImGui::SetItemTooltip("Width (x) and depth (z); it faces up (+y)");
+					break;
+				}
+				case MeshComponent::Type::Cylinder:
+				case MeshComponent::Type::Cone:
+					changed |= ImGui::DragFloat("Radius (m)", &mesh.radius, 0.01f, 0.01f, 100.0f, "%.2f");
+					changed |= ImGui::DragFloat("Height (m)", &mesh.height, 0.01f, 0.01f, 1000.0f, "%.2f");
+					break;
+				default:
+					changed |= ImGui::DragFloat("Radius (m)", &mesh.radius, 0.01f, 0.01f, 100.0f, "%.2f");
+					break;
+				}
+				if (mesh.type != MeshComponent::Type::Sphere) {
+					changed |= ImGui::Checkbox("Tiled textures", &mesh.tiled);
+					ImGui::SetItemTooltip("Off: the textures (a Material component's, the emissive map) stretch over each face.\n"
+						"On: they repeat every Tile size meters, so a larger shape gets more of them instead of bigger ones.");
+					if (mesh.tiled) {
+						changed |= ImGui::DragFloat("Tile size (m)", &mesh.tileSize, 0.01f, 0.01f, 100.0f, "%.2f");
+					}
+				}
 				if (ImGui::BeginCombo("Preset", "Choose...")) {
 					for (int i = 0; i < SceneEditor::SPHERE_PRESET_COUNT; i++) {
 						if (ImGui::Selectable(SceneEditor::SPHERE_PRESETS[i])) {
@@ -741,9 +774,12 @@ namespace Fox {
 					}
 					ImGui::EndCombo();
 				}
-				ImGui::SetItemTooltip("Multiplies the emission colour (sRGB image); wrapped around the sphere");
+				ImGui::SetItemTooltip("Multiplies the emission colour (sRGB image); laid on the shape by its texture coordinates");
 				if (changed) {
 					mesh.radius = std::max(mesh.radius, 0.01f);
+					mesh.height = std::max(mesh.height, 0.01f);
+					mesh.size = glm::max(mesh.size, glm::vec3(0.01f));
+					mesh.tileSize = std::max(mesh.tileSize, 0.01f);
 					scene.MeshChanged(&mesh, nullptr); // Rebuilt once the control is let go
 				}
 			}
@@ -755,12 +791,20 @@ namespace Fox {
 				ImGui::SetItemTooltip("Unchecked: the mesh stays in the scene, hidden");
 
 				int type = static_cast<int>(mesh.type);
-				const char* types[] = { "Model (glTF)", "Sphere", "Tree" };
+				const char* types[] = { "Model (glTF)", "Sphere", "Tree", "Cube", "Plane", "Cylinder", "Cone" };
 				if (ImGui::Combo("Mesh", &type, types, IM_ARRAYSIZE(types)) && type != static_cast<int>(mesh.type)) {
 					const MeshComponent::Type previous = mesh.type;
 					mesh.type = static_cast<MeshComponent::Type>(type);
 					if (mesh.type == MeshComponent::Type::Tree && !mesh.tree) {
 						mesh.tree = std::make_shared<Fox::Scene::Tree>();
+					}
+					if (mesh.IsShape() && !MeshComponent::IsShape(previous)) {
+						Scene::SetShapeDefaults(mesh); // Its size; a model's or tree's entity gets a plain material
+					}
+					else if (mesh.IsShape()) {
+						const Fox::Scene::SurfaceMaterial kept = mesh.material;
+						Scene::SetShapeDefaults(mesh);
+						mesh.material = kept; // Another shape, the same material
 					}
 					scene.MeshChanged(&mesh, &previous);
 				}
@@ -770,7 +814,11 @@ namespace Fox {
 					DrawModelChoice(scene, mesh, state);
 					break;
 				case MeshComponent::Type::Sphere:
-					DrawSphere(scene, mesh);
+				case MeshComponent::Type::Cube:
+				case MeshComponent::Type::Plane:
+				case MeshComponent::Type::Cylinder:
+				case MeshComponent::Type::Cone:
+					DrawShape(scene, mesh);
 					break;
 				case MeshComponent::Type::Tree:
 					if (mesh.tree && mesh.tree->mesh) {
@@ -973,6 +1021,9 @@ namespace Fox {
 				if (body.shape == PhysicsComponent::Shape::Auto) {
 					const char* automatic = !mesh ? "a box"
 						: mesh->type == MeshComponent::Type::Sphere ? "its sphere"
+						: mesh->type == MeshComponent::Type::Cube ? "its box"
+						: mesh->type == MeshComponent::Type::Plane ? "a thin box under it"
+						: mesh->IsShape() ? "its convex hull"
 						: mesh->type == MeshComponent::Type::Tree ? "its trunk (a capsule)"
 						: body.motion == PhysicsComponent::Motion::Static ? "its model's triangles" : "its model's convex hull";
 					ImGui::TextDisabled("Auto: %s", automatic);
@@ -2734,8 +2785,11 @@ namespace Fox {
 							if (ImGui::MenuItem("Model (glTF)")) {
 								scene.AddMeshComponent(entity, MeshComponent::Type::Model);
 							}
-							if (ImGui::MenuItem("Sphere")) {
-								scene.AddMeshComponent(entity, MeshComponent::Type::Sphere);
+							for (MeshComponent::Type shape : { MeshComponent::Type::Sphere, MeshComponent::Type::Cube, MeshComponent::Type::Plane,
+								MeshComponent::Type::Cylinder, MeshComponent::Type::Cone }) {
+								if (ImGui::MenuItem(MeshComponent::TypeName(shape))) {
+									scene.AddMeshComponent(entity, shape);
+								}
 							}
 							if (ImGui::MenuItem("Tree")) {
 								scene.AddMeshComponent(entity, MeshComponent::Type::Tree);
@@ -3112,6 +3166,11 @@ namespace Fox {
 				ImGui::Separator();
 				if (ImGui::MenuItem("Sphere")) {
 					gizmo.Select(scene.AddSphereObject(spawnPosition + glm::vec3(0.0f, 1.0f, 0.0f), 1.0f, SceneEditor::SpherePreset(0)));
+				}
+				for (MeshComponent::Type shape : { MeshComponent::Type::Cube, MeshComponent::Type::Plane, MeshComponent::Type::Cylinder, MeshComponent::Type::Cone }) {
+					if (ImGui::MenuItem(MeshComponent::TypeName(shape))) {
+						gizmo.Select(SceneEditor::AddShapeOnGround(scene, shape, spawnPosition));
+					}
 				}
 				if (ImGui::MenuItem("Tree")) {
 					gizmo.Select(scene.AddTree(spawnPosition));

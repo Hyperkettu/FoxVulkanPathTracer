@@ -598,6 +598,9 @@ namespace Fox
         public bool Exists => entity.Has(ComponentType.Mesh);
         /// <summary>Shown or hidden, at once (no rebuild)</summary>
         public bool Visible { get => entity.GetProperty(PropertyId.MeshVisible).X != 0.0f; set => entity.SetProperty(PropertyId.MeshVisible, Entity.W(value ? 1.0f : 0.0f)); }
+        /// <summary>A shape's size in meters: a cube's (x, y, z), a plane's (x, -, z), a cylinder's or cone's (radius, height, -),
+        /// a sphere's (radius, -, -). Setting it rebuilds the scene once (a short pause)</summary>
+        public Vector3 ShapeSize { get => Entity.Xyz(entity.GetProperty(PropertyId.MeshShapeSize)); set => entity.SetProperty(PropertyId.MeshShapeSize, Entity.W(value)); }
     }
 
     public sealed unsafe class CameraView
@@ -978,7 +981,8 @@ namespace Fox
     public static unsafe class Scene
     {
         /// <summary>
-        /// A new entity at position: "ball" and "box" (with a physics body), "sphere", "smoke", "glowing smoke",
+        /// A new entity at position: "ball" and "box" (with a physics body), "sphere", "cube", "plane", "cylinder", "cone"
+        /// (shapes of their default size, light grey: Mesh.ShapeSize resizes them), "smoke", "glowing smoke",
         /// "agent", or a model file ("Models/cabin.glb"). Meshes make the scene rebuild once (a short pause): for
         /// things that appear often, keep hidden ones ready and show them (Mesh.Visible, Active).
         /// </summary>

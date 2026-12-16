@@ -362,8 +362,8 @@ namespace Fox {
 			if (mesh && mesh->type == MeshComponent::Type::Model) {
 				y -= scene.GetModelBottom(mesh->file, mesh->displacement) * transform.scale.y;
 			}
-			else if (mesh && mesh->type == MeshComponent::Type::Sphere) {
-				y += mesh->radius * transform.scale.y;
+			else if (mesh && mesh->IsShape()) {
+				y += Fox::Scene::ShapeHalfExtents(*mesh).y * transform.scale.y; // Resting on its bottom
 			}
 			transform.position.y = y;
 			graph.SetWorldTransform(entity, transform);
