@@ -9,7 +9,7 @@ namespace Fox {
 		namespace {
 			const char* MODE_NAMES[] = { "Raise", "Lower", "Smooth", "Flatten", "Paint" };
 			const char* MAP_NAMES[] = { "normal.png", "roughness.png", "metallic.png", "ao.png", "displacement.png" };
-			const int RESOLUTIONS[] = { 129, 257, 513, 1025 };
+			const int RESOLUTIONS[] = { 129, 257, 513, 1025, 2049, 4097 };
 			const int BLEND_RESOLUTIONS[] = { 256, 512, 1024, 2048 };
 
 			// Folders holding a set of ground textures (an albedo.png), with forward slashes
@@ -249,6 +249,10 @@ namespace Fox {
 			}
 
 			Fox::Scene::Terrain& terrain = scene.GetTerrain();
+			if (ImGui::Checkbox("Wireframe", &terrain.settings.wireframe)) {
+				terrain.edits++;
+			}
+			ImGui::SetItemTooltip("The terrain's triangles' edges drawn over it, detail patches included (colour: Environment > Image)");
 
 			// --- Brush ---
 			ImGui::SeparatorText("Brush");
@@ -398,7 +402,7 @@ namespace Fox {
 			}
 			ImGui::DragFloat("Size", &size, 1.0f, 10.0f, 4000.0f, "%.0f m");
 			int resolutionIndex = IndexOf(RESOLUTIONS, IM_ARRAYSIZE(RESOLUTIONS), resolution);
-			if (ImGui::Combo("Heights", &resolutionIndex, "129 x 129\0" "257 x 257\0" "513 x 513\0" "1025 x 1025\0")) {
+			if (ImGui::Combo("Heights", &resolutionIndex, "129 x 129\0" "257 x 257\0" "513 x 513\0" "1025 x 1025\0" "2049 x 2049\0" "4097 x 4097\0")) {
 				resolution = RESOLUTIONS[resolutionIndex];
 			}
 			int blendIndex = IndexOf(BLEND_RESOLUTIONS, IM_ARRAYSIZE(BLEND_RESOLUTIONS), blendResolution);
@@ -422,6 +426,90 @@ namespace Fox {
 				scene.MarkStructureChanged();
 			}
 			ImGui::SetItemTooltip("Flat at its base height, the first layer everywhere");
+			// Subdividing: a finer grid that keeps the shape (Apply size resamples it bilinearly instead)
+			{
+				const int n = terrain.settings.resolution, finer = 2 * n - 1;
+				char label[64];
+				std::snprintf(label, sizeof(label), "Subdivide (%d -> %d)", n, finer);
+				ImGui::SameLine();
+				ImGui::BeginDisabled(finer > Fox::Scene::Terrain::MAX_RESOLUTION || stroking);
+				if (ImGui::Button(label)) {
+					std::string error;
+					if (terrain.Subdivide(error)) {
+						resolution = terrain.settings.resolution;
+						scene.MarkStructureChanged();
+					}
+				}
+				ImGui::EndDisabled();
+				ImGui::SetItemTooltip("Twice the heights along each side, half the spacing (%.2f m -> %.2f m): finer sculpting and\n"
+					"baking. The new heights in between follow the curves of the ground, baked detail stays as it is.\n"
+					"Mesh patches keep their size in meters. Strokes made before cannot be undone after it.\n"
+					"Each step has four times the triangles: 1025 x 1025 is 2 M, 2049 x 2049 8 M, 4097 x 4097 34 M.",
+					terrain.Spacing(), terrain.Spacing() * 0.5f);
+			}
+
+			// --- Mesh patches (grid culling) ---
+			ImGui::SeparatorText("Patches");
+			{
+				const int cells = terrain.settings.resolution - 1;
+				// Patch sizes in grid cells, multiples of the detail patches' so their seams meet
+				const int sizes[] = { 32, 64, 128, 256, 512 };
+				char labels[IM_ARRAYSIZE(sizes)][48];
+				const char* items[IM_ARRAYSIZE(sizes)];
+				int count = 0;
+				for (int size : sizes) {
+					if (size >= cells) break;
+					const int side = (cells + size - 1) / size;
+					std::snprintf(labels[count], sizeof(labels[count]), "%.0f m (%d x %d)", terrain.Spacing() * size, side, side);
+					items[count] = labels[count];
+					count++;
+				}
+				if (count == 0) {
+					ImGui::TextDisabled("Too few heights to split");
+				}
+				else {
+					patchSizeIndex = std::clamp(patchSizeIndex, 0, count - 1);
+					const bool split = terrain.MeshPatchesPerSide() > 1;
+					if (split) {
+						for (int i = 0; i < count; i++) {
+							if (sizes[i] == terrain.settings.meshPatchCells) patchSizeIndex = i;
+						}
+					}
+					ImGui::Combo("Patch size", &patchSizeIndex, items, count);
+					ImGui::SetItemTooltip("Smaller patches cull more closely, more of them cost a little more to manage");
+					const bool changed = !split || sizes[patchSizeIndex] != terrain.settings.meshPatchCells;
+					ImGui::BeginDisabled(!changed || stroking);
+					if (ImGui::Button(split ? "Split again" : "Split into patches")) {
+						terrain.SetMeshPatchCells(sizes[patchSizeIndex]);
+						if (!scene.GetEnvironment().cullingGrid.enabled) {
+							scene.FitCullingGridToTerrain(); // What splitting is for
+						}
+						scene.MarkStructureChanged();
+					}
+					ImGui::EndDisabled();
+					ImGui::SetItemTooltip("The terrain's mesh in square patches, each its own object, so the culling grid\n"
+						"(Environment > Culling grid) leaves out those out of view. Best once the terrain is ready:\n"
+						"sculpting and painting still work on patches. Turns the culling grid on, fitted to them, if it is off.");
+					ImGui::SameLine();
+					ImGui::BeginDisabled(!split || stroking);
+					if (ImGui::Button("One mesh")) {
+						terrain.SetMeshPatchCells(0);
+						scene.MarkStructureChanged();
+					}
+					ImGui::EndDisabled();
+					ImGui::SetItemTooltip("The patches joined into one mesh again (the culling grid is left as it is)");
+					const auto& grid = scene.GetEnvironment().cullingGrid;
+					if (split) {
+						ImGui::TextDisabled("%d patches, culling grid %s", scene.GetTerrainMeshPatchCount(), grid.enabled ? "on" : "off");
+						ImGui::SameLine();
+						if (ImGui::SmallButton("Fit culling grid")) {
+							scene.FitCullingGridToTerrain();
+						}
+						ImGui::SetItemTooltip("The culling grid's cells on the patches (and a ring round them), turned on.\n"
+							"Its view distance and margin: Environment > Culling grid.");
+					}
+				}
+			}
 
 			glm::vec3 position = terrain.settings.position;
 			ImGui::DragFloat3("Center", &position.x, 0.05f, 0.0f, 0.0f, "%.2f");

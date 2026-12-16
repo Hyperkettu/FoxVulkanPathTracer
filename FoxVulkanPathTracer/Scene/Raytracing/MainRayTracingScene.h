@@ -255,6 +255,11 @@ namespace Fox {
                 std::shared_ptr<const Fox::Scene::GrayImage> GetTerrainLayerHeight(int layer);
                 // The terrain's detail patches and the surfaces showing them (spares included), for the Terrain window
                 int GetTerrainDetailSurfaceCount() const { return static_cast<int>(detailSurfaces.size()); }
+                // The terrain's mesh patches placed (Terrain::MeshPatchCount when it was placed)
+                int GetTerrainMeshPatchCount() const { return static_cast<int>(terrainPatchSurfaces.size()); }
+                // The culling grid over the terrain: a cell per mesh patch (the whole terrain when it is one mesh) and a
+                // ring of cells round it, enabled
+                void FitCullingGridToTerrain();
                 // Height of the ground under a point: the terrain where there is terrain, otherwise the ground plane
                 float GetGroundHeightAt(float x, float z) const;
 
@@ -1091,6 +1096,10 @@ namespace Fox {
                 Fox::Scene::Terrain terrain;
                 size_t terrainSurface = 0;
                 bool terrainPlaced = false;
+                // The surface of each mesh patch (Terrain::MeshPatchRange), the first is terrainSurface (with the layer
+                // materials and the glow lights); refitted during a stroke: built anew when it ends
+                std::vector<size_t> terrainPatchSurfaces;
+                std::vector<char> terrainPatchEdited;
                 // Surfaces for the terrain's detail patches (baked relief): one per patch and a few spare, so baking into
                 // new ground needs no rebuild until they run out. detailSurfacePatch: the patch each shows (-1: spare).
                 static constexpr int SPARE_DETAIL_SURFACES = 6;

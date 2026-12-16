@@ -182,9 +182,14 @@ namespace Fox {
 			edits++;
 			ClearUndo();
 			ClearDetail(); // Its chunks lie on the old grid
-			resolution = std::clamp(resolution, 2, 4097);
+			resolution = std::clamp(resolution, 2, MAX_RESOLUTION);
 			blendResolution = std::clamp(blendResolution, 2, 4096);
 			if (resolution != settings.resolution) {
+				// Mesh patches keep their size in meters
+				if (settings.meshPatchCells > 0) {
+					settings.meshPatchCells = std::max(static_cast<int>(std::lround(static_cast<double>(settings.meshPatchCells)
+						* (resolution - 1) / (settings.resolution - 1))), 1);
+				}
 				heights = ResampleCorners(heights, settings.resolution, resolution);
 				settings.resolution = resolution;
 			}
@@ -196,6 +201,145 @@ namespace Fox {
 			}
 			boundsValid = false;
 			MarkAllDirty();
+		}
+
+		bool Terrain::Subdivide(std::string& error) {
+			const int n = settings.resolution;
+			const int m = 2 * n - 1;
+			if (m > MAX_RESOLUTION) {
+				error = "At most " + std::to_string(MAX_RESOLUTION) + " heights along a side";
+				return false;
+			}
+			const int factor = std::max(settings.detailFactor, 1);
+			const int chunks = DetailChunksPerSide();
+			// Whether an old grid cell lies under baked detail
+			auto detailCell = [&](int column, int row) {
+				column = std::clamp(column, 0, n - 2);
+				row = std::clamp(row, 0, n - 2);
+				return PatchAt(std::min(column / TERRAIN_DETAIL_CHUNK_CELLS, chunks - 1), std::min(row / TERRAIN_DETAIL_CHUNK_CELLS, chunks - 1)) >= 0;
+			};
+			// Catmull-Rom halfway between b and c
+			auto middle = [](float a, float b, float c, float d) { return (-a + 9.0f * b + 9.0f * c - d) / 16.0f; };
+
+			std::vector<float> result(static_cast<size_t>(m) * m);
+			for (int J = 0; J < m; J++) {
+				const int r = J / 2;
+				const bool oddZ = (J & 1) != 0;
+				for (int I = 0; I < m; I++) {
+					const int c = I / 2;
+					const bool oddX = (I & 1) != 0;
+					float value;
+					if (!oddX && !oddZ) {
+						value = Height(c, r); // The old heights stay
+					}
+					else {
+						// The old cells the point touches: under detail the grid stays as it was (the detail lies on it)
+						bool detail = false;
+						if (!patches.empty()) {
+							for (int dz = oddZ ? 0 : -1; dz <= 0 && !detail; dz++) {
+								for (int dx = oddX ? 0 : -1; dx <= 0 && !detail; dx++) {
+									detail = detailCell(c + dx, r + dz);
+								}
+							}
+						}
+						if (detail) {
+							value = GridHeight(c + (oddX ? 0.5f : 0.0f), r + (oddZ ? 0.5f : 0.0f));
+						}
+						else {
+							auto along = [&](int row) {
+								return oddX ? middle(Height(c - 1, row), Height(c, row), Height(c + 1, row), Height(c + 2, row)) : Height(c, row);
+							};
+							value = oddZ ? middle(along(r - 1), along(r), along(r + 1), along(r + 2)) : along(r);
+						}
+					}
+					result[static_cast<size_t>(J) * m + I] = value;
+				}
+			}
+
+			// The baked detail on the new grid: each patch becomes the four patches over its quarters, with the same
+			// points (half the factor over half the spacing)
+			std::vector<DetailPatch> old = std::move(patches);
+			const int oldV = DetailVerticesPerSide();
+			edits++;
+			ClearUndo();
+			ClearDetail();
+			heights = std::move(result);
+			settings.resolution = m;
+			if (settings.meshPatchCells > 0) {
+				settings.meshPatchCells *= 2; // The same size in meters
+			}
+			if (!old.empty() && factor == 2) {
+				// Factor 1: the detail points are the new grid's own, the relief goes into it
+				for (const DetailPatch& patch : old) {
+					for (int b = 0; b <= patch.cellsZ * 2; b++) {
+						for (int a = 0; a <= patch.cellsX * 2; a++) {
+							const size_t at = static_cast<size_t>(patch.chunkZ * TERRAIN_DETAIL_CHUNK_CELLS * 2 + b) * m
+								+ patch.chunkX * TERRAIN_DETAIL_CHUNK_CELLS * 2 + a;
+							heights[at] += settings.detailStrength * patch.offsets[static_cast<size_t>(b) * oldV + a];
+						}
+					}
+				}
+				settings.detailFactor = 1;
+			}
+			else if (!old.empty() && factor % 2 == 0) {
+				settings.detailFactor = factor / 2;
+				const int v = DetailVerticesPerSide();
+				const int half = TERRAIN_DETAIL_CHUNK_CELLS * factor / 2; // Old points across a quarter
+				const int newChunks = DetailChunksPerSide();
+				for (const DetailPatch& patch : old) {
+					const int lastI = patch.cellsX * factor, lastJ = patch.cellsZ * factor;
+					for (int j = 0; j < 2; j++) {
+						for (int i = 0; i < 2; i++) {
+							const int chunkX = patch.chunkX * 2 + i, chunkZ = patch.chunkZ * 2 + j;
+							if (chunkX >= newChunks || chunkZ >= newChunks || patch.cellsX * 2 <= i * TERRAIN_DETAIL_CHUNK_CELLS
+								|| patch.cellsZ * 2 <= j * TERRAIN_DETAIL_CHUNK_CELLS) {
+								continue; // Past the terrain's edge
+							}
+							DetailPatch& quarter = patches[AddPatch(chunkX, chunkZ)];
+							for (int b = 0; b < v; b++) {
+								for (int a = 0; a < v; a++) {
+									quarter.offsets[static_cast<size_t>(b) * v + a] =
+										patch.offsets[static_cast<size_t>(std::min(j * half + b, lastJ)) * oldV + std::min(i * half + a, lastI)];
+								}
+							}
+						}
+					}
+				}
+			}
+			// (An odd detail factor, only possible by editing a scene file: its detail is dropped)
+			boundsValid = false;
+			MarkAllDirty();
+			return true;
+		}
+
+		int Terrain::MeshPatchesPerSide() const {
+			const int cells = settings.resolution - 1;
+			const int size = settings.meshPatchCells;
+			return size <= 0 || size >= cells ? 1 : (cells + size - 1) / size;
+		}
+
+		void Terrain::MeshPatchRange(int patch, int& c0, int& r0, int& c1, int& r1) const {
+			const int cells = settings.resolution - 1;
+			const int side = MeshPatchesPerSide();
+			if (side == 1) {
+				c0 = r0 = 0;
+				c1 = r1 = cells;
+				return;
+			}
+			const int size = settings.meshPatchCells;
+			c0 = (patch % side) * size;
+			r0 = (patch / side) * size;
+			c1 = std::min(c0 + size, cells);
+			r1 = std::min(r0 + size, cells);
+		}
+
+		void Terrain::SetMeshPatchCells(int cells) {
+			cells = std::max(cells, 0);
+			if (cells == settings.meshPatchCells) {
+				return;
+			}
+			edits++;
+			settings.meshPatchCells = cells;
 		}
 
 		float Terrain::Height(int column, int row) const {
@@ -753,12 +897,16 @@ namespace Fox {
 			return vertex;
 		}
 
-		void Terrain::BuildRows(int firstRow, int lastRow, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices) const {
+		void Terrain::BuildRows(int firstRow, int lastRow, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices,
+			int firstColumn, int lastColumn) const {
 			const int n = settings.resolution;
+			if (lastColumn < 0) {
+				lastColumn = n - 1;
+			}
 			vertices.clear();
-			vertices.reserve(static_cast<size_t>(lastRow - firstRow + 1) * n);
+			vertices.reserve(static_cast<size_t>(lastRow - firstRow + 1) * (lastColumn - firstColumn + 1));
 			for (int row = firstRow; row <= lastRow; row++) {
-				for (int column = 0; column < n; column++) {
+				for (int column = firstColumn; column <= lastColumn; column++) {
 					vertices.push_back(MakeVertex(column, row));
 				}
 			}
@@ -767,15 +915,28 @@ namespace Fox {
 		void Terrain::BuildMesh(std::vector<Fox::Graphics::Vulkan::Vertex>& vertices, std::vector<uint32_t>& indices) const {
 			const int n = settings.resolution;
 			BuildRows(0, n - 1, vertices);
+			BuildGridIndices(0, 0, n - 1, n - 1, indices);
+		}
+
+		void Terrain::BuildMeshPatch(int patch, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices, std::vector<uint32_t>& indices) const {
+			int c0, r0, c1, r1;
+			MeshPatchRange(patch, c0, r0, c1, r1);
+			BuildRows(r0, r1, vertices, c0, c1);
+			BuildGridIndices(c0, r0, c1, r1, indices);
+		}
+
+		void Terrain::BuildGridIndices(int c0, int r0, int c1, int r1, std::vector<uint32_t>& indices) const {
+			const int w = c1 - c0 + 1;
 			indices.clear();
-			indices.reserve(static_cast<size_t>(n - 1) * (n - 1) * 6);
-			for (int row = 0; row < n - 1; row++) {
-				for (int column = 0; column < n - 1; column++) {
-					const uint32_t a = static_cast<uint32_t>(row * n + column); // (x, z)
-					const uint32_t b = a + 1;                                    // (x + 1, z)
-					const uint32_t c = a + n;                                    // (x, z + 1)
-					const uint32_t d = c + 1;                                    // (x + 1, z + 1)
-					// Counter-clockwise from above. The diagonal alternates, so slopes look the same in every direction.
+			indices.reserve(static_cast<size_t>(c1 - c0) * (r1 - r0) * 6);
+			for (int row = r0; row < r1; row++) {
+				for (int column = c0; column < c1; column++) {
+					const uint32_t a = static_cast<uint32_t>((row - r0) * w + column - c0); // (x, z)
+					const uint32_t b = a + 1;                                               // (x + 1, z)
+					const uint32_t c = a + w;                                               // (x, z + 1)
+					const uint32_t d = c + 1;                                               // (x + 1, z + 1)
+					// Counter-clockwise from above. The diagonal alternates (by the whole grid's parity, so patches
+					// match the single mesh), so slopes look the same in every direction.
 					if ((row + column) % 2 == 0) {
 						indices.insert(indices.end(), { a, c, b, b, c, d });
 					}

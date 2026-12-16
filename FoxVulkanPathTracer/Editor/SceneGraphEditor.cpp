@@ -867,6 +867,9 @@ namespace Fox {
 
 				ImGui::Checkbox("Rendered", &mesh.enabled);
 				ImGui::SetItemTooltip("Unchecked: the mesh stays in the scene, hidden");
+				ImGui::SameLine();
+				ImGui::Checkbox("Wireframe", &mesh.wireframe);
+				ImGui::SetItemTooltip("Its triangles' edges drawn over it, about a pixel wide (colour: Environment > Image)");
 
 				int type = static_cast<int>(mesh.type);
 				const char* types[] = { "Model (glTF)", "Sphere", "Tree", "Cube", "Plane", "Cylinder", "Cone" };

@@ -317,6 +317,8 @@ namespace Fox {
 
 				terrainPlaced = false;
 				terrainGlowReserved = false;
+				terrainPatchSurfaces.clear();
+				terrainPatchEdited.clear();
 				detailSurfaces.clear();
 				detailSurfacePatch.clear();
 				detailSurfaceEdited.clear();
@@ -653,7 +655,18 @@ namespace Fox {
 						meshesMoved = meshesMoved || !IsNavAgentPart(entity);
 					}
 					mesh.shown = show;
+					SetObjectWireframe(mesh.object, mesh.wireframe);
+					if (mesh.tree) {
+						for (size_t object : mesh.tree->handle.moreObjects) {
+							if (object < GetObjectCount()) SetObjectWireframe(object, mesh.wireframe);
+						}
+					}
 				});
+				// The terrain's: every mesh patch and detail patch
+				if (terrainPlaced) {
+					for (size_t surface : terrainPatchSurfaces) SetSurfaceWireframe(surface, terrain.settings.wireframe);
+					for (size_t surface : detailSurfaces) SetSurfaceWireframe(surface, terrain.settings.wireframe);
+				}
 			}
 
 			void MainRayTracingScene::ClearContent() {
@@ -2554,6 +2567,20 @@ namespace Fox {
 				settings.rows = std::clamp(static_cast<int>(std::round((hi.y - lo.y) / cellSize)), 1, 4096);
 			}
 
+			void MainRayTracingScene::FitCullingGridToTerrain() {
+				CullingGrid& settings = environment.cullingGrid;
+				const int side = terrain.MeshPatchesPerSide();
+				const float cell = side > 1 ? terrain.Spacing() * terrain.settings.meshPatchCells : terrain.settings.size;
+				const float half = terrain.settings.size * 0.5f;
+				settings.originX = terrain.settings.position.x - half - cell;
+				settings.originZ = terrain.settings.position.z - half - cell;
+				settings.cellSizeX = cell;
+				settings.cellSizeZ = cell;
+				settings.columns = side + 2;
+				settings.rows = side + 2;
+				settings.enabled = true;
+			}
+
 			float MainRayTracingScene::GetGroundHeight() const {
 				return environment.groundHeight;
 			}
@@ -2717,14 +2744,16 @@ namespace Fox {
 					terrain.TakeDirtyBlend(x0, y0, x1, y1); // Uploaded with them
 				}
 
+				// One mesh, or a surface per mesh patch (each its own object for grid culling): the first carries the
+				// layer materials and the glow lights, the others share them
+				const int patchCount = terrain.MeshPatchCount();
+				const glm::mat4 terrainTransform = glm::translate(glm::mat4(1.0f), terrain.settings.position);
 				std::vector<Fox::Graphics::Vulkan::Vertex> terrainVertices;
 				std::vector<uint32_t> terrainIndices;
-				terrain.BuildMesh(terrainVertices, terrainIndices);
-				int first, last;
-				terrain.TakeDirtyRows(first, last); // The mesh is current
-
+				terrain.BuildMeshPatch(0, terrainVertices, terrainIndices);
 				terrainSurface = AddEditableSurface(terrainVertices, terrainIndices, TerrainSurfaceMaterial(), TerrainLayerMaterials(),
-					glm::translate(glm::mat4(1.0f), terrain.settings.position), "Terrain");
+					terrainTransform, patchCount > 1 ? "Terrain patch" : "Terrain");
+				terrainPatchSurfaces.assign(1, terrainSurface);
 				terrainPlaced = true;
 				terrainGlowReserved = TerrainGlows();
 				if (terrainGlowReserved) {
@@ -2732,6 +2761,14 @@ namespace Fox {
 					UpdateTerrainGlow();
 				}
 				SetMaterial(GetSurfaceMaterial(terrainSurface), TerrainSurfaceMaterialAt(GetSurfaceMaterial(terrainSurface)));
+				const Fox::Graphics::Vulkan::Material shared = TerrainSurfaceMaterialAt(GetSurfaceMaterial(terrainSurface));
+				for (int patch = 1; patch < patchCount; patch++) {
+					terrain.BuildMeshPatch(patch, terrainVertices, terrainIndices);
+					terrainPatchSurfaces.push_back(AddEditableSurface(terrainVertices, terrainIndices, shared, {}, terrainTransform, "Terrain patch"));
+				}
+				terrainPatchEdited.assign(terrainPatchSurfaces.size(), 0);
+				int first, last;
+				terrain.TakeDirtyRows(first, last); // The mesh is current
 				PlaceTerrainDetail();
 			}
 
@@ -2798,6 +2835,9 @@ namespace Fox {
 					if (terrain.TakeDirtyDetail(patch, first, last)) {
 						terrain.BuildDetailRows(patch, first, last, rows);
 						UpdateSurfaceVertices(detailSurfaces[patch.surface], static_cast<uint32_t>(first) * v, rows.data(), static_cast<uint32_t>(rows.size()));
+						if (first == 0 && last == v - 1) {
+							InvalidateSurfaceBounds(detailSurfaces[patch.surface]); // A spare that just took its place
+						}
 						detailSurfaceEdited[patch.surface] = 1;
 					}
 				}
@@ -2828,6 +2868,9 @@ namespace Fox {
 				}
 				for (size_t detail : detailSurfaces) {
 					SetMaterial(GetSurfaceMaterial(detail), surface); // The same blend maps and layers
+				}
+				for (size_t p = 1; p < terrainPatchSurfaces.size(); p++) {
+					SetMaterial(GetSurfaceMaterial(terrainPatchSurfaces[p]), surface);
 				}
 				if (TerrainGlows() && !terrainGlowReserved) {
 					MarkStructureChanged(); // Room for its lights
@@ -2869,10 +2912,18 @@ namespace Fox {
 				}
 				int first, last;
 				if (terrain.TakeDirtyRows(first, last)) {
+					// The rows of each mesh patch they cross
 					std::vector<Fox::Graphics::Vulkan::Vertex> rows;
-					terrain.BuildRows(first, last, rows);
-					const uint32_t n = static_cast<uint32_t>(terrain.settings.resolution);
-					UpdateSurfaceVertices(terrainSurface, static_cast<uint32_t>(first) * n, rows.data(), static_cast<uint32_t>(rows.size()));
+					for (size_t p = 0; p < terrainPatchSurfaces.size(); p++) {
+						int c0, r0, c1, r1;
+						terrain.MeshPatchRange(static_cast<int>(p), c0, r0, c1, r1);
+						const int a = std::max(first, r0), b = std::min(last, r1);
+						if (a > b) continue;
+						terrain.BuildRows(a, b, rows, c0, c1);
+						UpdateSurfaceVertices(terrainPatchSurfaces[p], static_cast<uint32_t>(a - r0) * static_cast<uint32_t>(c1 - c0 + 1),
+							rows.data(), static_cast<uint32_t>(rows.size()));
+						terrainPatchEdited[p] = 1;
+					}
 				}
 				int x0, y0, x1, y1;
 				if (terrain.TakeDirtyBlend(x0, y0, x1, y1)) {
@@ -2883,7 +2934,12 @@ namespace Fox {
 					}
 				}
 				if (strokeEnded) {
-					RebuildSurface(terrainSurface);
+					for (size_t p = 0; p < terrainPatchSurfaces.size(); p++) {
+						if (terrainPatchEdited[p]) {
+							RebuildSurface(terrainPatchSurfaces[p]);
+							terrainPatchEdited[p] = 0;
+						}
+					}
 				}
 				ApplyTerrainDetail(strokeEnded);
 				if (strokeEnded) {

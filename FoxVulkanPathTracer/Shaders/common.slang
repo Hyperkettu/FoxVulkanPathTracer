@@ -70,6 +70,9 @@ struct HitPayload
     // ray's origin (metres) and how fast it widens (radians). Both 0: the finest level
     float coneWidth;
     float coneSpread;
+
+    // Out: how far the hit point is from its triangle's nearest edge (metres), for wireframe (raygen.slang)
+    float edgeDistance;
 };
 
 // HitPayload.lightIndex of water (the Water component's): its surface is what moves, so it is treated apart

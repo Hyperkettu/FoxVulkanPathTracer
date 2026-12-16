@@ -1139,7 +1139,7 @@ if (!gbuffer) {
 
 				postProcessor->SetInput(denoiser.GetOutputView(), VK_IMAGE_LAYOUT_GENERAL);
 				if (gbuffer) {
-					postProcessor->SetNormalInput(gbuffer->normalDepth->GetView());
+					postProcessor->SetNormalInput(gbuffer->normalDepth->GetView(), gbuffer->albedo->GetView());
 				}
 				ResetHistory();
 				// The hybrid path tracer's screen traces read the denoised image of the previous frame (and the raster's

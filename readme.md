@@ -104,6 +104,15 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   surface facing the camera is blue-violet. The sky is black. These are the path tracer's shading normals from its G-buffer, with
   normal maps and decals applied. They are turned to face the viewer because every surface is double sided, and where a mirror or
   glass is in the way they belong to what it shows. The final pass reads them directly, with no denoising, tone mapping or bloom.
+* **Wireframe** Draws a mesh's or the terrain's triangle edges over the rendered image: the **Wireframe** checkbox next to
+  **Rendered** on a mesh (models, shapes and trees), or at the top of the Terrain window (detail patches included). Toggling
+  needs no rebuild. The lines are about a pixel wide at any distance, in **Wireframe colour** (Environment > Image, orange
+  by default). They are drawn after denoising and tone mapping, so they stay crisp and unlit. Each hit reports its distance to
+  the triangle's nearest edge (`HitPayload.edgeDistance`). raygen turns it into line coverage for objects flagged
+  wireframe (a per-instance bit) and keeps that in the G-buffer albedo's alpha, which the tone mapping pass blends over the
+  image. Only what the camera sees directly gets lines: not reflections, or what is seen through glass. Dense meshes and
+  far terrain fill in solid. Saved as `"wireframe": true` on the mesh or the terrain. The MCP tool `terrain` takes `wireframe`,
+  and `set_component` sets it on a mesh.
   The setting isn't saved.
   * **Scripts:** `Screen.View = ScreenView.WorldNormals` (or `ViewNormals`, `Image`) takes over from the menu while the game plays,
     edit mode included. `Screen.ResetView()` goes back to the menu's view, and play stopping undoes it.
@@ -1841,7 +1850,26 @@ that casts shadows. A patch covers 32 x 32 grid cells and is made only where som
 grid, so sculpting afterwards moves it along. The map is averaged down to about half the patch spacing. A few spare
 patch surfaces are kept, so baking into new ground needs no rebuild until they run out (then once, when the stroke
 ends). Memory: about 5 MB a patch at x8, 20 MB at x16. They are saved in `<scene>.terrain-detail.bin`. Changing
-Bake detail, the grid size or the resolution drops them. **Height grid** bakes into the grid itself, as before.
+Bake detail, the grid size or the resolution drops them (Subdivide keeps them). **Height grid** bakes into the grid
+itself, as before.
+
+**Subdivide** (Size section): twice the heights along each side at half the spacing (513 -> 1025 -> 2049 -> 4097), for
+finer sculpting and baking. Old heights stay where they were. The new ones in between follow the curve of the ground
+(cubic), so slopes stay smooth instead of turning into flat facets. Under baked detail the grid stays exactly as it was
+and the detail patches are kept at half the Bake detail factor (the same spacing; x2 goes into the grid). Strokes made
+before can't be undone after it. Each step has four times the triangles: 2 M at 1025, 8 M at 2049 and 34 M at 4097.
+**Apply size** with a larger resolution resamples bilinearly instead.
+
+**Patches** (grid culling): **Split into patches** cuts the terrain's mesh into square patches (**Patch size**, e.g.
+50 m: 8 x 8 on the default terrain), each its own object. The culling grid (Environment > Culling grid) can then leave
+out those out of view, as it does models and trees. One mesh can only be kept or culled as a whole. If the culling grid
+is off, splitting turns it on, fitted to the patches with a cell per patch and a ring round them; **Fit culling grid**
+does that again. Best done once the terrain is ready, though sculpting, painting, baking and undo still work on patches
+(only the patches a stroke touched are rebuilt when it ends). **One mesh** joins them again. The patch size is saved as
+`"meshPatchCells"` (grid cells along a side) and keeps its size in meters through Subdivide and Apply size.
+Patches beyond the culling grid's view distance are left out too, so set it to how far the ground must show.
+`Scenes/terrain_patches_test.json` is the lakeside scene subdivided to 1025 and split into 64 patches. The MCP tool
+`terrain` does the same (`subdivide`, `patch_cells`, `fit_culling_grid`).
 
 **Displacement strength** (shown once something is baked): how much of the baked relief shows, 0 flat, 1 as baked,
 3 three times as deep. The ground reshapes as the slider moves; the baked relief itself is kept, so it can be turned

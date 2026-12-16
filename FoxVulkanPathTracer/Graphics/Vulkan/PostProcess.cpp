@@ -25,6 +25,7 @@ namespace Fox {
 					float up[3];
 					float forward[3];
 					float toneMapper; // ToneMapper
+					float wireframe[3]; // Grade::wireframeColor
 				};
 
 				static_assert(sizeof(ToneMappingConstants) == PostProcessor::PUSH_CONSTANT_SIZE, "Push constant size mismatch");
@@ -74,10 +75,11 @@ namespace Fox {
 				}
 			}
 
-			void PostProcessor::SetNormalInput(VkImageView normalDepthView) {
+			void PostProcessor::SetNormalInput(VkImageView normalDepthView, VkImageView albedoView) {
 				// Read with Load (texel by texel): no filtering of the 32 bit float image is needed
 				descriptorSet->ClearWrites();
 				descriptorSet->SetCombinedImageSampler(2, normalDepthView, sampler, VK_IMAGE_LAYOUT_GENERAL);
+				descriptorSet->SetCombinedImageSampler(3, albedoView, sampler, VK_IMAGE_LAYOUT_GENERAL);
 				descriptorSet->Update();
 			}
 
@@ -153,7 +155,8 @@ namespace Fox {
 					std::max(grade.saturation, 0.0f), inputView ? bloom : 0.0f, 1.0f / static_cast<float>(BLOOM_LEVELS),
 					std::clamp(grade.zoomBlur, 0.0f, 1.0f), grade.zoomBlurCenterX, grade.zoomBlurCenterY, static_cast<float>(view),
 					{ viewRight.x, viewRight.y, viewRight.z }, { viewUp.x, viewUp.y, viewUp.z }, { viewForward.x, viewForward.y, viewForward.z },
-					static_cast<float>(std::clamp(static_cast<int>(grade.toneMapper), 0, static_cast<int>(ToneMapper::Count) - 1)) };
+					static_cast<float>(std::clamp(static_cast<int>(grade.toneMapper), 0, static_cast<int>(ToneMapper::Count) - 1)),
+					{ grade.wireframeColor.r, grade.wireframeColor.g, grade.wireframeColor.b } };
 
 				commandList
 					.BeginRenderPass(renderPass, framebuffer, extent, clearValues.data(), static_cast<uint32_t>(clearValues.size()))

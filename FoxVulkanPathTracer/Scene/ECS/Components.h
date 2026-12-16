@@ -89,6 +89,7 @@ namespace Fox {
 			enum class Type { Model, Sphere, Tree, Cube, Plane, Cylinder, Cone };
 
 			bool enabled = true; // Unchecked: stays in the scene, hidden (no rebuild to toggle)
+			bool wireframe = false; // Its triangles' edges drawn over it (Environment > Image > Wireframe colour; no rebuild)
 			Type type = Type::Model;
 
 			// Model: a glTF file

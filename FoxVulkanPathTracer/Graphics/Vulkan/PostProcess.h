@@ -52,6 +52,8 @@ namespace Fox {
 					float zoomBlur = 0.0f;
 					float zoomBlurCenterX = 0.5f; // Its centre: 0..1 of the screen from the top left
 					float zoomBlurCenterY = 0.5f;
+					// The edges of meshes and terrain set to wireframe (MeshComponent::wireframe, TerrainSettings::wireframe)
+					glm::vec3 wireframeColor{ 1.0f, 0.55f, 0.1f };
 				};
 				void SetGrade(const Grade& newGrade) { grade = newGrade; }
 				const Grade& GetGrade() const { return grade; }
@@ -62,15 +64,16 @@ namespace Fox {
 				void SetView(View newView, const glm::vec3& right, const glm::vec3& up, const glm::vec3& forward) {
 					view = newView; viewRight = right; viewUp = up; viewForward = forward;
 				}
-				// The G-buffer's normals and depth (RayTracing::GBuffer::normalDepth). Call again whenever it is recreated.
-				void SetNormalInput(VkImageView normalDepthView);
+				// The G-buffer's normals and depth (RayTracing::GBuffer::normalDepth) and its albedo (alpha: wireframe lines).
+				// Call again whenever it is recreated.
+				void SetNormalInput(VkImageView normalDepthView, VkImageView albedoView);
 
 				// Exposure in stops (EV): each +1 doubles the brightness of the image.
 				void SetExposure(float stops) { grade.exposure = stops; }
 				float GetExposure() const { return grade.exposure; }
 
 				// Size of the fragment shader's push constant block (see tonemapping_frag.slang)
-				static constexpr uint32_t PUSH_CONSTANT_SIZE = 20 * sizeof(float);
+				static constexpr uint32_t PUSH_CONSTANT_SIZE = 23 * sizeof(float);
 
 				// Levels of the bloom: each half the size of the one before, the first half the display's
 				static constexpr uint32_t BLOOM_LEVELS = 7;

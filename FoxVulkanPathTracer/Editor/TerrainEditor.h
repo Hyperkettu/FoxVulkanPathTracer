@@ -47,6 +47,7 @@ namespace Fox {
 			float size = 400.0f;
 			int resolution = 513;
 			int blendResolution = 1024;
+			int patchSizeIndex = 1; // Patches: the size chosen (64 grid cells)
 
 			std::vector<std::string> images;
 			std::vector<std::string> folders;

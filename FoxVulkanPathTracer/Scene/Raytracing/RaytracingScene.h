@@ -220,6 +220,9 @@ namespace Fox {
                 // RebuildSurface builds it anew instead, best once a stroke of edits is done.
                 void UpdateSurfaceVertices(size_t surface, uint32_t first, const Fox::Graphics::Vulkan::Vertex* data, uint32_t count);
                 void RebuildSurface(size_t surface);
+                // Its vertices moved across the plane (a spare terrain detail surface taking a patch): grid culling
+                // measures its bounds again
+                void InvalidateSurfaceBounds(size_t surface);
                 // Simulated surfaces written on the CPU (particles): where its vertices were last frame (motion vectors),
                 // uploaded with the next RecordFrameUpdate
                 void UpdateSurfacePrevious(size_t surface, const glm::vec4* data, uint32_t count);
@@ -314,6 +317,9 @@ namespace Fox {
                 // Cheap: takes effect with the next RecordFrameUpdate, no rebuild.
                 void SetObjectVisible(size_t object, bool visible);
                 bool IsObjectVisible(size_t object) const { return placements[object].visible; }
+                // Its triangles' edges drawn over it in the image (raygen.slang, tonemapping_frag.slang)
+                void SetObjectWireframe(size_t object, bool wireframe) { placements[object].wireframe = wireframe; }
+                void SetSurfaceWireframe(size_t surface, bool wireframe) { placements[editableSurfaces[surface].object].wireframe = wireframe; }
 
                 // Translation, rotation and scale of a matrix; shear is not supported
                 static ObjectTransform Decompose(const glm::mat4& matrix);
@@ -337,7 +343,8 @@ namespace Fox {
                 struct InstanceMotion {
                     glm::vec4 rows[3]; // 3x4 matrix, row major
                     glm::ivec4 lights{ 0 }; // x: its object's first light - its mesh's first object's (light indices of hits);
-                                            // y: 1 = its skinned mesh held its shape this frame (no deformation motion)
+                                            // y: 1 = its skinned mesh held its shape this frame (no deformation motion);
+                                            // z: 1 = drawn as wireframe too (SetObjectWireframe)
                 };
                 std::unique_ptr<Fox::Graphics::Vulkan::ShaderStorageBuffer<InstanceMotion>> instanceMotionSSBO;
 
@@ -761,6 +768,7 @@ namespace Fox {
                     std::vector<uint32_t> masks;      // Their visibility masks while visible
                     glm::mat4 previousMatrix{ 1.0f }; // As traced in the previous frame
                     bool visible = true;
+                    bool wireframe = false; // SetObjectWireframe
                     glm::mat4 sway{ 1.0f }; // World space, after its transform: a tree's lean in the wind (SetObjectSway)
                     // Instanced objects: each copy's matrix (before the transform) and, per top level instance, its copy
                     std::vector<glm::mat4> items;

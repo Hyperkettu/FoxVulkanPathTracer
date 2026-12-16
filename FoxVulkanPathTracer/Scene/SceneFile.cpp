@@ -110,7 +110,7 @@ namespace Fox {
 			{ PostProcessor::ToneMapper::PbrNeutral, "pbr_neutral" },
 			{ PostProcessor::ToneMapper::GranTurismo, "gran_turismo" },
 		})
-		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PostProcessor::Grade, toneMapper, exposure, brightness, contrast, saturation, bloom, zoomBlur, zoomBlurCenterX, zoomBlurCenterY)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PostProcessor::Grade, toneMapper, exposure, brightness, contrast, saturation, bloom, zoomBlur, zoomBlurCenterX, zoomBlurCenterY, wireframeColor)
 	}
 
 	namespace Animation {
@@ -307,7 +307,7 @@ namespace Fox {
 			glow, glowStrength, noiseSize, noiseStrength, velocity)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainLayer, name, albedo, normal, roughness, metallic, occlusion, height,
 			normalGreenUp, tiling, tint, roughnessScale, normalStrength, emissive, emissiveStrength)
-		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainSettings, size, resolution, blendResolution, position, blendSoftness, layers, detailFactor, detailStrength)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainSettings, size, resolution, blendResolution, position, blendSoftness, layers, detailFactor, detailStrength, meshPatchCells, wireframe)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraPath, name, speed, ease, loop, lookAlongPath, keys)
 		NLOHMANN_JSON_SERIALIZE_ENUM(CutsceneCameraKey::Ease, {
 			{ CutsceneCameraKey::Ease::Smooth, "smooth" }, { CutsceneCameraKey::Ease::Linear, "linear" },
@@ -414,6 +414,9 @@ namespace Fox {
 
 				json MeshToJson(const MeshComponent& mesh) {
 					json j = { { "type", MeshTypeKey(mesh.type) }, { "enabled", mesh.enabled } };
+					if (mesh.wireframe) {
+						j["wireframe"] = true;
+					}
 					switch (mesh.type) {
 					case MeshComponent::Type::Model:
 						j["file"] = mesh.file;
@@ -463,6 +466,7 @@ namespace Fox {
 				MeshComponent MeshFromJson(const json& j) {
 					MeshComponent mesh;
 					mesh.enabled = j.value("enabled", true);
+					mesh.wireframe = j.value("wireframe", false);
 					const std::string type = j.value("type", std::string("model"));
 					if (type == "sphere") {
 						mesh.type = MeshComponent::Type::Sphere;
@@ -1593,9 +1597,10 @@ namespace Fox {
 							&& now.tiled == saved.tiled && now.tileSize == saved.tileSize && now.detail == saved.detail;
 					},
 					[](const MeshComponent& now, MeshComponent& value) {
-						const bool enabled = value.enabled;
+						const bool enabled = value.enabled, wireframe = value.wireframe;
 						value = now;
 						value.enabled = enabled;
+						value.wireframe = wireframe;
 					}));
 				playScene = std::move(snapshot);
 			}

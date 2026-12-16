@@ -122,6 +122,8 @@ namespace Fox {
 			ImGui::SliderFloat("Bloom", &image.bloom, 0.0f, 0.5f, image.bloom > 0.0f ? "%.3f" : "off");
 			ImGui::SetItemTooltip("Bright light glows into its surroundings (lamps, the sun on water, glowing crystals).\n"
 				"How much of the image is that glow: 0.03 subtle, 0.1 strong, 0.3 dreamy");
+			ImGui::ColorEdit3("Wireframe colour", &image.wireframeColor.x);
+			ImGui::SetItemTooltip("The lines over meshes and terrain set to wireframe (the mesh's Wireframe, Terrain window > Wireframe)");
 			ImGui::SliderFloat("Zoom blur", &image.zoomBlur, 0.0f, 1.0f, image.zoomBlur > 0.0f ? "%.3f" : "off");
 			ImGui::SetItemTooltip("The image smeared towards a centre, more the further from it: a dash, a warp, a hit.\n"
 				"0.05 a hint, 0.1 a dash, 0.3 a warp. Scripts: Screen.ZoomBlur");

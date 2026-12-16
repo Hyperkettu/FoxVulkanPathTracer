@@ -61,6 +61,12 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
     TextureFootprint footprint = MakeFootprint(coneWidth, rayDirection, geometricNormal);
     float3 worldEdge1 = mul(objectToWorld, edge1);
     float3 worldEdge2 = mul(objectToWorld, edge2);
+
+    // Wireframe: the distance to the nearest edge, each corner's weight times its height over the opposite edge
+    // (twice the area over that edge's length)
+    float doubleArea = length(cross(worldEdge1, worldEdge2));
+    payload.edgeDistance = doubleArea * min(barycentrics.x / max(length(worldEdge2 - worldEdge1), 1e-8f),
+        min(barycentrics.y / max(length(worldEdge2), 1e-8f), barycentrics.z / max(length(worldEdge1), 1e-8f)));
     float2 gradAcross = PlaneToUV(footprint.across, worldEdge1, worldEdge2, uv1 - uv0, uv2 - uv0);
     float2 gradAlong = PlaneToUV(footprint.along, worldEdge1, worldEdge2, uv1 - uv0, uv2 - uv0);
 

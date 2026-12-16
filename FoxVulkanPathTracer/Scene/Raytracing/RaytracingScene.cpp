@@ -1534,7 +1534,7 @@ namespace Fox {
                     const int lightOffset = !placement.items.empty() ? -(1 << 30)
                         : static_cast<int>(placement.firstLight) - static_cast<int>(meshRecords[placement.record].firstLight);
                     for (uint32_t instance : placement.instances) {
-                        motion[instance].lights = glm::ivec4(lightOffset, held[placement.record] ? 1 : 0, 0, 0);
+                        motion[instance].lights = glm::ivec4(lightOffset, held[placement.record] ? 1 : 0, placement.wireframe ? 1 : 0, 0);
                     }
                 }
 
@@ -2646,6 +2646,11 @@ namespace Fox {
 
             void RayTracingScene::RebuildSurface(size_t surface) {
                 editableSurfaces[surface].rebuild = true;
+            }
+
+            void RayTracingScene::InvalidateSurfaceBounds(size_t surface) {
+                meshRecords[editableSurfaces[surface].record].hasBounds = false;
+                placements[editableSurfaces[surface].object].cullMatrix = glm::mat4(0.0f);
             }
 
             void RayTracingScene::SetMaterial(uint32_t index, const Fox::Graphics::Vulkan::Material& material) {

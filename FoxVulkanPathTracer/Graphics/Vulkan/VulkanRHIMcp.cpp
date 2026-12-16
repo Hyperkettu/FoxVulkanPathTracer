@@ -380,6 +380,49 @@ namespace Fox {
 						settle(reply, { { "ok", true } });
 					});
 
+				add("terrain", "Terrain",
+					"Reads and changes the terrain's grid (the environment's terrain must be on). subdivide: twice the heights along each "
+					"side, keeping the shape and the baked detail. patch_cells: split the mesh into square patches of this many grid cells "
+					"for grid culling (0: one mesh). fit_culling_grid: the culling grid's cells on the patches, turned on. "
+					"The answer: size, resolution, spacing, patches.",
+					Schema({ { "subdivide", Prop("boolean", "Subdivide once") },
+						{ "patch_cells", Prop("integer", "Grid cells along a patch's side (0: one mesh)") },
+						{ "fit_culling_grid", Prop("boolean", "Fit the culling grid to the patches and turn it on") },
+						{ "wireframe", Prop("boolean", "Its triangles' edges drawn over it (colour: environment image.wireframeColor)") } }),
+					false, [this, settle](const json& args, Mcp::Reply reply) {
+						if (!raytracingScene->GetEnvironment().terrain || !raytracingScene->IsTerrainPlaced()) {
+							return reply(Mcp::Result::Error("No terrain: turn on the environment's terrain first"));
+						}
+						auto& terrain = raytracingScene->GetTerrain();
+						bool changed = false;
+						if (args.value("subdivide", false)) {
+							std::string error;
+							if (!terrain.Subdivide(error)) return reply(Mcp::Result::Error(error));
+							changed = true;
+						}
+						if (args.contains("patch_cells")) {
+							const int before = terrain.settings.meshPatchCells;
+							terrain.SetMeshPatchCells(args.value("patch_cells", 0));
+							changed = changed || terrain.settings.meshPatchCells != before;
+						}
+						if (args.value("fit_culling_grid", false)) {
+							raytracingScene->FitCullingGridToTerrain();
+						}
+						if (args.contains("wireframe")) {
+							terrain.settings.wireframe = args.value("wireframe", false);
+							terrain.edits++;
+						}
+						const json result = { { "size", terrain.settings.size }, { "resolution", terrain.settings.resolution },
+							{ "spacing", terrain.Spacing() }, { "patch_cells", terrain.settings.meshPatchCells },
+							{ "patches", terrain.MeshPatchCount() }, { "detail_factor", terrain.settings.detailFactor },
+							{ "detail_patches", terrain.GetDetailPatches().size() },
+							{ "culling_grid", raytracingScene->GetEnvironment().cullingGrid.enabled },
+							{ "wireframe", terrain.settings.wireframe } };
+						if (!changed) return reply(Mcp::Result::Text(result.dump(1, '\t')));
+						raytracingScene->MarkStructureChanged();
+						settle(reply, result);
+					});
+
 				add("time_of_day", "Time of day",
 					"Reads and sets the time of day: the hour moves the sun (golden when low, a blue moon at night) and the sky darkens "
 					"after sunset. Fields given change; the answer is the state now: hour, sun elevation and azimuth, daylight (0 night .. 1 day). "

@@ -64,6 +64,11 @@ namespace Fox {
 			// How much of the baked detail shows: its relief times this (0: flat, 1: as baked). Changing it reshapes the
 			// patches at once (SetDetailStrength), the baked relief itself is kept.
 			float detailStrength = 1.0f;
+			// Grid culling (Terrain window > Patches): the mesh split into square patches of this many grid cells, each
+			// its own object, so the culling grid can leave out those out of view. 0: one mesh.
+			int meshPatchCells = 0;
+			// Its triangles' edges drawn over it (detail patches included)
+			bool wireframe = false;
 
 			// Every ground type of TERRAIN_TEXTURE_FOLDER: grass, rock, badland and bumpy ground first (as layers
 			// 1-4, which older scenes' blend maps paint), then the others by name
@@ -106,6 +111,11 @@ namespace Fox {
 			bool IsCreated() const { return !heights.empty(); }
 			// Changes the grid and blend map sizes, resampling what is there
 			void Resize(int resolution, int blendResolution);
+			// Twice as many heights along each side (513 -> 1025), half the spacing: the new heights in between follow
+			// the curve of the ground (cubic), under baked detail they keep it exactly (bilinear) and the detail is kept
+			// (at half the detail factor, the same spacing). False (and why) past 4097 heights.
+			bool Subdivide(std::string& error);
+			static constexpr int MAX_RESOLUTION = 4097;
 
 			float Spacing() const { return settings.size / static_cast<float>(settings.resolution - 1); }
 
@@ -127,9 +137,21 @@ namespace Fox {
 			// Where a ray (world) first meets the terrain
 			bool Raycast(const glm::vec3& origin, const glm::vec3& direction, glm::vec3& hit) const;
 
-			// The whole mesh (terrain space: around the origin, place it at settings.position) and rows of it
+			// The whole mesh (terrain space: around the origin, place it at settings.position) and rows of it (columns
+			// firstColumn..lastColumn, -1: to the last)
 			void BuildMesh(std::vector<Fox::Graphics::Vulkan::Vertex>& vertices, std::vector<uint32_t>& indices) const;
-			void BuildRows(int firstRow, int lastRow, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices) const;
+			void BuildRows(int firstRow, int lastRow, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices,
+				int firstColumn = 0, int lastColumn = -1) const;
+
+			// --- Mesh patches (settings.meshPatchCells): the mesh in square pieces for grid culling ---
+			// Patches along each side (1: one mesh); patch p is at column p % side, row p / side
+			int MeshPatchesPerSide() const;
+			int MeshPatchCount() const { return MeshPatchesPerSide() * MeshPatchesPerSide(); }
+			// The grid vertices of a patch: columns c0..c1, rows r0..r1 (neighbours share their border vertices)
+			void MeshPatchRange(int patch, int& c0, int& r0, int& c1, int& r1) const;
+			void BuildMeshPatch(int patch, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices, std::vector<uint32_t>& indices) const;
+			// 0: one mesh again
+			void SetMeshPatchCells(int cells);
 
 			// Brush strokes: BeginStroke where the button went down (flatten keeps that height), then ApplyBrush
 			// every frame for the time it was held, EndStroke when it is released (the stroke can then be undone).
@@ -263,6 +285,9 @@ namespace Fox {
 			float LocalHeight(float x, float z) const; // Bilinear, terrain space
 			void HeightBounds() const;
 			Fox::Graphics::Vulkan::Vertex MakeVertex(int column, int row) const;
+			// The triangles of grid cells between vertex columns c0..c1 and rows r0..r1, vertices numbered row by row
+			// over that rectangle
+			void BuildGridIndices(int c0, int r0, int c1, int r1, std::vector<uint32_t>& indices) const;
 		};
 	}
 }

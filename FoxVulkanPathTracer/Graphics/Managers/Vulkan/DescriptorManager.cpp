@@ -64,12 +64,13 @@ namespace Fox {
 					}
 					{
 						// Tone mapping pass: binding 0 = the HDR image produced by the path tracer, 1 = the bloom, 2 = the G-buffer's
-						// normals and depth (the normal views) (PostProcessor).
+						// normals and depth (the normal views), 3 = its albedo (alpha: wireframe lines) (PostProcessor).
 						auto toneMappingDescriptorSets = std::make_unique<Fox::Graphics::Vulkan::DescriptorSetBuilder>(device);
 						toneMappingDescriptorSets
 							->AddBinding(0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VkShaderStageFlagBits::VK_SHADER_STAGE_FRAGMENT_BIT)
 							.AddBinding(1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VkShaderStageFlagBits::VK_SHADER_STAGE_FRAGMENT_BIT)
 							.AddBinding(2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VkShaderStageFlagBits::VK_SHADER_STAGE_FRAGMENT_BIT)
+							.AddBinding(3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VkShaderStageFlagBits::VK_SHADER_STAGE_FRAGMENT_BIT)
 							.SetMaxSets(1)
 							.Build();
 

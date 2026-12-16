@@ -13,6 +13,8 @@ struct VertexOutput
 // The path tracer's G-buffer: xyz the world space shading normal of the surface seen, w its depth (<= 0: the sky).
 // Read only by the normal views.
 [[vk::binding(2, 0)]] Sampler2D normalDepthBuffer;
+// The G-buffer's albedo: its alpha is how much of the pixel a wireframe line covers (raygen.slang)
+[[vk::binding(3, 0)]] Sampler2D albedoBuffer;
 
 // Mirrors ToneMappingConstants in PostProcess.cpp
 struct ToneMappingConstants
@@ -35,6 +37,10 @@ struct ToneMappingConstants
     // The tone curve (PostProcessor::ToneMapper): 0 AgX, 1 ACES filmic, 2 Uncharted 2 (Hable), 3 Reinhard,
     // 4 Khronos PBR Neutral, 5 Gran Turismo (Uchimura)
     float toneMapper;
+    // The wireframe lines' colour (PostProcessor::Grade::wireframeColor), display encoded
+    float wireframeR;
+    float wireframeG;
+    float wireframeB;
 };
 
 [[vk::push_constant]] ToneMappingConstants constants;
@@ -293,6 +299,10 @@ float4 main(VertexOutput input) : SV_Target
     color *= constants.exposure;
 
     color = Grade(ToneMap(color));
+
+    // Wireframe lines over the finished image
+    const float wire = saturate(albedoBuffer.SampleLevel(input.uv, 0.0f).a);
+    color = lerp(color, float3(constants.wireframeR, constants.wireframeG, constants.wireframeB), wire);
 
     // The swapchain uses a UNORM format, so the display encoded value is written as is
     return float4(Dither(color, input.position.xy), 1.0f);

@@ -107,7 +107,8 @@ struct InstanceMotion
 {
     float4 rows[3];
     int4 lights; // x: what to add to a hit's light index (the lights of the instance's object, see closest_hit.slang);
-                 // y: 1 = its skinned mesh kept its shape this frame (wind level of detail): no deformation motion
+                 // y: 1 = its skinned mesh kept its shape this frame (wind level of detail): no deformation motion;
+                 // z: 1 = drawn as wireframe too
 };
 [[vk::binding(13, 0)]] StructuredBuffer<InstanceMotion> gInstanceMotion;
 
@@ -179,6 +180,7 @@ HitPayload TraceSurface(float3 origin, float3 direction, bool reorder = false, u
 
     HitPayload payload;
     payload.hitT = -1.0f;
+    payload.edgeDistance = 1e30f; // Surfaces that do not report it (water, particles): no edges
     payload.coneWidth = gConeWidth;
     payload.coneSpread = gConeSpread;
 
@@ -357,6 +359,7 @@ HitPayload RasterizedHit(uint2 pixel, float3 direction)
 {
     HitPayload payload;
     payload.hitT = -1.0f;
+    payload.edgeDistance = 1e30f;
     payload.coneWidth = 0.0f; // A camera ray
     payload.coneSpread = PixelSpreadAngle();
     uint2 visible = gVisibility[pixel];
@@ -1203,8 +1206,19 @@ void main()
 
     color = min(color, float3(60000.0f));
 
+    // Wireframe (meshes and terrain set to it): how much of the pixel a triangle edge covers, about a pixel wide,
+    // kept in the albedo's alpha for the tone mapping pass to draw over the finished image (so the lines stay crisp
+    // and unlit). Seen at a slant an edge comes closer on the screen: the distance shrinks with the angle.
+    float wire = 0.0f;
+    if (primaryHit.hitT >= 0.0f && gInstanceMotion[primaryHit.instanceIndex].lights.z != 0)
+    {
+        float slant = max(abs(dot(primaryHit.geometricNormal, primaryDirection)), 0.2f);
+        float footprint = max(PixelSpreadAngle() * primaryHit.hitT, 1e-6f);
+        wire = 1.0f - smoothstep(0.2f, 0.75f, primaryHit.edgeDistance * slant / footprint);
+    }
+
     gRadiance[pixel] = float4(color, 1.0f);
-    gAlbedo[pixel] = float4(primary.diffuseAlbedo, 1.0f);
+    gAlbedo[pixel] = float4(primary.diffuseAlbedo, wire);
     gSpecular[pixel] = float4(primary.specularAlbedo, primary.roughness);
     gNormalDepth[pixel] = float4(primary.normal, depth);
     gMotion[pixel] = float4(prevPosition - primaryPosition, prevDepth, primary.specularHitDistance);
