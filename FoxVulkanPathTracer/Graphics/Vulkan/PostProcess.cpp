@@ -24,6 +24,7 @@ namespace Fox {
 					float right[3];
 					float up[3];
 					float forward[3];
+					float toneMapper; // ToneMapper
 				};
 
 				static_assert(sizeof(ToneMappingConstants) == PostProcessor::PUSH_CONSTANT_SIZE, "Push constant size mismatch");
@@ -151,7 +152,8 @@ namespace Fox {
 				const ToneMappingConstants constants{ std::pow(2.0f, grade.exposure), grade.brightness, std::max(grade.contrast, 0.0f),
 					std::max(grade.saturation, 0.0f), inputView ? bloom : 0.0f, 1.0f / static_cast<float>(BLOOM_LEVELS),
 					std::clamp(grade.zoomBlur, 0.0f, 1.0f), grade.zoomBlurCenterX, grade.zoomBlurCenterY, static_cast<float>(view),
-					{ viewRight.x, viewRight.y, viewRight.z }, { viewUp.x, viewUp.y, viewUp.z }, { viewForward.x, viewForward.y, viewForward.z } };
+					{ viewRight.x, viewRight.y, viewRight.z }, { viewUp.x, viewUp.y, viewUp.z }, { viewForward.x, viewForward.y, viewForward.z },
+					static_cast<float>(std::clamp(static_cast<int>(grade.toneMapper), 0, static_cast<int>(ToneMapper::Count) - 1)) };
 
 				commandList
 					.BeginRenderPass(renderPass, framebuffer, extent, clearValues.data(), static_cast<uint32_t>(clearValues.size()))

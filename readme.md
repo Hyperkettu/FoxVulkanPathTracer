@@ -70,7 +70,19 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   * **DLSS Ray Reconstruction** (NVIDIA, optional): neural denoising + anti-aliasing with the newest transformer model.
   * **SVGF** (Spatiotemporal Variance-Guided Filtering): temporal reprojection + variance-guided a-trous wavelet filter, in compute shaders.
   * **Accumulation**: plain averaging while the camera is still, as the ground-truth reference.
-* **HDR Pipeline** Floating point rendering and an AgX tone mapping pass with exposure control.
+* **HDR Pipeline** Floating point rendering and a tone mapping pass with exposure control.
+* **Tone mapping** Six curves from the scene's light to the screen's, chosen in the Environment window's **Image** section
+  (**Tone mapping**) and saved with the scene (`"image": { "toneMapper": "aces" }`):
+  * **AgX** (`agx`, the default): Troy Sobotka's AgX with a punchier look. Hues stay steady and bright colours roll off to
+    white, which suits path traced skies and lights.
+  * **ACES filmic** (`aces`): Stephen Hill's fit of the ACES transforms. Contrasty and saturated, film-like.
+  * **Uncharted 2 (Hable)** (`hable`): John Hable's filmic curve. A soft shoulder, gentle on highlights.
+  * **Reinhard** (`reinhard`): extended Reinhard on luminance, white at 6. Simple, keeps hues, flatter.
+  * **Khronos PBR Neutral** (`pbr_neutral`): base colours show as authored up to bright light. For product shots.
+  * **Gran Turismo (Uchimura)** (`gran_turismo`): a toe, a long linear middle and a smooth shoulder.
+
+  Scripts can change it while the game runs, for example as a game setting: `Screen.ToneMapper = ToneMapper.Aces;`,
+  and `Screen.ResetToneMapper()` for the scene's again. Like the other `Screen` effects, it is undone when play stops.
 * **Image grade** The Environment window's **Image** section sets exposure (stops, before the tone curve), then brightness,
   contrast (about mid grey) and saturation (against the luma) on the tone mapped image (`Shaders/tonemapping_frag.slang`).
   All four are saved with the scene (`"environment": { "image": { ... } }`), and **Reset image** brings back the neutral grade.

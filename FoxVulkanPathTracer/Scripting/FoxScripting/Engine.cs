@@ -635,6 +635,23 @@ namespace Fox
         ViewNormals = 2,
     }
 
+    /// <summary>The tone curve from the scene's light to the screen's (Screen.ToneMapper; the Environment window's Image section)</summary>
+    public enum ToneMapper
+    {
+        /// <summary>Troy Sobotka's AgX with a punchier look: steady hues, bright colours roll off to white (the default)</summary>
+        AgX = 0,
+        /// <summary>ACES filmic (Stephen Hill's fit): contrasty and saturated, film-like</summary>
+        Aces = 1,
+        /// <summary>John Hable's Uncharted 2 filmic curve: a soft shoulder, gentle on highlights</summary>
+        Hable = 2,
+        /// <summary>Extended Reinhard on luminance: simple, keeps hues, flatter</summary>
+        Reinhard = 3,
+        /// <summary>Khronos PBR Neutral: base colours as authored up to bright light (product shots)</summary>
+        PbrNeutral = 4,
+        /// <summary>Hajime Uchimura's Gran Turismo curve: a long linear middle, a smooth toe and shoulder</summary>
+        GranTurismo = 5,
+    }
+
     /// <summary>The screen and the view through it (the camera looked through, as last drawn). Points of the screen are
     /// pixels from its top left, as Input.MousePosition gives them.</summary>
     public static unsafe class Screen
@@ -701,6 +718,17 @@ namespace Fox
 
         /// <summary>The editor's view again (Render > View)</summary>
         public static void ResetView() => Native.Api->ZoomBlurControl(5, -1.0f, 0.0f);
+
+        /// <summary>The tone mapping: how the scene's light becomes the screen's. Starts as the scene's (Environment window >
+        /// Image > Tone mapping); a game can offer it as a setting. Undone when play stops.</summary>
+        public static ToneMapper ToneMapper
+        {
+            get => (ToneMapper)(int)Native.Api->ZoomBlurControl(8, 0.0f, 0.0f);
+            set => Native.Api->ZoomBlurControl(7, (float)(int)value, 0.0f);
+        }
+
+        /// <summary>The scene's tone mapping again</summary>
+        public static void ResetToneMapper() => Native.Api->ZoomBlurControl(7, -1.0f, 0.0f);
 
         /// <summary>The scene's zoom blur again (strength and centre)</summary>
         public static void ResetZoomBlur()

@@ -101,7 +101,16 @@ namespace Fox {
 	}
 
 	namespace Graphics::Vulkan {
-		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PostProcessor::Grade, exposure, brightness, contrast, saturation, bloom, zoomBlur, zoomBlurCenterX, zoomBlurCenterY)
+		// By name; one not known (or missing: older scenes) is AgX
+		NLOHMANN_JSON_SERIALIZE_ENUM(PostProcessor::ToneMapper, {
+			{ PostProcessor::ToneMapper::AgX, "agx" },
+			{ PostProcessor::ToneMapper::Aces, "aces" },
+			{ PostProcessor::ToneMapper::Hable, "hable" },
+			{ PostProcessor::ToneMapper::Reinhard, "reinhard" },
+			{ PostProcessor::ToneMapper::PbrNeutral, "pbr_neutral" },
+			{ PostProcessor::ToneMapper::GranTurismo, "gran_turismo" },
+		})
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PostProcessor::Grade, toneMapper, exposure, brightness, contrast, saturation, bloom, zoomBlur, zoomBlurCenterX, zoomBlurCenterY)
 	}
 
 	namespace Animation {

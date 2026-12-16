@@ -1431,7 +1431,8 @@ namespace Fox {
 					return 0;
 				}
 				// 0 set the strength (a; below 0: the scene's), 1 set the centre (a, b; a below 0: the scene's), 2 the strength
-				// now, 3 and 4 the centre's x and y now
+				// now, 3 and 4 the centre's x and y now; 5 set the view (a; below 0: the editor's), 6 the view set (-1 none);
+				// 7 set the tone mapping (a: a ToneMapper; below 0: the scene's), 8 the tone mapping now
 				static float ZoomBlurControl(int32_t action, float a, float b) {
 					auto& input = scene->GetScriptInput();
 					const auto& image = scene->environment.image;
@@ -1446,6 +1447,11 @@ namespace Fox {
 					case 4: return input.zoomBlurCenterSet ? input.zoomBlurCenter.y : image.zoomBlurCenterY;
 					case 5: input.view = a < 0.0f ? -1 : std::min(static_cast<int>(a), 2); return static_cast<float>(input.view);
 					case 6: return static_cast<float>(input.view);
+					case 7:
+						input.toneMapper = a < 0.0f ? -1
+							: std::min(static_cast<int>(a), static_cast<int>(Fox::Graphics::Vulkan::PostProcessor::ToneMapper::Count) - 1);
+						return static_cast<float>(input.toneMapper);
+					case 8: return static_cast<float>(input.toneMapper >= 0 ? input.toneMapper : static_cast<int>(image.toneMapper));
 					}
 					return 0.0f;
 				}
@@ -1682,6 +1688,7 @@ namespace Fox {
 				scriptInput.zoomBlur = -1.0f;
 				scriptInput.zoomBlurCenterSet = false;
 				scriptInput.view = -1;
+				scriptInput.toneMapper = -1;
 				graph.GetRegistry().Each<ScriptComponent>([](Entity, ScriptComponent& component) {
 					for (auto& entry : component.scripts) {
 						entry.instance = 0;

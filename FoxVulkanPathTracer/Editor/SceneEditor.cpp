@@ -96,6 +96,21 @@ namespace Fox {
 			// The image's grade: live, saved with the scene
 			ImGui::SeparatorText("Image");
 			auto& image = environment.image;
+			{
+				using PostProcessor = Fox::Graphics::Vulkan::PostProcessor;
+				int toneMapper = std::clamp(static_cast<int>(image.toneMapper), 0, static_cast<int>(PostProcessor::ToneMapper::Count) - 1);
+				if (ImGui::Combo("Tone mapping", &toneMapper, PostProcessor::ToneMapperNames, static_cast<int>(PostProcessor::ToneMapper::Count))) {
+					image.toneMapper = static_cast<PostProcessor::ToneMapper>(toneMapper);
+				}
+				ImGui::SetItemTooltip("How the scene's light becomes the screen's:\n"
+					"AgX (default): steady hues, bright colours roll off to white\n"
+					"ACES filmic: contrasty and saturated, film-like\n"
+					"Uncharted 2 (Hable): soft highlights, a little flat\n"
+					"Reinhard: simple, keeps hues, flatter\n"
+					"Khronos PBR Neutral: colours as authored, for product shots\n"
+					"Gran Turismo (Uchimura): a long linear middle, smooth toe and shoulder\n"
+					"Scripts: Screen.ToneMapper");
+			}
 			ImGui::SliderFloat("Exposure", &image.exposure, -5.0f, 5.0f, "%+.2f EV");
 			ImGui::SetItemTooltip("Light before the tone curve: +1 doubles it (keys 1 and 2: a third of a stop)");
 			ImGui::SliderFloat("Brightness", &image.brightness, -0.5f, 0.5f, "%+.2f");

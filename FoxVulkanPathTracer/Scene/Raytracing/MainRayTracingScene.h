@@ -418,6 +418,9 @@ namespace Fox {
                     // A script's screen view (Screen.View: 0 the image, 1 world normals, 2 view normals) in place of the
                     // editor's (Render > View); undone when play stops. Below 0: the editor's
                     int view = -1;
+                    // A script's tone mapping (Screen.ToneMapper: PostProcessor::ToneMapper) in place of the scene's
+                    // (environment.image); undone when play stops. Below 0: the scene's
+                    int toneMapper = -1;
                 };
                 ScriptInput& GetScriptInput() { return scriptInput; }
                 // Named actions and axes for the scripts (Settings/Input.json; the Input Actions window edits them)

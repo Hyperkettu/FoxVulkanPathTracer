@@ -346,6 +346,7 @@ namespace Fox {
 				scriptInput.zoomBlurCenterSet = cursor.zoomBlurCenterSet;
 				scriptInput.zoomBlurCenter = cursor.zoomBlurCenter;
 				scriptInput.view = cursor.view;
+				scriptInput.toneMapper = cursor.toneMapper;
 
 				for (const auto& [instance, entity] : next.scripts) {
 					runningScripts[instance] = entity;

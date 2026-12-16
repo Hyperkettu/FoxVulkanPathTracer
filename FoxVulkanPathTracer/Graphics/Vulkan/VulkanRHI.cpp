@@ -1689,6 +1689,10 @@ if (!gbuffer) {
 						grade.zoomBlurCenterX = scriptInput.zoomBlurCenter.x;
 						grade.zoomBlurCenterY = scriptInput.zoomBlurCenter.y;
 					}
+					// And its tone mapping (Screen.ToneMapper): a game's own setting, say
+					if (scriptInput.toneMapper >= 0) {
+						grade.toneMapper = static_cast<PostProcessor::ToneMapper>(scriptInput.toneMapper);
+					}
 					postProcessor->SetGrade(grade);
 
 					// Render > View, or a script's (Screen.View) while the game plays: the image or the surfaces' normals

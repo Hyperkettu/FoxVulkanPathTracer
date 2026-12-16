@@ -32,6 +32,9 @@ struct ToneMappingConstants
     float rightX, rightY, rightZ;
     float upX, upY, upZ;
     float forwardX, forwardY, forwardZ;
+    // The tone curve (PostProcessor::ToneMapper): 0 AgX, 1 ACES filmic, 2 Uncharted 2 (Hable), 3 Reinhard,
+    // 4 Khronos PBR Neutral, 5 Gran Turismo (Uchimura)
+    float toneMapper;
 };
 
 [[vk::push_constant]] ToneMappingConstants constants;
@@ -94,6 +97,119 @@ float3 AgXOutput(float3 color)
         -0.0529716355144438f, -0.0980434501171241f,  1.15107367264116f);
 
     return saturate(mul(outset, color));
+}
+
+// ------------------------------------------------------------------------------------------------
+// The other tone curves. Each maps linear scene light (sRGB primaries) to linear display light 0..1, which
+// EncodeSrgb then encodes for the screen.
+// ------------------------------------------------------------------------------------------------
+
+// ACES filmic: Stephen Hill's fit of the ACES reference rendering transform and sRGB output transform (BakingLab),
+// in the ACES AP1 working space
+float3 AcesFilmic(float3 color)
+{
+    const float3x3 toAp1 = float3x3(
+        0.59719f, 0.35458f, 0.04823f,
+        0.07600f, 0.90834f, 0.01566f,
+        0.02840f, 0.13383f, 0.83777f);
+    const float3x3 fromAp1 = float3x3(
+         1.60475f, -0.53108f, -0.07367f,
+        -0.10208f,  1.10813f, -0.00605f,
+        -0.00327f, -0.07276f,  1.07602f);
+    float3 v = mul(toAp1, color);
+    float3 a = v * (v + 0.0245786f) - 0.000090537f;
+    float3 b = v * (0.983729f * v + 0.4329510f) + 0.238081f;
+    return saturate(mul(fromAp1, a / b));
+}
+
+// John Hable's filmic curve from Uncharted 2, with its usual exposure bias of 2 and white point of 11.2
+float3 HableCurve(float3 x)
+{
+    const float A = 0.15f, B = 0.50f, C = 0.10f, D = 0.20f, E = 0.02f, F = 0.30f;
+    return ((x * (A * x + C * B) + D * E) / (x * (A * x + B) + D * F)) - E / F;
+}
+float3 Hable(float3 color)
+{
+    const float white = 11.2f;
+    return saturate(HableCurve(color * 2.0f) / HableCurve(float3(white)));
+}
+
+// Extended Reinhard on luminance (Reinhard et al. 2002): the colour scaled as its luminance is, so hues stay; light
+// as bright as `white` is white
+float3 Reinhard(float3 color)
+{
+    const float white = 6.0f;
+    float luminance = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
+    if (luminance <= 1e-6f)
+        return float3(0.0f);
+    float mapped = luminance * (1.0f + luminance / (white * white)) / (1.0f + luminance);
+    return saturate(color * (mapped / luminance));
+}
+
+// Khronos PBR Neutral (2024): a base colour lit by white light of 1 shows as authored; only brighter light is
+// compressed, and desaturated towards white as it is
+float3 PbrNeutral(float3 color)
+{
+    const float startCompression = 0.8f - 0.04f;
+    const float desaturation = 0.15f;
+    float x = min(color.r, min(color.g, color.b));
+    float offset = x < 0.08f ? x - 6.25f * x * x : 0.04f;
+    color -= offset;
+    float peak = max(color.r, max(color.g, color.b));
+    if (peak < startCompression)
+        return saturate(color);
+    const float d = 1.0f - startCompression;
+    float newPeak = 1.0f - d * d / (peak + d - startCompression);
+    color *= newPeak / peak;
+    float g = 1.0f - 1.0f / (desaturation * (peak - newPeak) + 1.0f);
+    return saturate(lerp(color, float3(newPeak), g));
+}
+
+// Hajime Uchimura's tone curve from Gran Turismo Sport (CEDEC 2017): a toe, a long linear middle and a smooth
+// shoulder up to the maximum brightness P, with its published defaults
+float3 GranTurismo(float3 x)
+{
+    const float P = 1.0f;  // Maximum brightness
+    const float a = 1.0f;  // Contrast
+    const float m = 0.22f; // Start of the linear section
+    const float l = 0.4f;  // Its length
+    const float c = 1.33f; // Black
+    const float b = 0.0f;  // Pedestal
+    float l0 = ((P - m) * l) / a;
+    float S0 = m + l0;
+    float S1 = m + a * l0;
+    float C2 = (a * P) / (P - S1);
+    float CP = -C2 / P;
+    float3 w0 = 1.0f - smoothstep(0.0f, m, x);
+    float3 w2 = step(m + l0, x);
+    float3 w1 = 1.0f - w0 - w2;
+    float3 T = m * pow(max(x, 0.0f) / m, c) + b;
+    float3 S = P - (P - S1) * exp(CP * (x - S0));
+    float3 L = m + a * (x - m);
+    return saturate(T * w0 + L * w1 + S * w2);
+}
+
+// Linear display light -> the sRGB transfer curve, as the swapchain's UNORM format expects
+float3 EncodeSrgb(float3 color)
+{
+    color = saturate(color);
+    return select(color <= 0.0031308f, color * 12.92f, 1.055f * pow(color, 1.0f / 2.4f) - 0.055f);
+}
+
+// The chosen tone curve: scene light in, display encoded 0..1 out
+float3 ToneMap(float3 color)
+{
+    color = max(color, 0.0f);
+    int curve = int(constants.toneMapper + 0.5f);
+    switch (curve)
+    {
+    case 1: return EncodeSrgb(AcesFilmic(color));
+    case 2: return EncodeSrgb(Hable(color));
+    case 3: return EncodeSrgb(Reinhard(color));
+    case 4: return EncodeSrgb(PbrNeutral(color));
+    case 5: return EncodeSrgb(GranTurismo(color));
+    default: return AgXOutput(AgXLook(AgX(color)));
+    }
 }
 
 // The user's grade (the Environment window's Image section), on the display encoded image where its sliders behave
@@ -176,7 +292,7 @@ float4 main(VertexOutput input) : SV_Target
     float3 color = constants.zoomBlur > 0.0f ? ZoomBlur(input.uv, input.position.xy) : SceneLight(input.uv);
     color *= constants.exposure;
 
-    color = Grade(AgXOutput(AgXLook(AgX(color))));
+    color = Grade(ToneMap(color));
 
     // The swapchain uses a UNORM format, so the display encoded value is written as is
     return float4(Dither(color, input.position.xy), 1.0f);

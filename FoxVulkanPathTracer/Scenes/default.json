@@ -298,7 +298,7 @@
             1.0
           ],
           "enabled": true,
-          "intensity": 18.0,
+          "intensity": 35.0,
           "type": "directional"
         },
         "transform": {
@@ -398,7 +398,7 @@
       "scaleWithUI": true,
       "size": 32.0
     },
-    "environmentIntensity": 1.0,
+    "environmentIntensity": 0.6,
     "environmentMap": "Textures/environment_map.hdr",
     "fog": {
       "anisotropy": 0.6,
@@ -441,9 +441,9 @@
     "image": {
       "bloom": 0.0,
       "brightness": 0.0,
-      "contrast": 1.0,
+      "contrast": 1.1,
       "exposure": 0.0,
-      "saturation": 1.0,
+      "saturation": 1.15,
       "zoomBlur": 0.0,
       "zoomBlurCenterX": 0.5,
       "zoomBlurCenterY": 0.5

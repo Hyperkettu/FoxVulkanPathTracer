@@ -25,8 +25,23 @@ namespace Fox {
 				void Record(Fox::Graphics::Vulkan::CommandList& commandList, VkFramebuffer framebuffer, VkExtent2D extent,
 					const std::function<void(Fox::Graphics::Vulkan::CommandList&)>& overlay = {});
 
+				// The tone curve from the scene's light to the screen's (saved by name in scene files: ToneMapperNames)
+				enum class ToneMapper {
+					AgX = 0,         // Troy Sobotka's AgX, with a punchier look: steady hues, bright colours roll off to white (default)
+					Aces = 1,        // ACES filmic (Stephen Hill's fit of the RRT and sRGB ODT): contrasty, saturated, film-like
+					Hable = 2,       // John Hable's Uncharted 2 filmic curve: soft shoulder, gentle on highlights
+					Reinhard = 3,    // Extended Reinhard on luminance (white at 6): simple, keeps hues, flatter
+					PbrNeutral = 4,  // Khronos PBR Neutral: base colours stay as authored up to bright light (product shots)
+					GranTurismo = 5, // Hajime Uchimura's Gran Turismo curve: a long linear middle, a smooth toe and shoulder
+					Count
+				};
+				// Display names, in ToneMapper order
+				static constexpr const char* ToneMapperNames[] = { "AgX", "ACES filmic", "Uncharted 2 (Hable)", "Reinhard",
+					"Khronos PBR Neutral", "Gran Turismo (Uchimura)" };
+
 				// The grade applied with the tone mapping (saved with the scene: MainRayTracingScene::Environment)
 				struct Grade {
+					ToneMapper toneMapper = ToneMapper::AgX;
 					float exposure = 0.0f;   // Stops (EV): each +1 doubles the light, before the tone curve
 					float brightness = 0.0f; // -1..1, added to the displayed image
 					float contrast = 1.0f;   // About mid grey: 1 unchanged
@@ -55,7 +70,7 @@ namespace Fox {
 				float GetExposure() const { return grade.exposure; }
 
 				// Size of the fragment shader's push constant block (see tonemapping_frag.slang)
-				static constexpr uint32_t PUSH_CONSTANT_SIZE = 19 * sizeof(float);
+				static constexpr uint32_t PUSH_CONSTANT_SIZE = 20 * sizeof(float);
 
 				// Levels of the bloom: each half the size of the one before, the first half the display's
 				static constexpr uint32_t BLOOM_LEVELS = 7;
