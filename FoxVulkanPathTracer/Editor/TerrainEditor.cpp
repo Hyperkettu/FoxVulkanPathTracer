@@ -60,6 +60,15 @@ namespace Fox {
 		}
 
 		bool TerrainEditor::MouseDown(Scene& scene, const TransformGizmo::View& view, glm::vec2 mouse) {
+			if (pickingPatch && scene.IsTerrainPlaced()) {
+				// Selecting a patch: the click is the pick (off the terrain: none)
+				glm::vec3 point;
+				Fox::Scene::Terrain& terrain = scene.GetTerrain();
+				terrain.selectedPatch = PointUnderMouse(scene, view, mouse, point)
+					? terrain.MeshPatchAt(point.x - terrain.settings.position.x, point.z - terrain.settings.position.z) : -1;
+				pickingPatch = false;
+				return true;
+			}
 			if (!brushActive) {
 				return false;
 			}
@@ -75,7 +84,12 @@ namespace Fox {
 		}
 
 		void TerrainEditor::Update(Scene& scene, const TransformGizmo::View& view, glm::vec2 mouse, float deltaTime, bool invert) {
-			hovering = brushActive && PointUnderMouse(scene, view, mouse, hoverPoint);
+			hovering = (brushActive || pickingPatch) && PointUnderMouse(scene, view, mouse, hoverPoint);
+			hoverPatch = -1;
+			if (pickingPatch && hovering) {
+				const auto& terrain = scene.GetTerrain();
+				hoverPatch = terrain.MeshPatchAt(hoverPoint.x - terrain.settings.position.x, hoverPoint.z - terrain.settings.position.z);
+			}
 
 			if (stroking && hovering) {
 				Fox::Scene::TerrainBrush applied = brush;
@@ -104,6 +118,44 @@ namespace Fox {
 			// The heights and paint as they were; the acceleration structure built anew, as after a stroke
 			scene.ApplyTerrainEdits(true);
 			return true;
+		}
+
+		void TerrainEditor::DrawPatches(Scene& scene, const TransformGizmo::View& view, float uiScale) const {
+			const Fox::Scene::Terrain& terrain = scene.GetTerrain();
+			ImDrawList* draw = ImGui::GetBackgroundDrawList();
+			// Its border lying on the ground, a point every grid cell (at most 128 a side), split where it leaves the view
+			auto outline = [&](int patch, ImU32 color, float thickness) {
+				if (patch < 0 || patch >= terrain.MeshPatchCount()) return;
+				int c0, r0, c1, r1;
+				terrain.MeshPatchRange(patch, c0, r0, c1, r1);
+				const float half = terrain.settings.size * 0.5f, s = terrain.Spacing();
+				const glm::vec2 corners[5] = { { c0, r0 }, { c1, r0 }, { c1, r1 }, { c0, r1 }, { c0, r0 } };
+				std::vector<ImVec2> points;
+				auto flush = [&] {
+					if (points.size() > 1) draw->AddPolyline(points.data(), static_cast<int>(points.size()), color, ImDrawFlags_None, thickness);
+					points.clear();
+				};
+				for (int edge = 0; edge < 4; edge++) {
+					const glm::vec2 a = corners[edge], b = corners[edge + 1];
+					const int steps = std::clamp(static_cast<int>(glm::length(b - a)), 1, 128);
+					for (int k = 0; k <= steps; k++) {
+						const glm::vec2 g = glm::mix(a, b, static_cast<float>(k) / steps);
+						glm::vec3 p(terrain.settings.position.x - half + g.x * s, 0.0f, terrain.settings.position.z - half + g.y * s);
+						if (!terrain.HeightAt(p.x, p.z, p.y)) continue;
+						p.y += 0.05f;
+						glm::vec2 pixel;
+						if (TransformGizmo::Project(view, p, pixel)) points.push_back(ImVec2(pixel.x, pixel.y));
+						else flush();
+					}
+				}
+				flush();
+			};
+			if (pickingPatch && hoverPatch != terrain.selectedPatch) {
+				outline(hoverPatch, IM_COL32(255, 255, 255, 170), 1.5f * uiScale);
+			}
+			if (terrain.SelectionValid()) {
+				outline(terrain.selectedPatch, IM_COL32(80, 230, 255, 240), 3.0f * uiScale);
+			}
 		}
 
 		void TerrainEditor::DrawBrush(Scene& scene, const TransformGizmo::View& view, float uiScale) const {
@@ -412,7 +464,10 @@ namespace Fox {
 			ImGui::TextDisabled("%.2f m between heights, %.2f m per blend texel", size / (resolution - 1), size / blendResolution);
 			const bool sizeChanged = size != terrain.settings.size || resolution != terrain.settings.resolution
 				|| blendResolution != terrain.settings.blendResolution;
-			ImGui::BeginDisabled(!sizeChanged);
+			// A grid too big for the GPU's free memory is refused: its build would run out and lose the GPU
+			std::string tooBig;
+			const bool fits = resolution <= terrain.settings.resolution || scene.TerrainResolutionFits(resolution, tooBig);
+			ImGui::BeginDisabled(!sizeChanged || !fits);
 			if (ImGui::Button("Apply size")) {
 				terrain.settings.size = size;
 				terrain.Resize(resolution, blendResolution);
@@ -432,7 +487,10 @@ namespace Fox {
 				char label[64];
 				std::snprintf(label, sizeof(label), "Subdivide (%d -> %d)", n, finer);
 				ImGui::SameLine();
-				ImGui::BeginDisabled(finer > Fox::Scene::Terrain::MAX_RESOLUTION || stroking);
+				std::string finerTooBig;
+				const bool finerFits = finer <= Fox::Scene::Terrain::MAX_RESOLUTION && scene.TerrainResolutionFits(finer, finerTooBig);
+				if (tooBig.empty()) tooBig = finerTooBig;
+				ImGui::BeginDisabled(!finerFits || stroking);
 				if (ImGui::Button(label)) {
 					std::string error;
 					if (terrain.Subdivide(error)) {
@@ -446,6 +504,9 @@ namespace Fox {
 					"Mesh patches keep their size in meters. Strokes made before cannot be undone after it.\n"
 					"Each step has four times the triangles: 1025 x 1025 is 2 M, 2049 x 2049 8 M, 4097 x 4097 34 M.",
 					terrain.Spacing(), terrain.Spacing() * 0.5f);
+			}
+			if (!tooBig.empty()) {
+				ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "Too big for this GPU: %s", tooBig.c_str());
 			}
 
 			// --- Mesh patches (grid culling) ---
@@ -509,6 +570,86 @@ namespace Fox {
 							"Its view distance and margin: Environment > Culling grid.");
 					}
 				}
+
+				// --- One patch at a time: select it, give it a finer grid, match the edges afterwards ---
+				if (terrain.MeshPatchesPerSide() > 1) {
+					if (!terrain.SelectionValid()) terrain.selectedPatch = -1;
+					ImGui::BeginDisabled(stroking);
+					if (ImGui::Button(pickingPatch ? "Click a patch on the terrain..." : "Select patch")) {
+						pickingPatch = !pickingPatch;
+					}
+					ImGui::SetItemTooltip("The next click on the terrain selects the patch under it (outlined in cyan); the\n"
+						"brushes then sculpt and paint only it. A click off the terrain selects none.");
+					ImGui::SameLine();
+					ImGui::BeginDisabled(!terrain.SelectionValid());
+					if (ImGui::Button("Deselect")) {
+						terrain.selectedPatch = -1;
+					}
+					ImGui::EndDisabled();
+					ImGui::EndDisabled();
+
+					if (terrain.SelectionValid()) {
+						const int patch = terrain.selectedPatch, side = terrain.MeshPatchesPerSide();
+						const int factor = terrain.FactorOf(patch);
+						int c0, r0, c1, r1;
+						terrain.MeshPatchRange(patch, c0, r0, c1, r1);
+						ImGui::Text("Patch %d (column %d, row %d): %d x %d cells", patch, patch % side, patch / side, (c1 - c0) * factor, (r1 - r0) * factor);
+						ImGui::TextDisabled("%.3f m between heights, %lld triangles", terrain.Spacing() / factor,
+							static_cast<long long>(terrain.PatchTriangles(patch, factor)));
+
+						const int factors[] = { 1, 2, 4, 8, 16 };
+						const char* factorLabels[] = { "x1 (the main grid)", "x2", "x4", "x8", "x16" };
+						for (int i = 0; i < IM_ARRAYSIZE(factors); i++) {
+							if (factors[i] == factor && refineIndex == -1) refineIndex = i;
+						}
+						refineIndex = std::clamp(refineIndex, 0, IM_ARRAYSIZE(factors) - 1);
+						ImGui::Combo("Refine", &refineIndex, factorLabels, IM_ARRAYSIZE(factors));
+						ImGui::SetItemTooltip("This patch's own grid, so many times finer than the rest: smaller triangles for\n"
+							"finer sculpting and baked relief. x1 puts it back into the main grid (finer shapes are lost).");
+						const int wanted = factors[refineIndex];
+						std::string why;
+						bool fits = true;
+						if (wanted > factor) {
+							fits = scene.TerrainTrianglesFit(terrain.PatchTriangles(patch, wanted) - terrain.PatchTriangles(patch, factor), "Refining it", why);
+						}
+						ImGui::SameLine();
+						ImGui::BeginDisabled(wanted == factor || !fits || stroking);
+						if (ImGui::Button("Apply##refine")) {
+							std::string error;
+							if (terrain.RefinePatch(patch, wanted, error)) {
+								scene.MarkStructureChanged();
+							}
+							else {
+								patchError = error;
+							}
+						}
+						ImGui::EndDisabled();
+						ImGui::SetItemTooltip("Its heights are the ground as it is now, more of them. Clears the undo.");
+						if (!fits) {
+							ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "Too big for this GPU: %s", why.c_str());
+						}
+					}
+					if (!patchError.empty()) {
+						ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.2f, 1.0f), "%s", patchError.c_str());
+					}
+					if (!terrain.GetFinePatches().empty()) {
+						ImGui::TextDisabled("%d refined patches, %lld triangles in all", static_cast<int>(terrain.GetFinePatches().size()),
+							static_cast<long long>(terrain.TriangleCount()));
+					}
+					ImGui::BeginDisabled(stroking);
+					if (ImGui::Button("Match edges (-x to +x, -z to +z)")) {
+						terrain.MatchPatchEdges();
+						scene.ApplyTerrainEdits(true);
+						patchError.clear();
+					}
+					ImGui::EndDisabled();
+					ImGui::SetItemTooltip("Neighbouring patches made to meet where they were sculpted apart: sweeping from -x\n"
+						"to +x and from -z to +z, each patch's edge takes the heights of the one before it (at the\n"
+						"coarser of the two spacings; the finer side follows in straight lines). Not undoable.");
+				}
+				else {
+					pickingPatch = false;
+				}
 			}
 
 			glm::vec3 position = terrain.settings.position;
@@ -522,6 +663,7 @@ namespace Fox {
 
 			ImGui::End();
 
+			DrawPatches(scene, view, uiScale);
 			if (!overUserInterface) {
 				DrawBrush(scene, view, uiScale);
 			}

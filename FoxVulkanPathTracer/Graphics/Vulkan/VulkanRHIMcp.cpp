@@ -386,15 +386,31 @@ namespace Fox {
 					"for grid culling (0: one mesh). fit_culling_grid: the culling grid's cells on the patches, turned on. "
 					"The answer: size, resolution, spacing, patches.",
 					Schema({ { "subdivide", Prop("boolean", "Subdivide once") },
+						{ "resolution", Prop("integer", "Heights along a side (resampled bilinearly, as Apply size), up to 4097") },
+						{ "blend_resolution", Prop("integer", "Blend map texels along a side, up to 4096") },
 						{ "patch_cells", Prop("integer", "Grid cells along a patch's side (0: one mesh)") },
 						{ "fit_culling_grid", Prop("boolean", "Fit the culling grid to the patches and turn it on") },
-						{ "wireframe", Prop("boolean", "Its triangles' edges drawn over it (colour: environment image.wireframeColor)") } }),
+						{ "wireframe", Prop("boolean", "Its triangles' edges drawn over it (colour: environment image.wireframeColor)") },
+						{ "select_patch", Prop("integer", "The mesh patch the brush works on alone (-1: none). Patch p is at column p % side, row p / side, from -x, -z") },
+						{ "refine", Prop("integer", "The selected patch's own grid: 1 (the main grid), 2, 4, 8 or 16 times finer") },
+						{ "match_edges", Prop("boolean", "Make the patches' edges meet, sweeping from -x to +x and -z to +z") },
+						{ "stroke", { { "type", "object" }, { "description",
+							"A brush stroke held for a while: mode (raise, lower, smooth, flatten), x, z (world), radius, strength, seconds "
+							"(default 0.5), hardness. Limited to the selected patch while one is" } } } }),
 					false, [this, settle](const json& args, Mcp::Reply reply) {
 						if (!raytracingScene->GetEnvironment().terrain || !raytracingScene->IsTerrainPlaced()) {
 							return reply(Mcp::Result::Error("No terrain: turn on the environment's terrain first"));
 						}
 						auto& terrain = raytracingScene->GetTerrain();
 						bool changed = false;
+						std::string tooBig;
+						const int wanted = args.value("resolution", terrain.settings.resolution) * (args.value("subdivide", false) ? 2 : 1)
+							- (args.value("subdivide", false) ? 1 : 0);
+						if (!raytracingScene->TerrainResolutionFits(wanted, tooBig)) return reply(Mcp::Result::Error(tooBig));
+						if (args.contains("resolution") || args.contains("blend_resolution")) {
+							terrain.Resize(args.value("resolution", terrain.settings.resolution), args.value("blend_resolution", terrain.settings.blendResolution));
+							changed = true;
+						}
 						if (args.value("subdivide", false)) {
 							std::string error;
 							if (!terrain.Subdivide(error)) return reply(Mcp::Result::Error(error));
@@ -412,12 +428,56 @@ namespace Fox {
 							terrain.settings.wireframe = args.value("wireframe", false);
 							terrain.edits++;
 						}
+						if (args.contains("select_patch")) {
+							terrain.selectedPatch = std::clamp(args.value("select_patch", -1), -1, terrain.MeshPatchCount() - 1);
+						}
+						if (args.contains("refine")) {
+							if (!terrain.SelectionValid()) return reply(Mcp::Result::Error("Select a patch first (select_patch)"));
+							const int factor = args.value("refine", 1);
+							const int patch = terrain.selectedPatch;
+							std::string why;
+							if (factor > terrain.FactorOf(patch) && !raytracingScene->TerrainTrianglesFit(
+								terrain.PatchTriangles(patch, factor) - terrain.PatchTriangles(patch, terrain.FactorOf(patch)), "Refining it", why)) {
+								return reply(Mcp::Result::Error(why));
+							}
+							if (!terrain.RefinePatch(patch, factor, why)) return reply(Mcp::Result::Error(why));
+							changed = true;
+						}
+						bool edited = false;
+						if (args.value("match_edges", false)) {
+							terrain.MatchPatchEdges();
+							edited = true;
+						}
+						if (args.contains("stroke")) {
+							const json& s = args["stroke"];
+							Fox::Scene::TerrainBrush brush;
+							const std::string mode = s.value("mode", std::string("raise"));
+							brush.mode = mode == "lower" ? Fox::Scene::TerrainBrushMode::Lower : mode == "smooth" ? Fox::Scene::TerrainBrushMode::Smooth
+								: mode == "flatten" ? Fox::Scene::TerrainBrushMode::Flatten : Fox::Scene::TerrainBrushMode::Raise;
+							brush.radius = s.value("radius", brush.radius);
+							brush.strength = s.value("strength", brush.strength);
+							brush.hardness = s.value("hardness", brush.hardness);
+							glm::vec3 point(s.value("x", 0.0f), 0.0f, s.value("z", 0.0f));
+							if (!terrain.HeightAt(point.x, point.z, point.y)) return reply(Mcp::Result::Error("The stroke is off the terrain"));
+							terrain.BeginStroke(point);
+							const float seconds = std::clamp(s.value("seconds", 0.5f), 0.0f, 30.0f);
+							for (float t = 0.0f; t < seconds; t += 1.0f / 60.0f) {
+								terrain.ApplyBrush(brush, point, 1.0f / 60.0f);
+							}
+							terrain.EndStroke();
+							edited = true;
+						}
+						if (edited && !changed) {
+							raytracingScene->ApplyTerrainEdits(true);
+						}
 						const json result = { { "size", terrain.settings.size }, { "resolution", terrain.settings.resolution },
 							{ "spacing", terrain.Spacing() }, { "patch_cells", terrain.settings.meshPatchCells },
 							{ "patches", terrain.MeshPatchCount() }, { "detail_factor", terrain.settings.detailFactor },
 							{ "detail_patches", terrain.GetDetailPatches().size() },
 							{ "culling_grid", raytracingScene->GetEnvironment().cullingGrid.enabled },
-							{ "wireframe", terrain.settings.wireframe } };
+							{ "wireframe", terrain.settings.wireframe }, { "selected_patch", terrain.selectedPatch },
+							{ "selected_factor", terrain.SelectionValid() ? terrain.FactorOf(terrain.selectedPatch) : 0 },
+							{ "refined_patches", terrain.GetFinePatches().size() }, { "triangles", terrain.TriangleCount() } };
 						if (!changed) return reply(Mcp::Result::Text(result.dump(1, '\t')));
 						raytracingScene->MarkStructureChanged();
 						settle(reply, result);

@@ -2528,11 +2528,22 @@ namespace Fox {
 
             size_t RayTracingScene::AddEditableSurface(const std::vector<Fox::Graphics::Vulkan::Vertex>& surfaceVertices,
                 const std::vector<uint32_t>& surfaceIndices, const Fox::Graphics::Vulkan::Material& material,
-                const std::vector<Fox::Graphics::Vulkan::Material>& extraMaterials, const glm::mat4& transform, const std::string& name) {
+                const std::vector<Fox::Graphics::Vulkan::Material>& extraMaterials, const glm::mat4& transform, const std::string& name,
+                int sharedMaterial) {
                 EditableSurface surface;
                 surface.firstVertex = vertexOffset;
                 surface.vertexCount = static_cast<uint32_t>(surfaceVertices.size());
-                surface.material = materialOffset;
+                surface.material = sharedMaterial >= 0 ? static_cast<uint32_t>(sharedMaterial) : materialOffset;
+
+                if (sharedMaterial >= 0) {
+                    int shared = sharedMaterial;
+                    AddGeneratedSurface(surfaceVertices, surfaceIndices, materials[sharedMaterial], transform, name, false, &shared);
+                    meshRecords.back().dynamic = true;
+                    surface.record = meshRecords.size() - 1;
+                    surface.object = placements.size() - 1;
+                    editableSurfaces.push_back(surface);
+                    return editableSurfaces.size() - 1;
+                }
 
                 Fox::Graphics::Vulkan::Material surfaceMaterial = material;
                 surfaceMaterial.layerMaterial = extraMaterials.empty() ? material.layerMaterial : static_cast<int>(materialOffset + 1);

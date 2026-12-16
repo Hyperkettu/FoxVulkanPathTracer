@@ -185,6 +185,20 @@ namespace Fox {
 				}
 
 				raytracingScene = std::make_unique<Fox::Scene::RayTracing::MainRayTracingScene>(device, physicalDevice, graphicsQueue, graphicsQueueFamily);
+				raytracingScene->videoMemoryFree = [this]() -> int64_t {
+					if (!memoryBudget) return -1;
+					VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
+					VkPhysicalDeviceMemoryProperties2 properties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2 };
+					properties.pNext = &budget;
+					vkGetPhysicalDeviceMemoryProperties2(physicalDevice, &properties);
+					int64_t free = -1;
+					for (uint32_t h = 0; h < properties.memoryProperties.memoryHeapCount; h++) {
+						const auto& heap = properties.memoryProperties.memoryHeaps[h];
+						if (!(heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) || heap.size < (256ull << 20)) continue; // Not the small BAR window
+						free = std::max(free, static_cast<int64_t>(budget.heapBudget[h]) - static_cast<int64_t>(budget.heapUsage[h]));
+					}
+					return free;
+				};
 				raytracingScene->gpuTime = [this](const std::string& section) {
 					if (!profiler) return 0.0f;
 					if (section.empty()) return profiler->GetFrameMilliseconds();

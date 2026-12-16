@@ -1383,6 +1383,14 @@ namespace Fox {
 						}
 						entry["detail"] = detailFile;
 					}
+					// Refined patches: their own finer grids
+					if (!ground.GetFinePatches().empty()) {
+						const std::string fineFile = base + ".terrain-fine.bin";
+						if (!ground.SaveFine(fineFile, error)) {
+							return false;
+						}
+						entry["fine"] = fineFile;
+					}
 					file["terrain"] = entry;
 				}
 				file["cameraPaths"] = away ? playScene->paths : cameraManager.GetPaths();
@@ -1788,6 +1796,10 @@ namespace Fox {
 						}
 						const std::string detailFile = entry.value("detail", std::string());
 						if (!detailFile.empty() && !newTerrain.LoadDetail(detailFile, error)) {
+							return false;
+						}
+						const std::string fineFile = entry.value("fine", std::string());
+						if (!fineFile.empty() && !newTerrain.LoadFine(fineFile, error)) {
 							return false;
 						}
 					}

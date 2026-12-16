@@ -211,6 +211,8 @@ namespace Fox {
                 Environment& GetEnvironment() { return environment; }
                 // The GPU's milliseconds in a section of the frame ("": all of it), set by the renderer (scripts' Profiler)
                 std::function<float(const std::string&)> gpuTime;
+                // Set by the renderer: bytes of the GPU's own memory free now (VK_EXT_memory_budget), -1 when unknown
+                std::function<int64_t()> videoMemoryFree;
                 // Camera paths (saved with the scene) and the camera's flight
                 Fox::Scene::CameraManager& GetCameraManager() { return cameraManager; }
 
@@ -255,6 +257,14 @@ namespace Fox {
                 std::shared_ptr<const Fox::Scene::GrayImage> GetTerrainLayerHeight(int layer);
                 // The terrain's detail patches and the surfaces showing them (spares included), for the Terrain window
                 int GetTerrainDetailSurfaceCount() const { return static_cast<int>(detailSurfaces.size()); }
+                // Whether a terrain grid of this many heights along a side fits in the GPU memory free now: built, each
+                // triangle takes about TERRAIN_BYTES_PER_TRIANGLE (vertices, indices, its acceleration structure), and
+                // half as much again while it is built. Past it the build runs out and the GPU is lost (4097 x 4097 on an
+                // 8 GB GPU). why: how much it needs and has, when it does not fit. Unknown free memory: true.
+                static constexpr int64_t TERRAIN_BYTES_PER_TRIANGLE = 160;
+                bool TerrainResolutionFits(int resolution, std::string& why) const;
+                // The same for this many more triangles (refining a patch); what: named in why
+                bool TerrainTrianglesFit(int64_t extraTriangles, const std::string& what, std::string& why) const;
                 // The terrain's mesh patches placed (Terrain::MeshPatchCount when it was placed)
                 int GetTerrainMeshPatchCount() const { return static_cast<int>(terrainPatchSurfaces.size()); }
                 // The culling grid over the terrain: a cell per mesh patch (the whole terrain when it is one mesh) and a

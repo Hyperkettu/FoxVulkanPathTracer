@@ -2567,6 +2567,26 @@ namespace Fox {
 				settings.rows = std::clamp(static_cast<int>(std::round((hi.y - lo.y) / cellSize)), 1, 4096);
 			}
 
+			bool MainRayTracingScene::TerrainResolutionFits(int resolution, std::string& why) const {
+				auto triangles = [](int n) { return 2ll * (n - 1) * (n - 1); };
+				const int64_t current = terrainPlaced ? terrain.TriangleCount() : 0;
+				char what[64];
+				std::snprintf(what, sizeof(what), "%d x %d heights", resolution, resolution);
+				return TerrainTrianglesFit(triangles(std::clamp(resolution, 2, Fox::Scene::Terrain::MAX_RESOLUTION)) - current, what, why);
+			}
+
+			bool MainRayTracingScene::TerrainTrianglesFit(int64_t extraTriangles, const std::string& what, std::string& why) const {
+				const int64_t free = videoMemoryFree ? videoMemoryFree() : -1;
+				const int64_t extra = extraTriangles * TERRAIN_BYTES_PER_TRIANGLE;
+				if (free < 0 || extra * 3 / 2 <= free) {
+					return true;
+				}
+				char text[200];
+				std::snprintf(text, sizeof(text), "%s need about %.1f GB more GPU memory, %.1f GB is free", what.c_str(), extra * 1.5 / 1e9, free / 1e9);
+				why = text;
+				return false;
+			}
+
 			void MainRayTracingScene::FitCullingGridToTerrain() {
 				CullingGrid& settings = environment.cullingGrid;
 				const int side = terrain.MeshPatchesPerSide();
@@ -2750,7 +2770,13 @@ namespace Fox {
 				const glm::mat4 terrainTransform = glm::translate(glm::mat4(1.0f), terrain.settings.position);
 				std::vector<Fox::Graphics::Vulkan::Vertex> terrainVertices;
 				std::vector<uint32_t> terrainIndices;
-				terrain.BuildMeshPatch(0, terrainVertices, terrainIndices);
+				// A refined patch from its own grid
+				auto buildPatch = [&](int patch) {
+					const int f = terrain.FineOf(patch);
+					if (f >= 0) terrain.BuildFinePatch(terrain.GetFinePatches()[f], terrainVertices, terrainIndices);
+					else terrain.BuildMeshPatch(patch, terrainVertices, terrainIndices);
+				};
+				buildPatch(0);
 				terrainSurface = AddEditableSurface(terrainVertices, terrainIndices, TerrainSurfaceMaterial(), TerrainLayerMaterials(),
 					terrainTransform, patchCount > 1 ? "Terrain patch" : "Terrain");
 				terrainPatchSurfaces.assign(1, terrainSurface);
@@ -2763,12 +2789,17 @@ namespace Fox {
 				SetMaterial(GetSurfaceMaterial(terrainSurface), TerrainSurfaceMaterialAt(GetSurfaceMaterial(terrainSurface)));
 				const Fox::Graphics::Vulkan::Material shared = TerrainSurfaceMaterialAt(GetSurfaceMaterial(terrainSurface));
 				for (int patch = 1; patch < patchCount; patch++) {
-					terrain.BuildMeshPatch(patch, terrainVertices, terrainIndices);
-					terrainPatchSurfaces.push_back(AddEditableSurface(terrainVertices, terrainIndices, shared, {}, terrainTransform, "Terrain patch"));
+					buildPatch(patch);
+					// The first patch's material: one for all of them (a material each would run out at 64 x 64)
+					terrainPatchSurfaces.push_back(AddEditableSurface(terrainVertices, terrainIndices, shared, {}, terrainTransform, "Terrain patch",
+						static_cast<int>(GetSurfaceMaterial(terrainSurface))));
 				}
 				terrainPatchEdited.assign(terrainPatchSurfaces.size(), 0);
 				int first, last;
 				terrain.TakeDirtyRows(first, last); // The mesh is current
+				for (auto& refined : terrain.GetFinePatches()) {
+					terrain.TakeDirtyFine(refined, first, last);
+				}
 				PlaceTerrainDetail();
 			}
 
@@ -2807,7 +2838,9 @@ namespace Fox {
 						hidden.normal[1] = 1.0f;
 						vertices.assign(static_cast<size_t>(v) * v, hidden);
 					}
-					detailSurfaces.push_back(AddEditableSurface(vertices, indices, material, {}, transform, "Terrain detail"));
+					// One material for all the detail surfaces (the first one's)
+					detailSurfaces.push_back(AddEditableSurface(vertices, indices, material, {}, transform, "Terrain detail",
+						detailSurfaces.empty() ? -1 : static_cast<int>(GetSurfaceMaterial(detailSurfaces.front()))));
 					detailSurfacePatch.push_back(k < static_cast<int>(patches.size()) ? k : -1);
 					detailSurfaceEdited.push_back(0);
 				}
@@ -2889,8 +2922,8 @@ namespace Fox {
 					if (!full || full->width == 0) {
 						return nullptr;
 					}
-					// Baked into detail patches when the terrain has them: their spacing, finer than the grid's
-					const float spacing = terrain.HasDetail() ? terrain.DetailSpacing() : terrain.Spacing();
+					// Baked at the spacing it goes to: a selected refined patch's, the detail patches' or the grid's
+					const float spacing = terrain.BakeSpacing();
 					const float texelsPerSpacing = full->width * spacing / std::max(settings.tiling, 0.01f);
 					int factor = 1;
 					while (factor * 2 <= texelsPerSpacing * 0.5f && full->width / (factor * 2) >= 4) {
@@ -2915,6 +2948,7 @@ namespace Fox {
 					// The rows of each mesh patch they cross
 					std::vector<Fox::Graphics::Vulkan::Vertex> rows;
 					for (size_t p = 0; p < terrainPatchSurfaces.size(); p++) {
+						if (terrain.FineOf(static_cast<int>(p)) >= 0) continue; // Its own grid (below)
 						int c0, r0, c1, r1;
 						terrain.MeshPatchRange(static_cast<int>(p), c0, r0, c1, r1);
 						const int a = std::max(first, r0), b = std::min(last, r1);
@@ -2923,6 +2957,17 @@ namespace Fox {
 						UpdateSurfaceVertices(terrainPatchSurfaces[p], static_cast<uint32_t>(a - r0) * static_cast<uint32_t>(c1 - c0 + 1),
 							rows.data(), static_cast<uint32_t>(rows.size()));
 						terrainPatchEdited[p] = 1;
+					}
+				}
+				// Refined patches: their rows that changed
+				for (auto& refined : terrain.GetFinePatches()) {
+					if (refined.patch < 0 || refined.patch >= static_cast<int>(terrainPatchSurfaces.size())) continue;
+					if (terrain.TakeDirtyFine(refined, first, last)) {
+						std::vector<Fox::Graphics::Vulkan::Vertex> rows;
+						terrain.BuildFineRows(refined, first, last, rows);
+						UpdateSurfaceVertices(terrainPatchSurfaces[refined.patch], static_cast<uint32_t>(first) * static_cast<uint32_t>(refined.columns),
+							rows.data(), static_cast<uint32_t>(rows.size()));
+						terrainPatchEdited[refined.patch] = 1;
 					}
 				}
 				int x0, y0, x1, y1;

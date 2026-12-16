@@ -1858,6 +1858,10 @@ finer sculpting and baking. Old heights stay where they were. The new ones in be
 (cubic), so slopes stay smooth instead of turning into flat facets. Under baked detail the grid stays exactly as it was
 and the detail patches are kept at half the Bake detail factor (the same spacing; x2 goes into the grid). Strokes made
 before can't be undone after it. Each step has four times the triangles: 2 M at 1025, 8 M at 2049 and 34 M at 4097.
+Built, a terrain takes about 160 bytes of GPU memory a triangle (1.3 GB at 2049, 5.4 GB at 4097), and half as much again
+while it is built. A grid that would not fit in what the GPU has free (VK_EXT_memory_budget) is refused: Apply size and
+Subdivide are greyed out with the reason below them, and the MCP `terrain` tool answers with an error. Built anyway, it
+would run out of memory and lose the GPU (4097 x 4097 on an 8 GB GPU did).
 **Apply size** with a larger resolution resamples bilinearly instead.
 
 **Patches** (grid culling): **Split into patches** cuts the terrain's mesh into square patches (**Patch size**, e.g.
@@ -1865,11 +1869,26 @@ before can't be undone after it. Each step has four times the triangles: 2 M at 
 out those out of view, as it does models and trees. One mesh can only be kept or culled as a whole. If the culling grid
 is off, splitting turns it on, fitted to the patches with a cell per patch and a ring round them; **Fit culling grid**
 does that again. Best done once the terrain is ready, though sculpting, painting, baking and undo still work on patches
-(only the patches a stroke touched are rebuilt when it ends). **One mesh** joins them again. The patch size is saved as
+(only the patches a stroke touched are rebuilt when it ends). **One mesh** joins them again. The patches (and the
+detail patches) share one material, so even 64 x 64 of them leave the scene's 4096 materials for everything else. The patch size is saved as
 `"meshPatchCells"` (grid cells along a side) and keeps its size in meters through Subdivide and Apply size.
 Patches beyond the culling grid's view distance are left out too, so set it to how far the ground must show.
 `Scenes/terrain_patches_test.json` is the lakeside scene subdivided to 1025 and split into 64 patches. The MCP tool
 `terrain` does the same (`subdivide`, `patch_cells`, `fit_culling_grid`).
+
+**One patch at a time** (once split): **Select patch**, then click the terrain. The patch under the pointer is outlined
+in white, the selected one in cyan. While a patch is selected, sculpting, painting and baking change only that patch.
+**Refine** gives it a grid of its own 2, 4, 8 or 16 times finer than the rest. On a 0.78 m grid, x8 gives 10 cm
+triangles where you need them, for finer sculpting and baked relief. Refining starts from the ground as it is,
+including baked detail inside the patch, and clears the undo. x1 puts the patch back into the main grid, and the finer
+shapes are lost. The window shows the triangles each step costs, and the GPU memory guard refuses a refinement that
+would not fit. **Match edges (-x to +x, -z to +z)** makes the patches meet again after they were sculpted apart. It
+works from -x to +x and from -z to +z. Each patch's edge takes the heights of the patch before it, at the coarser of
+the two spacings, and the finer side follows in straight lines. Corners take the value of the patch furthest to -x and
+-z. Refined patches are saved beside the scene as `<scene>.terrain-fine.bin`. Subdivide, Apply size and changing the
+patch size put them back into the main grid first. Culling leaves out-of-view patches out of the picture, but every
+patch still stays in GPU memory, so refined patches cost memory wherever the camera is. MCP: `terrain` with
+`select_patch`, `refine`, `match_edges` and `stroke` (a brush stroke at a point).
 
 **Displacement strength** (shown once something is baked): how much of the baked relief shows, 0 flat, 1 as baked,
 3 three times as deep. The ground reshapes as the slider moves; the baked relief itself is kept, so it can be turned

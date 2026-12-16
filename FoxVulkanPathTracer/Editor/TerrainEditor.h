@@ -48,6 +48,11 @@ namespace Fox {
 			int resolution = 513;
 			int blendResolution = 1024;
 			int patchSizeIndex = 1; // Patches: the size chosen (64 grid cells)
+			// Patches: the next click on the terrain selects the patch under it; the patch under the pointer meanwhile
+			bool pickingPatch = false;
+			int hoverPatch = -1;
+			int refineIndex = 2; // Refine: x4
+			std::string patchError; // Why refining failed
 
 			std::vector<std::string> images;
 			std::vector<std::string> folders;
@@ -55,6 +60,8 @@ namespace Fox {
 
 			bool PointUnderMouse(Scene& scene, const TransformGizmo::View& view, glm::vec2 mouse, glm::vec3& point) const;
 			void DrawBrush(Scene& scene, const TransformGizmo::View& view, float uiScale) const;
+			// The selected patch's outline on the ground (and the one under the pointer while picking)
+			void DrawPatches(Scene& scene, const TransformGizmo::View& view, float uiScale) const;
 			bool DrawLayer(Fox::Scene::TerrainLayer& layer, int index);
 		};
 	}

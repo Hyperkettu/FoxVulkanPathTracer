@@ -150,8 +150,55 @@ namespace Fox {
 			// The grid vertices of a patch: columns c0..c1, rows r0..r1 (neighbours share their border vertices)
 			void MeshPatchRange(int patch, int& c0, int& r0, int& c1, int& r1) const;
 			void BuildMeshPatch(int patch, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices, std::vector<uint32_t>& indices) const;
-			// 0: one mesh again
+			// 0: one mesh again. Refined patches go back into the grid first (FoldFine).
 			void SetMeshPatchCells(int cells);
+			// The mesh patch at a terrain space point (-1: outside the terrain)
+			int MeshPatchAt(float x, float z) const;
+
+			// --- Refined patches: a mesh patch with a finer grid of its own (Terrain window > Patches > Refine) ---
+			// Its heights at factor x finer spacing than the grid's, over its cells (edges included): the patch's mesh
+			// is made of them instead of the grid. Brushes work on them at that spacing (only on it while the patch is
+			// selected); MatchPatchEdges makes the neighbours meet again.
+			struct FinePatch {
+				int patch = -1;   // The mesh patch
+				int factor = 1;   // Finer cells per grid cell
+				int columns = 0, rows = 0; // Points along x and z
+				glm::vec2 origin{ 0.0f };  // Terrain space of its first point
+				float spacing = 1.0f;
+				std::vector<float> heights; // Above settings.position.y, row major
+				int dirtyRow0 = INT32_MAX, dirtyRow1 = -1;
+			};
+			static constexpr int MAX_FINE_FACTOR = 16;
+			const std::vector<FinePatch>& GetFinePatches() const { return fine; }
+			std::vector<FinePatch>& GetFinePatches() { return fine; }
+			// Its refined grid (index in GetFinePatches), -1 when it uses the main grid
+			int FineOf(int patch) const { return patch >= 0 && patch < static_cast<int>(patchFine.size()) ? patchFine[patch] : -1; }
+			int FactorOf(int patch) const { const int f = FineOf(patch); return f < 0 ? 1 : fine[f].factor; }
+			// A patch to a factor (powers of two up to MAX_FINE_FACTOR; 1: back into the grid). Its new heights are the
+			// surface as it is now (baked detail inside it folded in, those detail patches removed). Clears the undo.
+			bool RefinePatch(int patch, int factor, std::string& error);
+			// Every refined patch back into the grid (before the grid or the patches change shape)
+			void FoldFine();
+			// The patches' shared edges made to meet, sweeping from -x to +x and from -z to +z: the corners take the
+			// value of the patch furthest to -x and -z among those sharing it, each edge the heights of the patch before
+			// it (-x or -z of it) at the coarser side's spacing, and the finer side follows them in straight lines
+			void MatchPatchEdges();
+			// The triangles of a patch as it is drawn (refined or not)
+			int64_t PatchTriangles(int patch, int factor) const;
+			int64_t TriangleCount() const;
+			void BuildFinePatch(const FinePatch& patch, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices, std::vector<uint32_t>& indices) const;
+			void BuildFineRows(const FinePatch& patch, int firstRow, int lastRow, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices) const;
+			bool TakeDirtyFine(FinePatch& patch, int& firstRow, int& lastRow);
+			// <scene>.terrain-fine.bin: the refined patches; nothing is written when there are none
+			bool SaveFine(const std::string& path, std::string& error) const;
+			bool LoadFine(const std::string& path, std::string& error);
+			// Where baking puts relief, for how much to average the height map: the selected refined patch's spacing,
+			// else the detail patches' or the grid's
+			float BakeSpacing() const;
+
+			// The patch the brushes are limited to (Terrain window > Patches; -1: none, the whole terrain). Not saved.
+			int selectedPatch = -1;
+			bool SelectionValid() const { return selectedPatch >= 0 && selectedPatch < MeshPatchCount(); }
 
 			// Brush strokes: BeginStroke where the button went down (flatten keeps that height), then ApplyBrush
 			// every frame for the time it was held, EndStroke when it is released (the stroke can then be undone).
@@ -255,11 +302,43 @@ namespace Fox {
 			// Per height / blend texel: its entry in stroke + 1 (0: not touched yet in this stroke)
 			std::vector<uint32_t> heightEntry;
 			std::vector<uint32_t> blendEntry;
-			void BakeHeight(const TerrainBrush& brush, const glm::vec2& center, float deltaTime, const GrayImage& map, int layer);
-			void BakeDetail(const TerrainBrush& brush, const glm::vec2& center, float deltaTime, const GrayImage& map, int layer);
+			void BakeDetail(const TerrainBrush& brush, const glm::vec2& center, float deltaTime, const GrayImage& map, int layer,
+				const glm::vec4& clip);
 
 			std::vector<DetailPatch> patches;
 			std::vector<int> chunkPatch; // Per chunk (row major): its patch, -1 for none
+
+			std::vector<FinePatch> fine;
+			std::vector<int> patchFine; // Per mesh patch: its refined grid, -1 for none (empty: none at all)
+			void IndexFine();
+			float FineHeight(const FinePatch& patch, float x, float z) const;
+			// The refined patches' points a stroke touched, as they were (fine index, point index)
+			DetailRecord fineStroke;
+			std::vector<DetailRecord> fineUndo; // Beside undo, one per stroke
+			std::vector<std::vector<uint32_t>> fineEntry;
+			void RecordFine(size_t index, size_t point);
+			// A grid of heights the brushes work on: the main grid or a refined patch's (fineIndex >= 0)
+			struct HeightView {
+				float* data = nullptr;
+				int columns = 0, rows = 0;
+				glm::vec2 origin{ 0.0f };
+				float spacing = 1.0f;
+				int fineIndex = -1;
+				// Only points inside this terrain space rectangle (min x, min z, max x, max z) are changed
+				glm::vec4 clip{ -1e30f, -1e30f, 1e30f, 1e30f };
+			};
+			HeightView GridView();
+			HeightView FineView(int index);
+			void RecordView(const HeightView& view, size_t point);
+			float StrokeStartOf(const HeightView& view, size_t point) const;
+			// Sculpting (raise, lower, smooth, flatten) and baking on a view; the rows it changed
+			bool SculptView(const TerrainBrush& brush, const glm::vec2& center, float deltaTime, const HeightView& view, int& row0, int& row1);
+			bool BakeView(const TerrainBrush& brush, const glm::vec2& center, float deltaTime, const GrayImage& map, int layer,
+				const HeightView& view, int& row0, int& row1);
+			// The selected patch's rectangle (terrain space)
+			glm::vec4 PatchRect(int patch) const;
+			// Removes the detail patches inside grid cells [c0, c1] x [r0, r1]; false if one only partly is
+			bool RemoveDetailIn(int c0, int r0, int c1, int r1);
 			int PatchAt(int chunkX, int chunkZ) const;
 			int AddPatch(int chunkX, int chunkZ);
 			void ClearDetail();

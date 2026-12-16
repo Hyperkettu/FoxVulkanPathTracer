@@ -211,9 +211,12 @@ namespace Fox {
                 //
                 // Not movable. Its material comes first in the material buffer, then extraMaterials (a terrain's
                 // layers: the surface material's layerMaterial is set to point at them). Returns the surface.
+                // sharedMaterial >= 0: it uses that material (another surface's, GetSurfaceMaterial) instead, material and
+                // extraMaterials unused: many pieces of one terrain take one material, not one each (MAX_MATERIALS).
                 size_t AddEditableSurface(const std::vector<Fox::Graphics::Vulkan::Vertex>& surfaceVertices,
                     const std::vector<uint32_t>& surfaceIndices, const Fox::Graphics::Vulkan::Material& material,
-                    const std::vector<Fox::Graphics::Vulkan::Material>& extraMaterials, const glm::mat4& transform, const std::string& name);
+                    const std::vector<Fox::Graphics::Vulkan::Material>& extraMaterials, const glm::mat4& transform, const std::string& name,
+                    int sharedMaterial = -1);
 
                 // New vertices [first, first + count) of a surface, uploaded with the next RecordFrameUpdate. Its
                 // acceleration structure is refitted then (fast, but the tree gets looser as the shape changes);
