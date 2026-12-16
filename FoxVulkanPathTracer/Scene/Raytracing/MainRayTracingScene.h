@@ -249,6 +249,12 @@ namespace Fox {
                 // Sends what the brushes changed to the GPU; once per frame. strokeEnded: the terrain's acceleration
                 // structure is built anew (during a stroke it is only refitted)
                 void ApplyTerrainEdits(bool strokeEnded);
+                // A layer's height map for baking it into the ground (TerrainBrush::bakeDisplacement): averaged down to
+                // about half the height grid's spacing, so the relief a grid can hold is kept and the finer detail (which
+                // would only alias) is left to the shading. nullptr: the layer has no height map (or it cannot be read).
+                std::shared_ptr<const Fox::Scene::GrayImage> GetTerrainLayerHeight(int layer);
+                // The terrain's detail patches and the surfaces showing them (spares included), for the Terrain window
+                int GetTerrainDetailSurfaceCount() const { return static_cast<int>(detailSurfaces.size()); }
                 // Height of the ground under a point: the terrain where there is terrain, otherwise the ground plane
                 float GetGroundHeightAt(float x, float z) const;
 
@@ -1074,6 +1080,15 @@ namespace Fox {
                 Fox::Scene::Terrain terrain;
                 size_t terrainSurface = 0;
                 bool terrainPlaced = false;
+                // Surfaces for the terrain's detail patches (baked relief): one per patch and a few spare, so baking into
+                // new ground needs no rebuild until they run out. detailSurfacePatch: the patch each shows (-1: spare).
+                static constexpr int SPARE_DETAIL_SURFACES = 6;
+                std::vector<size_t> detailSurfaces;
+                std::vector<int> detailSurfacePatch;
+                std::vector<char> detailSurfaceEdited; // Refitted during the stroke: built anew when it ends
+                bool detailNeedsSurfaces = false;      // A patch found no spare: the scene is rebuilt when the stroke ends
+                void PlaceTerrainDetail();
+                void ApplyTerrainDetail(bool strokeEnded);
                 void PlaceTerrain();
                 void ResetTerrain();
                 Fox::Graphics::Vulkan::Material TerrainSurfaceMaterial() const;

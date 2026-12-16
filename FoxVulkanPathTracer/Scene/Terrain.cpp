@@ -36,8 +36,6 @@ namespace Fox {
 
 			const uint32_t HEIGHTS_MAGIC = 0x48584F46; // "FOXH"
 
-			const char* LAYER_FILES[] = { "albedo.png", "normal.png", "roughness.png", "metallic.png", "ao.png", "displacement.png" };
-
 			// The ground types the engine has always had: kept first, in this order, so the blend maps of scenes
 			// made with them still paint the same layers
 			struct KnownLayer { const char* folder; const char* name; float tiling; };
@@ -89,19 +87,18 @@ namespace Fox {
 			return layer;
 		}
 
-		bool TerrainLayer::IsCompleteFolder(const std::string& folder) {
-			for (const char* file : LAYER_FILES) {
-				if (!Fox::Core::Project::Exists(folder + "/" + file)) { // The project's or the engine's
-					return false;
-				}
-			}
-			return true;
+		TerrainLayer TerrainLayer::NamedFromFolder(const std::string& folder) {
+			return LayerForFolder(folder);
+		}
+
+		bool TerrainLayer::IsUsableFolder(const std::string& folder) {
+			return Fox::Core::Project::Exists(folder + "/albedo.png"); // The project's or the engine's
 		}
 
 		std::vector<std::string> TerrainLayer::AvailableFolders() {
 			std::vector<std::string> folders;
 			for (const std::string& folder : Fox::Core::Project::ListFolders(TERRAIN_TEXTURE_FOLDER)) { // The project's and the engine's
-				if (IsCompleteFolder(folder)) {
+				if (IsUsableFolder(folder)) {
 					folders.push_back(folder);
 				}
 			}
@@ -168,6 +165,8 @@ namespace Fox {
 			if (settings.layers.empty()) {
 				settings.layers = TerrainSettings::DefaultLayers();
 			}
+			ClearUndo();
+			ClearDetail();
 			heights.assign(static_cast<size_t>(settings.resolution) * settings.resolution, 0.0f);
 			const size_t texels = static_cast<size_t>(settings.blendResolution) * settings.blendResolution;
 			blend.assign(static_cast<size_t>(settings.BlendMapCount()), std::vector<glm::vec4>(texels, glm::vec4(0.0f)));
@@ -178,6 +177,8 @@ namespace Fox {
 
 		void Terrain::Resize(int resolution, int blendResolution) {
 			edits++;
+			ClearUndo();
+			ClearDetail(); // Its chunks lie on the old grid
 			resolution = std::clamp(resolution, 2, 4097);
 			blendResolution = std::clamp(blendResolution, 2, 4096);
 			if (resolution != settings.resolution) {
@@ -208,7 +209,264 @@ namespace Fox {
 			const float fz = glm::clamp((z + half) / Spacing(), 0.0f, static_cast<float>(n - 1));
 			const int c = std::min(static_cast<int>(fx), n - 2), r = std::min(static_cast<int>(fz), n - 2);
 			const float tx = fx - c, tz = fz - r;
+			const float grid = glm::mix(glm::mix(Height(c, r), Height(c + 1, r), tx), glm::mix(Height(c, r + 1), Height(c + 1, r + 1), tx), tz);
+			return patches.empty() ? grid : grid + DetailOffset(x, z);
+		}
+
+		float Terrain::GridHeight(float column, float row) const {
+			const int n = settings.resolution;
+			column = glm::clamp(column, 0.0f, static_cast<float>(n - 1));
+			row = glm::clamp(row, 0.0f, static_cast<float>(n - 1));
+			const int c = std::min(static_cast<int>(column), n - 2), r = std::min(static_cast<int>(row), n - 2);
+			const float tx = column - c, tz = row - r;
 			return glm::mix(glm::mix(Height(c, r), Height(c + 1, r), tx), glm::mix(Height(c, r + 1), Height(c + 1, r + 1), tx), tz);
+		}
+
+		// --- Detail patches ---
+
+		int Terrain::PatchAt(int chunkX, int chunkZ) const {
+			const int chunks = DetailChunksPerSide();
+			if (chunkX < 0 || chunkZ < 0 || chunkX >= chunks || chunkZ >= chunks || chunkPatch.empty()) {
+				return -1;
+			}
+			return chunkPatch[static_cast<size_t>(chunkZ) * chunks + chunkX];
+		}
+
+		int Terrain::AddPatch(int chunkX, int chunkZ) {
+			const int chunks = DetailChunksPerSide();
+			if (chunkPatch.size() != static_cast<size_t>(chunks) * chunks) {
+				chunkPatch.assign(static_cast<size_t>(chunks) * chunks, -1);
+			}
+			if (const int existing = PatchAt(chunkX, chunkZ); existing >= 0) {
+				return existing;
+			}
+			const int cells = settings.resolution - 1;
+			DetailPatch patch;
+			patch.chunkX = chunkX;
+			patch.chunkZ = chunkZ;
+			patch.cellsX = std::min(TERRAIN_DETAIL_CHUNK_CELLS, cells - chunkX * TERRAIN_DETAIL_CHUNK_CELLS);
+			patch.cellsZ = std::min(TERRAIN_DETAIL_CHUNK_CELLS, cells - chunkZ * TERRAIN_DETAIL_CHUNK_CELLS);
+			const int v = DetailVerticesPerSide();
+			patch.offsets.assign(static_cast<size_t>(v) * v, 0.0f);
+			patch.dirtyRow0 = 0;
+			patch.dirtyRow1 = v - 1;
+			patches.push_back(std::move(patch));
+			const int index = static_cast<int>(patches.size()) - 1;
+			chunkPatch[static_cast<size_t>(chunkZ) * chunks + chunkX] = index;
+			// The grid's own vertices under it now hide (and those around them: their triangles reach under it)
+			const int r0 = chunkZ * TERRAIN_DETAIL_CHUNK_CELLS, r1 = r0 + patches.back().cellsZ;
+			dirtyRow0 = std::min(dirtyRow0, std::max(r0 - 1, 0));
+			dirtyRow1 = std::max(dirtyRow1, std::min(r1 + 1, settings.resolution - 1));
+			return index;
+		}
+
+		void Terrain::ClearDetail() {
+			patches.clear();
+			chunkPatch.clear();
+			detailUndo.clear();
+			detailStroke = DetailRecord{};
+			detailEntry.clear();
+		}
+
+		void Terrain::SetDetailFactor(int factor) {
+			factor = std::clamp(factor, 1, 32);
+			if (factor == settings.detailFactor) {
+				return;
+			}
+			edits++;
+			const bool had = !patches.empty();
+			ClearUndo();
+			ClearDetail();
+			settings.detailFactor = factor;
+			if (had) {
+				MarkAllDirty(); // The grid's hidden vertices come back
+			}
+		}
+
+		float Terrain::DetailOffset(float x, float z) const {
+			const float half = settings.size * 0.5f;
+			const int n = settings.resolution;
+			const float fx = glm::clamp((x + half) / Spacing(), 0.0f, static_cast<float>(n - 1));
+			const float fz = glm::clamp((z + half) / Spacing(), 0.0f, static_cast<float>(n - 1));
+			const int chunks = DetailChunksPerSide();
+			const int chunkX = std::min(static_cast<int>(fx) / TERRAIN_DETAIL_CHUNK_CELLS, chunks - 1);
+			const int chunkZ = std::min(static_cast<int>(fz) / TERRAIN_DETAIL_CHUNK_CELLS, chunks - 1);
+			const int index = PatchAt(chunkX, chunkZ);
+			if (index < 0) {
+				return 0.0f;
+			}
+			const DetailPatch& patch = patches[index];
+			const int factor = std::max(settings.detailFactor, 1);
+			const int v = DetailVerticesPerSide();
+			const float px = (fx - chunkX * TERRAIN_DETAIL_CHUNK_CELLS) * factor;
+			const float pz = (fz - chunkZ * TERRAIN_DETAIL_CHUNK_CELLS) * factor;
+			const int i = std::clamp(static_cast<int>(px), 0, v - 2), j = std::clamp(static_cast<int>(pz), 0, v - 2);
+			const float tx = glm::clamp(px - i, 0.0f, 1.0f), tz = glm::clamp(pz - j, 0.0f, 1.0f);
+			auto at = [&](int a, int b) { return patch.offsets[static_cast<size_t>(b) * v + a]; };
+			return glm::mix(glm::mix(at(i, j), at(i + 1, j), tx), glm::mix(at(i, j + 1), at(i + 1, j + 1), tx), tz);
+		}
+
+		bool Terrain::HiddenByDetail(int column, int row) const {
+			if (patches.empty()) {
+				return false;
+			}
+			const int chunks = DetailChunksPerSide();
+			auto around = [&](int at, int* out) {
+				int count = 0;
+				const int chunk = std::min(at / TERRAIN_DETAIL_CHUNK_CELLS, chunks - 1);
+				out[count++] = chunk;
+				if (at % TERRAIN_DETAIL_CHUNK_CELLS == 0 && at > 0 && at / TERRAIN_DETAIL_CHUNK_CELLS < chunks) {
+					out[count++] = at / TERRAIN_DETAIL_CHUNK_CELLS - 1; // On a chunk border: the chunk before too
+				}
+				return count;
+			};
+			int xs[2], zs[2];
+			const int nx = around(column, xs), nz = around(row, zs);
+			for (int a = 0; a < nx; a++) {
+				for (int b = 0; b < nz; b++) {
+					if (PatchAt(xs[a], zs[b]) < 0) {
+						return false;
+					}
+				}
+			}
+			return true;
+		}
+
+		void Terrain::MarkDetailOver(int c0, int r0, int c1, int r1) {
+			const int factor = std::max(settings.detailFactor, 1);
+			const int v = DetailVerticesPerSide();
+			for (DetailPatch& patch : patches) {
+				const int pc0 = patch.chunkX * TERRAIN_DETAIL_CHUNK_CELLS, pr0 = patch.chunkZ * TERRAIN_DETAIL_CHUNK_CELLS;
+				if (c1 < pc0 || c0 > pc0 + patch.cellsX || r1 < pr0 || r0 > pr0 + patch.cellsZ) {
+					continue;
+				}
+				// The normals reach a point further
+				patch.dirtyRow0 = std::min(patch.dirtyRow0, std::clamp((r0 - pr0 - 1) * factor, 0, v - 1));
+				patch.dirtyRow1 = std::max(patch.dirtyRow1, std::clamp((r1 - pr0 + 1) * factor, 0, v - 1));
+			}
+		}
+
+		void Terrain::BuildDetailRows(const DetailPatch& patch, int firstRow, int lastRow, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices) const {
+			const int v = DetailVerticesPerSide();
+			const int factor = std::max(settings.detailFactor, 1);
+			const float half = settings.size * 0.5f;
+			const float s = Spacing();
+			const float ds = DetailSpacing();
+			const int lastI = patch.cellsX * factor, lastJ = patch.cellsZ * factor;
+			vertices.clear();
+			vertices.reserve(static_cast<size_t>(lastRow - firstRow + 1) * v);
+			for (int row = firstRow; row <= lastRow; row++) {
+				for (int column = 0; column < v; column++) {
+					const int i = std::min(column, lastI), j = std::min(row, lastJ); // Folded past a smaller patch's cells
+					const float gc = patch.chunkX * TERRAIN_DETAIL_CHUNK_CELLS + static_cast<float>(i) / factor;
+					const float gr = patch.chunkZ * TERRAIN_DETAIL_CHUNK_CELLS + static_cast<float>(j) / factor;
+					const float x = -half + gc * s, z = -half + gr * s;
+					Fox::Graphics::Vulkan::Vertex vertex{};
+					vertex.position[0] = x;
+					vertex.position[1] = GridHeight(gc, gr) + patch.offsets[static_cast<size_t>(j) * v + i];
+					vertex.position[2] = z;
+					vertex.position[3] = 1.0f;
+					// Central differences of the whole surface (across into the neighbouring patches)
+					const float left = LocalHeight(x - ds, z), right = LocalHeight(x + ds, z);
+					const float down = LocalHeight(x, z - ds), up = LocalHeight(x, z + ds);
+					const glm::vec3 normal = glm::normalize(glm::vec3((left - right) / (2.0f * ds), 1.0f, (down - up) / (2.0f * ds)));
+					const glm::vec3 tangent = glm::normalize(glm::vec3(1.0f, (right - left) / (2.0f * ds), 0.0f));
+					for (int c = 0; c < 3; c++) {
+						vertex.normal[c] = normal[c];
+						vertex.tangent[c] = tangent[c];
+					}
+					vertex.tangent[3] = 1.0f;
+					vertex.uv[0] = (x + half) / settings.size;
+					vertex.uv[1] = (z + half) / settings.size;
+					vertices.push_back(vertex);
+				}
+			}
+		}
+
+		void Terrain::BuildDetailIndices(std::vector<uint32_t>& indices) const {
+			const int v = DetailVerticesPerSide();
+			indices.clear();
+			indices.reserve(static_cast<size_t>(v - 1) * (v - 1) * 6);
+			for (int row = 0; row < v - 1; row++) {
+				for (int column = 0; column < v - 1; column++) {
+					const uint32_t a = static_cast<uint32_t>(row * v + column), b = a + 1, c = a + v, d = c + 1;
+					if ((row + column) % 2 == 0) {
+						indices.insert(indices.end(), { a, c, b, b, c, d });
+					}
+					else {
+						indices.insert(indices.end(), { a, c, d, a, d, b });
+					}
+				}
+			}
+		}
+
+		bool Terrain::TakeDirtyDetail(DetailPatch& patch, int& firstRow, int& lastRow) {
+			if (patch.dirtyRow0 > patch.dirtyRow1) {
+				return false;
+			}
+			firstRow = patch.dirtyRow0;
+			lastRow = patch.dirtyRow1;
+			patch.dirtyRow0 = INT32_MAX;
+			patch.dirtyRow1 = -1;
+			return true;
+		}
+
+		namespace {
+			const uint32_t DETAIL_MAGIC = 0x44584F46; // "FOXD"
+		}
+
+		bool Terrain::SaveDetail(const std::string& path, std::string& error) const {
+			std::ofstream out(path, std::ios::binary);
+			if (!out) {
+				error = "Cannot write " + path;
+				return false;
+			}
+			const int32_t header[5] = { settings.resolution, TERRAIN_DETAIL_CHUNK_CELLS, settings.detailFactor, DetailVerticesPerSide(),
+				static_cast<int32_t>(patches.size()) };
+			out.write(reinterpret_cast<const char*>(&DETAIL_MAGIC), sizeof(DETAIL_MAGIC));
+			out.write(reinterpret_cast<const char*>(header), sizeof(header));
+			for (const DetailPatch& patch : patches) {
+				const int32_t at[2] = { patch.chunkX, patch.chunkZ };
+				out.write(reinterpret_cast<const char*>(at), sizeof(at));
+				out.write(reinterpret_cast<const char*>(patch.offsets.data()), static_cast<std::streamsize>(patch.offsets.size() * sizeof(float)));
+			}
+			return static_cast<bool>(out);
+		}
+
+		bool Terrain::LoadDetail(const std::string& path, std::string& error) {
+			ClearDetail();
+			std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(path)), std::ios::binary);
+			uint32_t magic = 0;
+			int32_t header[5] = {};
+			in.read(reinterpret_cast<char*>(&magic), sizeof(magic));
+			in.read(reinterpret_cast<char*>(header), sizeof(header));
+			if (!in || magic != DETAIL_MAGIC) {
+				error = "Not a terrain detail file: " + path;
+				return false;
+			}
+			if (header[0] != settings.resolution || header[1] != TERRAIN_DETAIL_CHUNK_CELLS || header[2] != settings.detailFactor
+				|| header[3] != DetailVerticesPerSide() || header[4] < 0) {
+				return true; // Of another grid (changed by hand): the relief is not used
+			}
+			const int chunks = DetailChunksPerSide();
+			for (int k = 0; k < header[4]; k++) {
+				int32_t at[2] = {};
+				in.read(reinterpret_cast<char*>(at), sizeof(at));
+				if (!in || at[0] < 0 || at[1] < 0 || at[0] >= chunks || at[1] >= chunks) {
+					error = "Damaged terrain detail file: " + path;
+					ClearDetail();
+					return false;
+				}
+				DetailPatch& patch = patches[AddPatch(at[0], at[1])];
+				in.read(reinterpret_cast<char*>(patch.offsets.data()), static_cast<std::streamsize>(patch.offsets.size() * sizeof(float)));
+			}
+			if (!in) {
+				error = "Damaged terrain detail file: " + path;
+				ClearDetail();
+				return false;
+			}
+			MarkAllDirty();
+			return true;
 		}
 
 		bool Terrain::HeightAt(float x, float z, float& y) const {
@@ -247,6 +505,15 @@ namespace Fox {
 			const auto [low, high] = std::minmax_element(heights.begin(), heights.end());
 			minHeight = *low;
 			maxHeight = *high;
+			// The detail patches reach above and below the grid
+			float detailLow = 0.0f, detailHigh = 0.0f;
+			for (const DetailPatch& patch : patches) {
+				const auto [a, b] = std::minmax_element(patch.offsets.begin(), patch.offsets.end());
+				detailLow = std::min(detailLow, *a);
+				detailHigh = std::max(detailHigh, *b);
+			}
+			minHeight += detailLow;
+			maxHeight += detailHigh;
 			boundsValid = true;
 		}
 
@@ -316,7 +583,9 @@ namespace Fox {
 
 			Fox::Graphics::Vulkan::Vertex vertex{};
 			vertex.position[0] = -half + column * s;
-			vertex.position[1] = Height(column, row);
+			// Under detail patches all round, far below them: they show the ground there (the grid keeps its triangles,
+			// so it does not have to be rebuilt as patches come)
+			vertex.position[1] = Height(column, row) - (HiddenByDetail(column, row) ? 20.0f : 0.0f);
 			vertex.position[2] = -half + row * s;
 			vertex.position[3] = 1.0f;
 
@@ -376,9 +645,165 @@ namespace Fox {
 
 		void Terrain::BeginStroke(const glm::vec3& point) {
 			strokeHeight = point.y - settings.position.y;
+			if (recording) {
+				EndStroke(); // A stroke whose release was missed
+			}
+			stroke = StrokeRecord{};
+			stroke.maps = blend.size();
+			heightEntry.assign(heights.size(), 0u);
+			blendEntry.assign(blend.empty() ? 0 : blend[0].size(), 0u);
+			detailStroke = DetailRecord{};
+			detailEntry.assign(patches.size(), {});
+			recording = true;
 		}
 
-		void Terrain::ApplyBrush(const TerrainBrush& brush, const glm::vec3& point, float deltaTime) {
+		void Terrain::EndStroke() {
+			if (!recording) {
+				return;
+			}
+			recording = false;
+			if (!stroke.heightIndex.empty() || !stroke.blendIndex.empty() || !detailStroke.patch.empty()) {
+				undo.push_back(std::move(stroke));
+				detailUndo.push_back(std::move(detailStroke));
+				// The oldest go first: past UNDO_STROKES strokes, or a quarter of a gigabyte of records
+				size_t bytes = 0;
+				for (const StrokeRecord& record : undo) bytes += record.Bytes();
+				while (undo.size() > 1 && (undo.size() > static_cast<size_t>(UNDO_STROKES) || bytes > (256u << 20))) {
+					bytes -= undo.front().Bytes();
+					undo.erase(undo.begin());
+					if (!detailUndo.empty()) detailUndo.erase(detailUndo.begin());
+				}
+			}
+			stroke = StrokeRecord{};
+			detailStroke = DetailRecord{};
+			detailEntry.clear();
+			heightEntry.clear();
+			heightEntry.shrink_to_fit();
+			blendEntry.clear();
+			blendEntry.shrink_to_fit();
+		}
+
+		void Terrain::ClearUndo() {
+			undo.clear();
+			detailUndo.clear();
+			detailStroke = DetailRecord{};
+			detailEntry.clear();
+			recording = false;
+			stroke = StrokeRecord{};
+			heightEntry.clear();
+			blendEntry.clear();
+		}
+
+		void Terrain::RecordHeight(size_t index) {
+			if (!recording || index >= heightEntry.size() || heightEntry[index] != 0) {
+				return;
+			}
+			stroke.heightIndex.push_back(static_cast<uint32_t>(index));
+			stroke.heightBefore.push_back(heights[index]);
+			heightEntry[index] = static_cast<uint32_t>(stroke.heightIndex.size());
+		}
+
+		void Terrain::RecordDetail(size_t patch, size_t point) {
+			if (!recording) {
+				return;
+			}
+			if (detailEntry.size() < patches.size()) {
+				detailEntry.resize(patches.size());
+			}
+			std::vector<uint32_t>& entries = detailEntry[patch];
+			if (entries.empty()) {
+				entries.assign(patches[patch].offsets.size(), 0u);
+			}
+			if (entries[point] != 0) {
+				return;
+			}
+			detailStroke.patch.push_back(static_cast<uint32_t>(patch));
+			detailStroke.point.push_back(static_cast<uint32_t>(point));
+			detailStroke.before.push_back(patches[patch].offsets[point]);
+			entries[point] = static_cast<uint32_t>(detailStroke.patch.size());
+		}
+
+		void Terrain::RecordBlend(size_t texel) {
+			if (!recording || texel >= blendEntry.size() || blendEntry[texel] != 0 || blend.size() != stroke.maps) {
+				return;
+			}
+			stroke.blendIndex.push_back(static_cast<uint32_t>(texel));
+			for (const std::vector<glm::vec4>& map : blend) {
+				stroke.blendBefore.push_back(map[texel]);
+			}
+			blendEntry[texel] = static_cast<uint32_t>(stroke.blendIndex.size());
+		}
+
+		float Terrain::StrokeStartWeight(size_t texel, int layer) const {
+			const size_t map = static_cast<size_t>(layer / TERRAIN_LAYERS_PER_MAP);
+			const int channel = layer % TERRAIN_LAYERS_PER_MAP;
+			if (map >= blend.size() || texel >= blend[map].size()) {
+				return 0.0f;
+			}
+			if (recording && texel < blendEntry.size() && blendEntry[texel] != 0 && map < stroke.maps) {
+				return stroke.blendBefore[static_cast<size_t>(blendEntry[texel] - 1) * stroke.maps + map][channel];
+			}
+			return blend[map][texel][channel];
+		}
+
+		bool Terrain::Undo() {
+			if (recording) {
+				EndStroke();
+			}
+			if (undo.empty()) {
+				return false;
+			}
+			const StrokeRecord record = std::move(undo.back());
+			undo.pop_back();
+			edits++;
+			if (!detailUndo.empty()) {
+				const DetailRecord detail = std::move(detailUndo.back());
+				detailUndo.pop_back();
+				const int v = DetailVerticesPerSide();
+				for (size_t i = 0; i < detail.patch.size(); i++) {
+					if (detail.patch[i] >= patches.size()) continue;
+					DetailPatch& patch = patches[detail.patch[i]];
+					if (detail.point[i] >= patch.offsets.size()) continue;
+					patch.offsets[detail.point[i]] = detail.before[i];
+					const int row = static_cast<int>(detail.point[i] / v);
+					patch.dirtyRow0 = std::min(patch.dirtyRow0, std::max(row - 1, 0));
+					patch.dirtyRow1 = std::max(patch.dirtyRow1, std::min(row + 1, v - 1));
+				}
+			}
+			const int n = settings.resolution;
+			for (size_t i = 0; i < record.heightIndex.size(); i++) {
+				const uint32_t index = record.heightIndex[i];
+				if (index >= heights.size()) continue;
+				heights[index] = record.heightBefore[i];
+				const int row = static_cast<int>(index / n);
+				dirtyRow0 = std::min(dirtyRow0, std::max(row - 1, 0));
+				dirtyRow1 = std::max(dirtyRow1, std::min(row + 1, n - 1));
+			}
+			if (!record.heightIndex.empty()) {
+				boundsValid = false;
+				if (!patches.empty()) {
+					MarkDetailOver(0, dirtyRow0, n - 1, dirtyRow1); // The grid under them changed
+				}
+			}
+			if (record.maps == blend.size()) {
+				const int m = settings.blendResolution;
+				for (size_t i = 0; i < record.blendIndex.size(); i++) {
+					const uint32_t texel = record.blendIndex[i];
+					if (blend.empty() || texel >= blend[0].size()) continue;
+					for (size_t map = 0; map < blend.size(); map++) {
+						blend[map][texel] = record.blendBefore[i * record.maps + map];
+					}
+					const int x = static_cast<int>(texel % m), y = static_cast<int>(texel / m);
+					dirtyX0 = std::min(dirtyX0, x);
+					dirtyY0 = std::min(dirtyY0, y);
+					dirtyX1 = std::max(dirtyX1, x + 1);
+					dirtyY1 = std::max(dirtyY1, y + 1);
+				}
+			}
+			return true;
+		}
+
+		void Terrain::ApplyBrush(const TerrainBrush& brush, const glm::vec3& point, float deltaTime, const GrayImage* bakeHeight) {
 			if (!IsCreated() || brush.radius <= 0.0f || deltaTime <= 0.0f) {
 				return;
 			}
@@ -387,6 +812,16 @@ namespace Fox {
 			const glm::vec2 center(point.x - settings.position.x, point.z - settings.position.z);
 
 			if (brush.mode == TerrainBrushMode::Paint) {
+				const int paintedLayer = std::clamp(brush.layer, 0, settings.LayerCount() - 1);
+				// Baking first: the vertices read the layer's weight from before the stroke (StrokeStartWeight)
+				if (brush.bakeDisplacement && bakeHeight && bakeHeight->width > 0 && bakeHeight->height > 0) {
+					if (HasDetail()) {
+						BakeDetail(brush, center, deltaTime, *bakeHeight, paintedLayer); // Into detail patches, finer than the grid
+					}
+					else {
+						BakeHeight(brush, center, deltaTime, *bakeHeight, paintedLayer);
+					}
+				}
 				const int m = settings.blendResolution;
 				const float texel = settings.size / m;
 				const int x0 = std::max(static_cast<int>(std::floor((center.x - brush.radius + half) / texel)), 0);
@@ -409,6 +844,7 @@ namespace Fox {
 						// Towards the layer, the others fading in proportion: the weights keep summing to 1
 						const float amount = 1.0f - std::exp(-brush.strength * deltaTime * Falloff(d, brush.hardness));
 						const size_t texel = static_cast<size_t>(y) * m + x;
+						RecordBlend(texel);
 						for (size_t map = 0; map < maps; map++) {
 							glm::vec4& weights = blend[map][texel];
 							weights = glm::mix(weights, static_cast<int>(map) == targetMap ? target : glm::vec4(0.0f), amount);
@@ -457,6 +893,7 @@ namespace Fox {
 						continue;
 					}
 					const float w = Falloff(d, brush.hardness);
+					RecordHeight(static_cast<size_t>(r) * n + c);
 					float& h = heights[static_cast<size_t>(r) * n + c];
 					switch (brush.mode) {
 					case TerrainBrushMode::Raise:
@@ -488,6 +925,151 @@ namespace Fox {
 				// Normals of the neighbouring rows change too
 				dirtyRow0 = std::min(dirtyRow0, std::max(r0 - 1, 0));
 				dirtyRow1 = std::max(dirtyRow1, std::min(r1 + 1, n - 1));
+				boundsValid = false;
+				MarkDetailOver(c0, r0, c1, r1); // Patches ride on the grid
+			}
+		}
+
+		void Terrain::BakeHeight(const TerrainBrush& brush, const glm::vec2& center, float deltaTime, const GrayImage& map, int layer) {
+			const int n = settings.resolution;
+			const float s = Spacing();
+			const float half = settings.size * 0.5f;
+			const int c0 = std::max(static_cast<int>(std::floor((center.x - brush.radius + half) / s)), 0);
+			const int c1 = std::min(static_cast<int>(std::ceil((center.x + brush.radius + half) / s)), n - 1);
+			const int r0 = std::max(static_cast<int>(std::floor((center.y - brush.radius + half) / s)), 0);
+			const int r1 = std::min(static_cast<int>(std::ceil((center.y + brush.radius + half) / s)), n - 1);
+			if (c0 > c1 || r0 > r1) {
+				return;
+			}
+			const float tiling = std::max(settings.layers[layer].tiling, 0.01f);
+			const int m = settings.blendResolution;
+			const float texelSize = settings.size / m;
+			// The height map as the terrain shader lays it on ground that faces up: uv = terrain space x, z / tiling,
+			// repeating (bilinear, wrapping at the edges)
+			auto sample = [&](float u, float v) {
+				const float x = (u - std::floor(u)) * map.width - 0.5f;
+				const float y = (v - std::floor(v)) * map.height - 0.5f;
+				const int x0 = static_cast<int>(std::floor(x)), y0 = static_cast<int>(std::floor(y));
+				const float fx = x - x0, fy = y - y0;
+				auto at = [&](int i, int j) {
+					i = ((i % map.width) + map.width) % map.width;
+					j = ((j % map.height) + map.height) % map.height;
+					return map.values[static_cast<size_t>(j) * map.width + i];
+				};
+				return glm::mix(glm::mix(at(x0, y0), at(x0 + 1, y0), fx), glm::mix(at(x0, y0 + 1), at(x0 + 1, y0 + 1), fx), fy);
+			};
+			bool changed = false;
+			for (int r = r0; r <= r1; r++) {
+				for (int c = c0; c <= c1; c++) {
+					const glm::vec2 p(-half + c * s, -half + r * s);
+					const float d = glm::length(p - center) / brush.radius;
+					if (d >= 1.0f) {
+						continue;
+					}
+					const size_t index = static_cast<size_t>(r) * n + c;
+					RecordHeight(index);
+					// Where the stroke began: the height then, and how much of the layer was there (painted and baked
+					// before: that much of its relief is in the ground already)
+					const float base = recording && index < heightEntry.size() && heightEntry[index] != 0 ? stroke.heightBefore[heightEntry[index] - 1] : heights[index];
+					const int tx = std::clamp(static_cast<int>((p.x + half) / texelSize), 0, m - 1);
+					const int ty = std::clamp(static_cast<int>((p.y + half) / texelSize), 0, m - 1);
+					const float before = StrokeStartWeight(static_cast<size_t>(ty) * m + tx, layer);
+					const float relief = (sample(p.x / tiling, p.y / tiling) - 0.5f) * brush.bakeDepth;
+					const float target = base + relief * (1.0f - before);
+					// As fast as the paint itself: the relief is fully in when the layer is
+					const float amount = 1.0f - std::exp(-brush.strength * deltaTime * Falloff(d, brush.hardness));
+					heights[index] = glm::mix(heights[index], target, amount);
+					changed = true;
+				}
+			}
+			if (changed) {
+				dirtyRow0 = std::min(dirtyRow0, std::max(r0 - 1, 0));
+				dirtyRow1 = std::max(dirtyRow1, std::min(r1 + 1, n - 1));
+				boundsValid = false;
+			}
+		}
+
+		namespace {
+			// A height map as the terrain shader lays it on ground facing up: repeating, bilinear
+			float SampleRepeating(const GrayImage& map, float u, float v) {
+				const float x = (u - std::floor(u)) * map.width - 0.5f;
+				const float y = (v - std::floor(v)) * map.height - 0.5f;
+				const int x0 = static_cast<int>(std::floor(x)), y0 = static_cast<int>(std::floor(y));
+				const float fx = x - x0, fy = y - y0;
+				auto at = [&](int i, int j) {
+					i = ((i % map.width) + map.width) % map.width;
+					j = ((j % map.height) + map.height) % map.height;
+					return map.values[static_cast<size_t>(j) * map.width + i];
+				};
+				return glm::mix(glm::mix(at(x0, y0), at(x0 + 1, y0), fx), glm::mix(at(x0, y0 + 1), at(x0 + 1, y0 + 1), fx), fy);
+			}
+		}
+
+		void Terrain::BakeDetail(const TerrainBrush& brush, const glm::vec2& center, float deltaTime, const GrayImage& map, int layer) {
+			const float half = settings.size * 0.5f;
+			const float s = Spacing();
+			const int factor = std::max(settings.detailFactor, 1);
+			const int v = DetailVerticesPerSide();
+			const float tiling = std::max(settings.layers[layer].tiling, 0.01f);
+			const int m = settings.blendResolution;
+			const float texelSize = settings.size / m;
+			const int chunks = DetailChunksPerSide();
+			const float chunkSize = TERRAIN_DETAIL_CHUNK_CELLS * s;
+			// Every chunk the brush reaches (its rim included: neighbours without a patch keep the grid's height there)
+			const float reach = brush.radius + DetailSpacing();
+			const int k0x = std::clamp(static_cast<int>(std::floor((center.x - reach + half) / chunkSize)), 0, chunks - 1);
+			const int k1x = std::clamp(static_cast<int>(std::floor((center.x + reach + half) / chunkSize)), 0, chunks - 1);
+			const int k0z = std::clamp(static_cast<int>(std::floor((center.y - reach + half) / chunkSize)), 0, chunks - 1);
+			const int k1z = std::clamp(static_cast<int>(std::floor((center.y + reach + half) / chunkSize)), 0, chunks - 1);
+			bool changed = false;
+			for (int kz = k0z; kz <= k1z; kz++) {
+				for (int kx = k0x; kx <= k1x; kx++) {
+					const glm::vec2 lo(-half + kx * chunkSize, -half + kz * chunkSize);
+					const glm::vec2 closest = glm::clamp(center, lo, lo + glm::vec2(chunkSize));
+					if (glm::length(closest - center) > reach) {
+						continue;
+					}
+					const int index = AddPatch(kx, kz);
+					DetailPatch& patch = patches[index];
+					const float originX = lo.x, originZ = lo.y;
+					const float ds = DetailSpacing();
+					const int i0 = std::clamp(static_cast<int>(std::floor((center.x - brush.radius - originX) / ds)), 0, patch.cellsX * factor);
+					const int i1 = std::clamp(static_cast<int>(std::ceil((center.x + brush.radius - originX) / ds)), 0, patch.cellsX * factor);
+					const int j0 = std::clamp(static_cast<int>(std::floor((center.y - brush.radius - originZ) / ds)), 0, patch.cellsZ * factor);
+					const int j1 = std::clamp(static_cast<int>(std::ceil((center.y + brush.radius - originZ) / ds)), 0, patch.cellsZ * factor);
+					bool touched = false;
+					for (int j = j0; j <= j1; j++) {
+						for (int i = i0; i <= i1; i++) {
+							const glm::vec2 p(originX + i * ds, originZ + j * ds);
+							const float d = glm::length(p - center) / brush.radius;
+							if (d >= 1.0f) {
+								continue;
+							}
+							const size_t point = static_cast<size_t>(j) * v + i;
+							RecordDetail(static_cast<size_t>(index), point);
+							// From where the stroke began, less where the layer was already painted (and baked)
+							float base = patch.offsets[point];
+							if (recording && static_cast<size_t>(index) < detailEntry.size() && !detailEntry[index].empty() && detailEntry[index][point] != 0) {
+								base = detailStroke.before[detailEntry[index][point] - 1];
+							}
+							const int tx = std::clamp(static_cast<int>((p.x + half) / texelSize), 0, m - 1);
+							const int ty = std::clamp(static_cast<int>((p.y + half) / texelSize), 0, m - 1);
+							const float before = StrokeStartWeight(static_cast<size_t>(ty) * m + tx, layer);
+							const float relief = (SampleRepeating(map, p.x / tiling, p.y / tiling) - 0.5f) * brush.bakeDepth;
+							const float target = base + relief * (1.0f - before);
+							const float amount = 1.0f - std::exp(-brush.strength * deltaTime * Falloff(d, brush.hardness));
+							patch.offsets[point] = glm::mix(patch.offsets[point], target, amount);
+							touched = true;
+						}
+					}
+					if (touched) {
+						patch.dirtyRow0 = std::min(patch.dirtyRow0, std::max(j0 - 1, 0));
+						patch.dirtyRow1 = std::max(patch.dirtyRow1, std::min(j1 + 1, v - 1));
+						changed = true;
+					}
+				}
+			}
+			if (changed) {
 				boundsValid = false;
 			}
 		}
@@ -543,6 +1125,9 @@ namespace Fox {
 		}
 
 		void Terrain::UpdateLayerCount() {
+			if (static_cast<size_t>(settings.BlendMapCount()) != blend.size()) {
+				ClearUndo(); // Its records hold a texel's weights of every map there was
+			}
 			if (settings.LayerCount() > TERRAIN_MAX_LAYERS) {
 				settings.layers.resize(TERRAIN_MAX_LAYERS);
 			}
@@ -584,6 +1169,7 @@ namespace Fox {
 		}
 
 		bool Terrain::LoadHeights(const std::string& path, std::string& error) {
+			ClearUndo();
 			std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve(path)), std::ios::binary);
 			uint32_t magic = 0;
 			int32_t resolution = 0;
@@ -631,6 +1217,7 @@ namespace Fox {
 		}
 
 		bool Terrain::LoadBlend(const std::vector<std::string>& paths, std::string& error) {
+			ClearUndo();
 			const size_t maps = static_cast<size_t>(settings.BlendMapCount());
 			std::vector<std::vector<glm::vec4>> loaded(maps);
 			int size = 0;

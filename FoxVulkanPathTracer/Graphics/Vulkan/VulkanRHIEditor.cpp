@@ -68,7 +68,10 @@ namespace Fox {
 						gizmo.Select(scene.DuplicateEntity(selected));
 					}
 					if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Z)) {
-						Fox::UI::Editing::Undo(scene);
+						// With the terrain brush on, its strokes; otherwise the UI moves
+						if (!(terrainEditor.IsBrushActive() && terrainEditor.Undo(scene))) {
+							Fox::UI::Editing::Undo(scene);
+						}
 						undoKeyUsed = true;
 					}
 					if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_Y)) {
@@ -738,6 +741,8 @@ namespace Fox {
 					shell.SetOpen(Window::Terrain, true);
 					RunKeyCommand(SDL_SCANCODE_B);
 				}, "B", scene.GetEnvironment().terrain, terrainEditor.IsBrushActive(), "sculpt paint terrain");
+				shell.Add("Edit/Terrain Brush/Undo Stroke", [&] { terrainEditor.Undo(scene); }, "Ctrl+Z", terrainEditor.CanUndo(scene), -1,
+					"terrain undo sculpt paint bake back");
 				shell.Add("Edit/Terrain Brush/Bigger Brush", [&] { RunKeyCommand(SDL_SCANCODE_RIGHTBRACKET); }, "]", true, -1, "terrain radius");
 				shell.Add("Edit/Terrain Brush/Smaller Brush", [&] { RunKeyCommand(SDL_SCANCODE_LEFTBRACKET); }, "[", true, -1, "terrain radius");
 				shell.Separator("Edit");

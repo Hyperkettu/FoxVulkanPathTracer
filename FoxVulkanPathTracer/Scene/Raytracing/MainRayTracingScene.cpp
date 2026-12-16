@@ -268,6 +268,9 @@ namespace Fox {
 				}
 
 				terrainPlaced = false;
+				detailSurfaces.clear();
+				detailSurfacePatch.clear();
+				detailSurfaceEdited.clear();
 				if (environment.terrain) {
 					PlaceTerrain();
 				}
@@ -2587,6 +2590,88 @@ namespace Fox {
 				terrainSurface = AddEditableSurface(terrainVertices, terrainIndices, TerrainSurfaceMaterial(), TerrainLayerMaterials(),
 					glm::translate(glm::mat4(1.0f), terrain.settings.position), "Terrain");
 				terrainPlaced = true;
+				PlaceTerrainDetail();
+			}
+
+			void MainRayTracingScene::PlaceTerrainDetail() {
+				detailSurfaces.clear();
+				detailSurfacePatch.clear();
+				detailSurfaceEdited.clear();
+				detailNeedsSurfaces = false;
+				auto& patches = terrain.GetDetailPatches();
+				for (auto& patch : patches) {
+					patch.surface = -1;
+				}
+				if (!terrain.HasDetail()) {
+					return;
+				}
+				// The terrain's own material, its layers shared: the patches show the same ground
+				Fox::Graphics::Vulkan::Material material = TerrainSurfaceMaterial();
+				material.layerMaterial = static_cast<int>(GetSurfaceMaterial(terrainSurface) + 1);
+				std::vector<uint32_t> indices;
+				terrain.BuildDetailIndices(indices);
+				const int v = terrain.DetailVerticesPerSide();
+				const glm::mat4 transform = glm::translate(glm::mat4(1.0f), terrain.settings.position);
+				std::vector<Fox::Graphics::Vulkan::Vertex> vertices;
+				const int count = static_cast<int>(patches.size()) + SPARE_DETAIL_SURFACES;
+				for (int k = 0; k < count; k++) {
+					if (k < static_cast<int>(patches.size())) {
+						terrain.BuildDetailRows(patches[k], 0, v - 1, vertices);
+						patches[k].surface = k;
+						int first, last;
+						terrain.TakeDirtyDetail(patches[k], first, last); // Current
+					}
+					else {
+						// A spare: every point at one spot far below, out of sight (no area, nothing to hit)
+						Fox::Graphics::Vulkan::Vertex hidden{};
+						hidden.position[1] = -10000.0f;
+						hidden.position[3] = 1.0f;
+						hidden.normal[1] = 1.0f;
+						vertices.assign(static_cast<size_t>(v) * v, hidden);
+					}
+					detailSurfaces.push_back(AddEditableSurface(vertices, indices, material, {}, transform, "Terrain detail"));
+					detailSurfacePatch.push_back(k < static_cast<int>(patches.size()) ? k : -1);
+					detailSurfaceEdited.push_back(0);
+				}
+			}
+
+			void MainRayTracingScene::ApplyTerrainDetail(bool strokeEnded) {
+				auto& patches = terrain.GetDetailPatches();
+				const int v = terrain.DetailVerticesPerSide();
+				std::vector<Fox::Graphics::Vulkan::Vertex> rows;
+				for (size_t p = 0; p < patches.size(); p++) {
+					auto& patch = patches[p];
+					if (patch.surface < 0) {
+						// New: a spare surface takes it, or the scene makes room with its next rebuild
+						const auto spare = std::find(detailSurfacePatch.begin(), detailSurfacePatch.end(), -1);
+						if (spare == detailSurfacePatch.end()) {
+							detailNeedsSurfaces = true;
+							continue;
+						}
+						patch.surface = static_cast<int>(spare - detailSurfacePatch.begin());
+						*spare = static_cast<int>(p);
+						patch.dirtyRow0 = 0;
+						patch.dirtyRow1 = v - 1;
+					}
+					int first, last;
+					if (terrain.TakeDirtyDetail(patch, first, last)) {
+						terrain.BuildDetailRows(patch, first, last, rows);
+						UpdateSurfaceVertices(detailSurfaces[patch.surface], static_cast<uint32_t>(first) * v, rows.data(), static_cast<uint32_t>(rows.size()));
+						detailSurfaceEdited[patch.surface] = 1;
+					}
+				}
+				if (strokeEnded) {
+					for (size_t k = 0; k < detailSurfaces.size(); k++) {
+						if (detailSurfaceEdited[k]) {
+							RebuildSurface(detailSurfaces[k]);
+							detailSurfaceEdited[k] = 0;
+						}
+					}
+					if (detailNeedsSurfaces) {
+						detailNeedsSurfaces = false;
+						MarkStructureChanged(); // More surfaces, and spares again
+					}
+				}
 			}
 
 			void MainRayTracingScene::ApplyTerrainLayers() {
@@ -2600,6 +2685,34 @@ namespace Fox {
 				const std::vector<Fox::Graphics::Vulkan::Material> layers = TerrainLayerMaterials();
 				for (size_t i = 0; i < layers.size(); i++) {
 					SetMaterial(index + 1 + static_cast<uint32_t>(i), layers[i]);
+				}
+				for (size_t detail : detailSurfaces) {
+					SetMaterial(GetSurfaceMaterial(detail), surface); // The same blend maps and layers
+				}
+			}
+
+			std::shared_ptr<const Fox::Scene::GrayImage> MainRayTracingScene::GetTerrainLayerHeight(int layer) {
+				if (layer < 0 || layer >= terrain.settings.LayerCount() || terrain.settings.layers[layer].height.empty()) {
+					return nullptr;
+				}
+				const Fox::Scene::TerrainLayer& settings = terrain.settings.layers[layer];
+				try {
+					// Its full size first (loaded once), for how many of its texels fall between two heights
+					const auto full = textureLibrary->Height(settings.height, 1, false, "", 0.5f);
+					if (!full || full->width == 0) {
+						return nullptr;
+					}
+					// Baked into detail patches when the terrain has them: their spacing, finer than the grid's
+					const float spacing = terrain.HasDetail() ? terrain.DetailSpacing() : terrain.Spacing();
+					const float texelsPerSpacing = full->width * spacing / std::max(settings.tiling, 0.01f);
+					int factor = 1;
+					while (factor * 2 <= texelsPerSpacing * 0.5f && full->width / (factor * 2) >= 4) {
+						factor *= 2;
+					}
+					return factor == 1 ? full : textureLibrary->Height(settings.height, factor, false, "", 0.5f);
+				}
+				catch (const std::exception&) {
+					return nullptr;
 				}
 			}
 
@@ -2628,6 +2741,7 @@ namespace Fox {
 				if (strokeEnded) {
 					RebuildSurface(terrainSurface);
 				}
+				ApplyTerrainDetail(strokeEnded);
 			}
 
 			MainRayTracingScene::Entity MainRayTracingScene::AddTree(const glm::vec3& position, const Tree* copyOf, Entity parent) {

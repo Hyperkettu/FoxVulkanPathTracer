@@ -16,8 +16,9 @@ rem Variant with shader execution reordering, used on GPUs that support it
 %SLANGC% closest_hit.slang -stage closesthit %OPTIONS% -o closest_hit.spv || goto :error
 %SLANGC% any_hit.slang -stage anyhit %OPTIONS% -o any_hit.spv || goto :error
 rem Variants that read the cluster ID of hits, used on GPUs with cluster acceleration structures
-%SLANGC% raygen.slang -stage raygeneration %OPTIONS% -DFOX_CLUSTERS=1 -o raygen_clusters.spv || goto :error
-%SLANGC% raygen.slang -stage raygeneration %OPTIONS% -DFOX_SER=1 -DFOX_CLUSTERS=1 -o raygen_ser_clusters.spv || goto :error
+rem (An older slangc knows the cluster ID instruction by its old name: a second try with FOX_SPIRV_OLD_CLUSTER_NAMES)
+%SLANGC% raygen.slang -stage raygeneration %OPTIONS% -DFOX_CLUSTERS=1 -o raygen_clusters.spv >nul 2>&1 || %SLANGC% raygen.slang -stage raygeneration %OPTIONS% -DFOX_CLUSTERS=1 -DFOX_SPIRV_OLD_CLUSTER_NAMES=1 -o raygen_clusters.spv || goto :error
+%SLANGC% raygen.slang -stage raygeneration %OPTIONS% -DFOX_SER=1 -DFOX_CLUSTERS=1 -o raygen_ser_clusters.spv >nul 2>&1 || %SLANGC% raygen.slang -stage raygeneration %OPTIONS% -DFOX_SER=1 -DFOX_CLUSTERS=1 -DFOX_SPIRV_OLD_CLUSTER_NAMES=1 -o raygen_ser_clusters.spv || goto :error
 %SLANGC% closest_hit.slang -stage closesthit %OPTIONS% -DFOX_CLUSTERS=1 -o closest_hit_clusters.spv || goto :error
 %SLANGC% any_hit.slang -stage anyhit %OPTIONS% -DFOX_CLUSTERS=1 -o any_hit_clusters.spv || goto :error
 

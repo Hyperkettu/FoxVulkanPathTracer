@@ -8,6 +8,7 @@ namespace Fox {
 
 		namespace {
 			const char* MODE_NAMES[] = { "Raise", "Lower", "Smooth", "Flatten", "Paint" };
+			const char* MAP_NAMES[] = { "normal.png", "roughness.png", "metallic.png", "ao.png", "displacement.png" };
 			const int RESOLUTIONS[] = { 129, 257, 513, 1025 };
 			const int BLEND_RESOLUTIONS[] = { 256, 512, 1024, 2048 };
 
@@ -80,12 +81,29 @@ namespace Fox {
 				Fox::Scene::TerrainBrush applied = brush;
 				if (invert && brush.mode == Fox::Scene::TerrainBrushMode::Raise) applied.mode = Fox::Scene::TerrainBrushMode::Lower;
 				else if (invert && brush.mode == Fox::Scene::TerrainBrushMode::Lower) applied.mode = Fox::Scene::TerrainBrushMode::Raise;
+				// The painted layer's height map, when it is baked into the ground
+				std::shared_ptr<const Fox::Scene::GrayImage> bake;
+				if (applied.mode == Fox::Scene::TerrainBrushMode::Paint && applied.bakeDisplacement) {
+					bake = scene.GetTerrainLayerHeight(applied.layer);
+				}
 				// Long frames (a scene rebuild) would make one huge dab
-				scene.GetTerrain().ApplyBrush(applied, hoverPoint, std::min(deltaTime, 0.1f));
+				scene.GetTerrain().ApplyBrush(applied, hoverPoint, std::min(deltaTime, 0.1f), bake.get());
+			}
+			if (strokeEnded) {
+				scene.GetTerrain().EndStroke(); // It can be undone now
 			}
 
 			scene.ApplyTerrainEdits(strokeEnded);
 			strokeEnded = false;
+		}
+
+		bool TerrainEditor::Undo(Scene& scene) {
+			if (stroking || !scene.IsTerrainPlaced() || !scene.GetTerrain().Undo()) {
+				return false;
+			}
+			// The heights and paint as they were; the acceleration structure built anew, as after a stroke
+			scene.ApplyTerrainEdits(true);
+			return true;
 		}
 
 		void TerrainEditor::DrawBrush(Scene& scene, const TransformGizmo::View& view, float uiScale) const {
@@ -154,12 +172,25 @@ namespace Fox {
 					}
 					ImGui::EndCombo();
 				}
-				ImGui::SetItemTooltip("Folders with albedo.png, normal.png, roughness.png, metallic.png, ao.png and displacement.png");
+				ImGui::SetItemTooltip("Folders with an albedo.png, and those of normal.png, roughness.png, metallic.png, ao.png and\n"
+					"displacement.png they have (a missing one reads as flat: no bumps, roughness 1, not metallic)");
 
 				changed |= ImGui::SliderFloat("Tiling", &layer.tiling, 0.25f, 30.0f, "%.2f m per repeat", ImGuiSliderFlags_Logarithmic);
 				changed |= ImGui::ColorEdit3("Tint", &layer.tint.x);
 				changed |= ImGui::SliderFloat("Roughness", &layer.roughnessScale, 0.0f, 2.0f, "x %.2f");
 				changed |= ImGui::SliderFloat("Normal strength", &layer.normalStrength, 0.0f, 3.0f, "%.2f");
+
+				// The maps it goes without (they read as neutral)
+				std::string missing;
+				const std::string* files[] = { &layer.normal, &layer.roughness, &layer.metallic, &layer.occlusion, &layer.height };
+				for (int i = 0; i < IM_ARRAYSIZE(files); i++) {
+					if (files[i]->empty()) {
+						missing += (missing.empty() ? "" : ", ") + std::string(MAP_NAMES[i]);
+					}
+				}
+				if (!missing.empty()) {
+					ImGui::TextDisabled("No %s (neutral)", missing.c_str());
+				}
 
 				if (ImGui::TreeNode("Files")) {
 					changed |= FileCombo("Albedo", layer.albedo, images);
@@ -249,7 +280,54 @@ namespace Fox {
 			ImGui::SliderFloat("Strength", &brush.strength, 0.05f, 20.0f, heightMode ? "%.2f m/s" : "%.2f", ImGuiSliderFlags_Logarithmic);
 			ImGui::SliderFloat("Hardness", &brush.hardness, 0.0f, 0.95f, "%.2f");
 			ImGui::SetItemTooltip("0: the effect fades from the center; higher: full strength further out, then a short soft edge");
+			if (brush.mode == Fox::Scene::TerrainBrushMode::Paint) {
+				ImGui::Checkbox("Bake displacement", &brush.bakeDisplacement);
+				ImGui::SetItemTooltip("While painting, the layer's height map (its displacement.png) shapes the ground too: white up,\n"
+					"black down, mid grey unchanged. Where the layer already was, nothing more is added.\n"
+					"Relief smaller than the spacing of the heights (Size section) cannot show: a finer grid holds more.");
+				if (brush.bakeDisplacement) {
+					ImGui::SliderFloat("Bake depth", &brush.bakeDepth, 0.01f, 3.0f, "%.2f m", ImGuiSliderFlags_Logarithmic);
+					ImGui::SetItemTooltip("Meters from black to white in the height map");
+					// Where the relief goes: detail patches finer than the height grid, or the grid itself
+					const int factors[] = { 1, 4, 8, 16 };
+					int factorIndex = 0;
+					for (int i = 0; i < IM_ARRAYSIZE(factors); i++) {
+						if (factors[i] == terrain.settings.detailFactor) factorIndex = i;
+					}
+					char labels[4][64];
+					const char* items[4];
+					for (int i = 0; i < IM_ARRAYSIZE(factors); i++) {
+						if (factors[i] == 1) std::snprintf(labels[i], sizeof(labels[i]), "Height grid (%.2f m)", terrain.Spacing());
+						else std::snprintf(labels[i], sizeof(labels[i]), "Detail x%d (%.1f cm)", factors[i], terrain.Spacing() / factors[i] * 100.0f);
+						items[i] = labels[i];
+					}
+					if (ImGui::Combo("Bake detail", &factorIndex, items, IM_ARRAYSIZE(items)) && factors[factorIndex] != terrain.settings.detailFactor) {
+						terrain.SetDetailFactor(factors[factorIndex]);
+						scene.MarkStructureChanged(); // Other patch surfaces
+					}
+					ImGui::SetItemTooltip("Relief finer than the height grid goes into detail patches (%d x %d grid cells each, only where\n"
+						"something is baked). Finer shows smaller rocks and cracks and takes more memory: x8 about 5 MB a patch,\n"
+						"x16 about 20 MB. Changing it drops the baked detail.", Fox::Scene::TERRAIN_DETAIL_CHUNK_CELLS, Fox::Scene::TERRAIN_DETAIL_CHUNK_CELLS);
+					if (terrain.HasDetail()) {
+						ImGui::TextDisabled("%d detail patches (%.0f m each), %d surfaces", static_cast<int>(terrain.GetDetailPatches().size()),
+							terrain.Spacing() * Fox::Scene::TERRAIN_DETAIL_CHUNK_CELLS, scene.GetTerrainDetailSurfaceCount());
+					}
+					const int layer = std::clamp(brush.layer, 0, terrain.settings.LayerCount() - 1);
+					if (terrain.settings.layers[layer].height.empty()) {
+						ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "This layer has no height map: nothing to bake");
+					}
+				}
+			}
 			ImGui::TextDisabled("Ctrl: lower / raise instead. [ ]: radius");
+			ImGui::BeginDisabled(!terrain.CanUndo() || stroking);
+			char undoLabel[48];
+			std::snprintf(undoLabel, sizeof(undoLabel), "Undo stroke (%d)", terrain.UndoCount());
+			if (ImGui::Button(undoLabel)) {
+				Undo(scene);
+			}
+			ImGui::EndDisabled();
+			ImGui::SetItemTooltip("Ctrl+Z while the brush is on. Sculpting, painting and baking, the last stroke first (up to %d)",
+				Fox::Scene::Terrain::UNDO_STROKES);
 
 			// --- Layers ---
 			ImGui::SeparatorText("Layers");
@@ -270,7 +348,25 @@ namespace Fox {
 					scene.MarkStructureChanged();
 				}
 			}
-			ImGui::SetItemTooltip("Every folder of %s with all six textures is a layer", Fox::Scene::TERRAIN_TEXTURE_FOLDER);
+			ImGui::SetItemTooltip("Every folder of %s with an albedo.png is a layer", Fox::Scene::TERRAIN_TEXTURE_FOLDER);
+			// Any folder of textures (under Textures) as one more ground type
+			ImGui::SameLine();
+			ImGui::BeginDisabled(terrain.settings.LayerCount() >= Fox::Scene::TERRAIN_MAX_LAYERS);
+			ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+			if (ImGui::BeginCombo("##addlayer", "Add layer...")) {
+				for (const std::string& folder : folders) {
+					if (ImGui::Selectable(folder.c_str())) {
+						terrain.settings.layers.push_back(Fox::Scene::TerrainLayer::NamedFromFolder(folder));
+						terrain.UpdateLayerCount();
+						brush.layer = terrain.settings.LayerCount() - 1;
+						scene.MarkStructureChanged();
+					}
+				}
+				ImGui::EndCombo();
+			}
+			ImGui::EndDisabled();
+			ImGui::SetItemTooltip("A folder with an albedo.png (the other maps it has are used), painted nowhere yet; up to %d layers",
+				Fox::Scene::TERRAIN_MAX_LAYERS);
 
 			// --- Grid ---
 			ImGui::SeparatorText("Size");

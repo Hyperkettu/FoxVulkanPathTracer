@@ -28,6 +28,10 @@ namespace Fox {
 			// other way round), and sends what changed to the GPU
 			void Update(Scene& scene, const TransformGizmo::View& view, glm::vec2 mouse, float deltaTime, bool invert);
 
+			// Undoes the last stroke (sculpt, paint or bake); false if there is none (or a stroke is under way)
+			bool Undo(Scene& scene);
+			bool CanUndo(Scene& scene) const { return !stroking && scene.IsTerrainPlaced() && scene.GetTerrain().CanUndo(); }
+
 			// [ and ]
 			void ScaleBrush(float factor) { brush.radius = glm::clamp(brush.radius * factor, 0.25f, 100.0f); }
 

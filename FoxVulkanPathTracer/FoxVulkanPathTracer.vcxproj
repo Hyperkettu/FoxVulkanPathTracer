@@ -562,11 +562,13 @@
       <Stage>raygeneration</Stage>
       <Suffix>_clusters</Suffix>
       <Defines>-DFOX_CLUSTERS=1</Defines>
+      <RetryDefines>-DFOX_SPIRV_OLD_CLUSTER_NAMES=1</RetryDefines>
     </SlangShader>
     <SlangShader Include="Shaders\raygen.slang">
       <Stage>raygeneration</Stage>
       <Suffix>_ser_clusters</Suffix>
       <Defines>-DFOX_SER=1 -DFOX_CLUSTERS=1</Defines>
+      <RetryDefines>-DFOX_SPIRV_OLD_CLUSTER_NAMES=1</RetryDefines>
     </SlangShader>
     <SlangShader Include="Shaders\any_hit.slang">
       <Stage>anyhit</Stage>
@@ -744,6 +746,8 @@
       <!-- Variants of one source file: appended to the output name, and preprocessor defines -->
       <Suffix></Suffix>
       <Defines></Defines>
+      <!-- When slangc fails, it is tried once more with these (an older slangc that knows other SPIR-V names) -->
+      <RetryDefines></RetryDefines>
     </SlangShader>
   </ItemDefinitionGroup>
   <!-- Optional: NVIDIA DLSS Ray Reconstruction. Enabled automatically when the DLSS SDK has been
@@ -786,7 +790,9 @@
   <Target Name="CompileSlangShaders" BeforeTargets="ClCompile" Inputs="@(SlangShader);@(SlangInclude)" Outputs="@(SlangShader->'$(ProjectDir)Shaders\%(Filename)%(Suffix).spv')">
     <Error Condition="'$(VULKAN_SDK)' == ''" Text="The VULKAN_SDK environment variable is not set. Install the Vulkan SDK (it provides the headers, SDL2, glm and the slangc shader compiler)." />
     <Message Importance="high" Text="slangc %(SlangShader.Identity) %(SlangShader.Defines)" />
-    <Exec Command="&quot;$(VULKAN_SDK)\Bin\slangc.exe&quot; &quot;%(SlangShader.FullPath)&quot; -stage %(SlangShader.Stage) -entry main -profile %(SlangShader.Profile) %(SlangShader.Defines) -target spirv -o &quot;$(ProjectDir)Shaders\%(SlangShader.Filename)%(SlangShader.Suffix).spv&quot;" />
+    <Exec Condition="'%(SlangShader.RetryDefines)' == ''" Command="&quot;$(VULKAN_SDK)\Bin\slangc.exe&quot; &quot;%(SlangShader.FullPath)&quot; -stage %(SlangShader.Stage) -entry main -profile %(SlangShader.Profile) %(SlangShader.Defines) -target spirv -o &quot;$(ProjectDir)Shaders\%(SlangShader.Filename)%(SlangShader.Suffix).spv&quot;" />
+    <!-- The first try's messages are dropped: if it fails, the second try's are the ones that count -->
+    <Exec Condition="'%(SlangShader.RetryDefines)' != ''" Command="&quot;$(VULKAN_SDK)\Bin\slangc.exe&quot; &quot;%(SlangShader.FullPath)&quot; -stage %(SlangShader.Stage) -entry main -profile %(SlangShader.Profile) %(SlangShader.Defines) -target spirv -o &quot;$(ProjectDir)Shaders\%(SlangShader.Filename)%(SlangShader.Suffix).spv&quot; 1&gt;nul 2&gt;nul || &quot;$(VULKAN_SDK)\Bin\slangc.exe&quot; &quot;%(SlangShader.FullPath)&quot; -stage %(SlangShader.Stage) -entry main -profile %(SlangShader.Profile) %(SlangShader.Defines) %(SlangShader.RetryDefines) -target spirv -o &quot;$(ProjectDir)Shaders\%(SlangShader.Filename)%(SlangShader.Suffix).spv&quot;" />
   </Target>
   <!-- NGX loads the Ray Reconstruction model from the executable's folder -->
   <Target Name="CopyDlssRuntime" AfterTargets="Build" Condition="'$(FoxEnableDlss)'=='true'">

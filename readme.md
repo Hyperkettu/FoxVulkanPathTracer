@@ -1767,11 +1767,33 @@ long as the button is held. *Raise* / *Lower* (meters per second at the center, 
 strength further out before the soft edge; `[` and `]` change the radius. Clicks off the terrain still select
 objects.
 
-**Layers**: every ground type in `Textures/terrain`, that is every folder there with all six textures that
-physically based rendering needs (`albedo.png`, `normal.png`, `roughness.png`, `metallic.png`, `ao.png`,
-`displacement.png`); a folder missing any of them is skipped. Grass, rocky, badland and bumpy come first (as before),
+**Bake displacement** (Paint brush): the painted layer's height map shapes the ground as it is painted. White goes
+up and black down by **Bake depth** (meters from black to white), and mid grey stays. The relief comes in as fast as
+the paint and is measured from the heights when the stroke began, so it doesn't pile up while the button is held.
+Where the layer was already painted, less is added (none where it was fully painted). The map lies as the shader shows
+it on flat ground (x, z / tiling).
+
+The relief goes into **detail patches** finer than the height grid (**Bake detail**: x4, x8 or x16 finer cells per
+grid cell; x8 is about 10 cm on a 513 grid over 400 m), so rocks, cracks and tile joints stand out as real geometry
+that casts shadows. A patch covers 32 x 32 grid cells and is made only where something is baked; it rides on the
+grid, so sculpting afterwards moves it along. The map is averaged down to about half the patch spacing. A few spare
+patch surfaces are kept, so baking into new ground needs no rebuild until they run out (then once, when the stroke
+ends). Memory: about 5 MB a patch at x8, 20 MB at x16. They are saved in `<scene>.terrain-detail.bin`. Changing
+Bake detail, the grid size or the resolution drops them. **Height grid** bakes into the grid itself, as before.
+
+**Undo** (**Undo stroke** in the window, Ctrl+Z while the brush is on, Edit > Terrain Brush > Undo Stroke): sculpting,
+painting and baking, one stroke at a time, the last first. Each stroke records the heights and blend texels it touched
+as they were. Up to 32 strokes (or 256 MB) are kept; resizing, Reset flat, loading and a change in the number of blend
+maps clear them.
+
+**Layers**: every ground type in `Textures/terrain`, that is every folder there with an `albedo.png`. Each of the
+other maps (`normal.png`, `roughness.png`, `metallic.png`, `ao.png`, `displacement.png`) is used if the folder has it
+and read as neutral if not: no normal map gives a flat surface, no roughness map roughness 1 (times the layer's
+roughness), no metallic map not metallic, no ao map no occlusion, and no height map mid grey (flat, both for blending
+with other layers and for baking). The layer's entry in the Terrain window lists the maps it goes without. Grass, rocky, badland and bumpy come first (as before),
 the others follow by name; up to 16 layers. To add a ground type, put a new folder there: scenes opened afterwards get
-it as a layer painted nowhere yet, and **Rescan textures** adds it to the open one. Each layer has a texture set
+it as a layer painted nowhere yet, and **Rescan textures** adds it to the open one. **Add layer...** adds any texture
+folder under `Textures` that has an `albedo.png`. Each layer has a texture set
 (any such folder, or single files), a tiling in meters, a tint, a roughness factor and a normal strength; changes
 apply at once, without rebuilding the scene. At each point the four strongest layers are blended.
 

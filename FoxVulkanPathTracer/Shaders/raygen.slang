@@ -223,12 +223,19 @@ float3 ShadowTransmittance(float3 origin, float3 direction, float distance, bool
     while (query.Proceed())
     {
 #ifdef FOX_CLUSTERS
-        // (Not Slang's CandidateClusterID: Vulkan SDK 1.4.313's slangc does not have it)
+        // (Not Slang's CandidateClusterID: Vulkan SDK 1.4.313's slangc does not have it.) The instruction was renamed in
+        // SPIR-V: slangc of SDK 1.4.313 knows only OpRayQueryGetClusterIdNV, newer ones OpRayQueryGetIntersectionClusterIdNV
+        // (the same opcode). The build tries the new name first and, if slangc rejects it, compiles again with
+        // FOX_SPIRV_OLD_CLUSTER_NAMES (FoxVulkanPathTracer.vcxproj, Shaders/compile_shaders_slang.bat).
         int clusterID = spirv_asm
         {
             OpCapability RayTracingClusterAccelerationStructureNV;
             OpExtension "SPV_NV_cluster_acceleration_structure";
+#ifdef FOX_SPIRV_OLD_CLUSTER_NAMES
+            result:$$int = OpRayQueryGetClusterIdNV &query $(uint(0)); // 0: the candidate's
+#else
             result:$$int = OpRayQueryGetIntersectionClusterIdNV &query $(uint(0)); // 0: the candidate's
+#endif
         };
 #else
         int clusterID = -1;
