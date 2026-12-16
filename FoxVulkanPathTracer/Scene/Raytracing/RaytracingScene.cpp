@@ -2550,6 +2550,38 @@ namespace Fox {
                 return editableSurfaces.size() - 1;
             }
 
+            void RayTracingScene::ReserveSurfaceLights(size_t surface, uint32_t count) {
+                Placement& placement = placements[editableSurfaces[surface].object];
+                if (placement.firstLight + placement.localLights.size() != lights.size()) {
+                    std::cout << "ReserveSurfaceLights: not right after its surface, no lights\n";
+                    return;
+                }
+                Fox::Graphics::Vulkan::Light dark{};
+                dark.type = static_cast<int>(Fox::Core::Loaders::GLTF::LightType::EmissiveTriangle);
+                dark.normal = glm::vec3(0.0f, 1.0f, 0.0f);
+                dark.oneSided = 1.0f;
+                placement.localLights.insert(placement.localLights.end(), count, dark);
+                lights.insert(lights.end(), count, dark);
+            }
+
+            void RayTracingScene::SetSurfaceLights(size_t surface, const std::vector<Fox::Graphics::Vulkan::Light>& surfaceLights) {
+                Placement& placement = placements[editableSurfaces[surface].object];
+                for (size_t i = 0; i < placement.localLights.size(); i++) {
+                    Fox::Graphics::Vulkan::Light light{};
+                    if (i < surfaceLights.size()) {
+                        light = surfaceLights[i];
+                    }
+                    else {
+                        light.type = static_cast<int>(Fox::Core::Loaders::GLTF::LightType::EmissiveTriangle);
+                        light.normal = glm::vec3(0.0f, 1.0f, 0.0f);
+                        light.oneSided = 1.0f;
+                    }
+                    placement.localLights[i] = light;
+                }
+                placement.lightsChanged = true;
+                lightsDirty = lightsDirty || !placement.localLights.empty();
+            }
+
             size_t RayTracingScene::AddSimulatedSurface(const std::vector<Fox::Graphics::Vulkan::Vertex>& surfaceVertices,
                 const std::vector<uint32_t>& surfaceIndices, const Fox::Graphics::Vulkan::Material& material, const std::string& name) {
                 // Previous positions (for motion vectors) where the skinned meshes keep theirs: room after the static bind pose

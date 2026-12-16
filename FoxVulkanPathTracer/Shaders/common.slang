@@ -74,6 +74,9 @@ struct HitPayload
 
 // HitPayload.lightIndex of water (the Water component's): its surface is what moves, so it is treated apart
 static const int WATER_LIGHT_INDEX = -2;
+// HitPayload.lightIndex of glowing terrain whose glow light sampling also finds (as triangles over it, not these): only
+// rays light sampling could not stand in for (camera rays, mirror bounces) count its emission, the others would add it twice
+static const int TERRAIN_GLOW_LIGHT_INDEX = -3;
 
 // Mirrors Fox::Graphics::Vulkan::Submesh (Vertex.h)
 struct Submesh

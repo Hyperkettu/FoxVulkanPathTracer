@@ -223,6 +223,11 @@ namespace Fox {
                 // Simulated surfaces written on the CPU (particles): where its vertices were last frame (motion vectors),
                 // uploaded with the next RecordFrameUpdate
                 void UpdateSurfacePrevious(size_t surface, const glm::vec4* data, uint32_t count);
+                // Lights that go with a surface (a terrain's glowing ground), count of them, dark until SetSurfaceLights:
+                // right after AddEditableSurface, before anything else is added. Then their number is fixed till the
+                // scene is built again; SetSurfaceLights changes them (at most count: the rest go dark), surface space.
+                void ReserveSurfaceLights(size_t surface, uint32_t count);
+                void SetSurfaceLights(size_t surface, const std::vector<Fox::Graphics::Vulkan::Light>& surfaceLights);
 
                 // The surface's material index (its extra materials follow it)
                 uint32_t GetSurfaceMaterial(size_t surface) const { return editableSurfaces[surface].material; }

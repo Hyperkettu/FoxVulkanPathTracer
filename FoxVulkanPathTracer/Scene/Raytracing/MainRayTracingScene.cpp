@@ -268,6 +268,7 @@ namespace Fox {
 				}
 
 				terrainPlaced = false;
+				terrainGlowReserved = false;
 				detailSurfaces.clear();
 				detailSurfacePatch.clear();
 				detailSurfaceEdited.clear();
@@ -2524,7 +2525,38 @@ namespace Fox {
 				Fox::Graphics::Vulkan::Material material = TerrainSurfaceMaterial();
 				material.layerMaterial = static_cast<int>(index + 1);
 				material.occlusionTexture = static_cast<int>(index + 1 + terrain.settings.LayerCount());
+				// Its glow is sampled as lights (UpdateTerrainGlow): raygen counts it only where light sampling could not
+				material.lightIndex = terrainGlowReserved ? -3 : -1; // TERRAIN_GLOW_LIGHT_INDEX (common.slang)
 				return material;
+			}
+
+			bool MainRayTracingScene::TerrainGlows() const {
+				return std::any_of(terrain.settings.layers.begin(), terrain.settings.layers.end(),
+					[](const Fox::Scene::TerrainLayer& layer) { return !layer.emissive.empty() && layer.emissiveStrength > 0.0f; });
+			}
+
+			void MainRayTracingScene::UpdateTerrainGlow() {
+				if (!terrainPlaced || !terrainGlowReserved) {
+					return;
+				}
+				std::vector<glm::vec3> layerGlow;
+				for (const Fox::Scene::TerrainLayer& layer : terrain.settings.layers) {
+					layerGlow.push_back(layer.emissive.empty() ? glm::vec3(0.0f)
+						: Fox::Scene::Terrain::AverageColor(layer.emissive) * layer.emissiveStrength);
+				}
+				std::vector<Fox::Graphics::Vulkan::Light> glow;
+				for (const auto& triangle : terrain.GlowTriangles(layerGlow, TERRAIN_GLOW_LIGHTS)) {
+					Fox::Graphics::Vulkan::Light light{};
+					light.type = static_cast<int>(Fox::Core::Loaders::GLTF::LightType::EmissiveTriangle);
+					light.position = triangle.corner[0];
+					light.tangentX = triangle.corner[1] - triangle.corner[0];
+					light.tangentY = triangle.corner[2] - triangle.corner[0];
+					light.color = triangle.emission;
+					light.material = -1; // Its colour as it is
+					light.oneSided = 1.0f; // Upwards only: the ground right under it gets none
+					glow.push_back(light);
+				}
+				SetSurfaceLights(terrainSurface, glow);
 			}
 
 			std::vector<Fox::Graphics::Vulkan::Material> MainRayTracingScene::TerrainLayerMaterials() {
@@ -2545,8 +2577,11 @@ namespace Fox {
 					if (packed) {
 						const int texture = library.PackedOcclusionRoughnessMetallic(layer.occlusion, layer.roughness, layer.metallic);
 						material.metallicRoughnessTexture = texture;
-						material.occlusionTexture = layer.occlusion.empty() ? -1 : texture;
 					}
+					// Its occlusion map's share (0: none); occlusionTexture holds the emissive map, emissive its strength
+					material.occlusionStrength = layer.occlusion.empty() ? 0.0f : 1.0f;
+					material.occlusionTexture = layer.emissive.empty() ? -1 : library.Texture(layer.emissive, true);
+					material.emissive[0] = material.emissive[1] = material.emissive[2] = layer.emissive.empty() ? 0.0f : layer.emissiveStrength;
 					material.metallic = packed ? 1.0f : 0.0f;
 					material.roughness = layer.roughnessScale;
 					material.emissiveTexture = library.Texture(layer.height, false);
@@ -2613,6 +2648,11 @@ namespace Fox {
 				terrainSurface = AddEditableSurface(terrainVertices, terrainIndices, TerrainSurfaceMaterial(), TerrainLayerMaterials(),
 					glm::translate(glm::mat4(1.0f), terrain.settings.position), "Terrain");
 				terrainPlaced = true;
+				terrainGlowReserved = TerrainGlows();
+				if (terrainGlowReserved) {
+					ReserveSurfaceLights(terrainSurface, TERRAIN_GLOW_LIGHTS);
+					UpdateTerrainGlow();
+				}
 				SetMaterial(GetSurfaceMaterial(terrainSurface), TerrainSurfaceMaterialAt(GetSurfaceMaterial(terrainSurface)));
 				PlaceTerrainDetail();
 			}
@@ -2711,6 +2751,10 @@ namespace Fox {
 				for (size_t detail : detailSurfaces) {
 					SetMaterial(GetSurfaceMaterial(detail), surface); // The same blend maps and layers
 				}
+				if (TerrainGlows() && !terrainGlowReserved) {
+					MarkStructureChanged(); // Room for its lights
+				}
+				UpdateTerrainGlow();
 			}
 
 			std::shared_ptr<const Fox::Scene::GrayImage> MainRayTracingScene::GetTerrainLayerHeight(int layer) {
@@ -2764,6 +2808,9 @@ namespace Fox {
 					RebuildSurface(terrainSurface);
 				}
 				ApplyTerrainDetail(strokeEnded);
+				if (strokeEnded) {
+					UpdateTerrainGlow(); // Where the glowing layers are now
+				}
 			}
 
 			MainRayTracingScene::Entity MainRayTracingScene::AddTree(const glm::vec3& position, const Tree* copyOf, Entity parent) {

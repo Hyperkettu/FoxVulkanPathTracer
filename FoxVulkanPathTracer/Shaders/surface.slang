@@ -82,7 +82,7 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         roughness = terrain.roughness;
         metallic = terrain.metallic;
         occlusion = terrain.occlusion;
-        emission = float3(0.0f);
+        emission = terrain.emission;
     }
     else
     {

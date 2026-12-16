@@ -1087,6 +1087,12 @@ namespace Fox {
                 std::vector<int> detailSurfacePatch;
                 std::vector<char> detailSurfaceEdited; // Refitted during the stroke: built anew when it ends
                 bool detailNeedsSurfaces = false;      // A patch found no spare: the scene is rebuilt when the stroke ends
+                // Glowing ground (layers with an emissive map) as light: triangles over where it is painted, at most
+                // this many (Terrain::GlowTriangles), reserved when the terrain is placed with a glowing layer
+                static constexpr uint32_t TERRAIN_GLOW_LIGHTS = 8192;
+                bool terrainGlowReserved = false;
+                bool TerrainGlows() const;
+                void UpdateTerrainGlow();
                 void PlaceTerrainDetail();
                 void ApplyTerrainDetail(bool strokeEnded);
                 void PlaceTerrain();

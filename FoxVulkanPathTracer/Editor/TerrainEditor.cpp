@@ -166,6 +166,7 @@ namespace Fox {
 							loaded.tint = layer.tint;
 							loaded.roughnessScale = layer.roughnessScale;
 							loaded.normalStrength = layer.normalStrength;
+							loaded.emissiveStrength = layer.emissiveStrength;
 							layer = loaded;
 							changed = true;
 						}
@@ -173,12 +174,18 @@ namespace Fox {
 					ImGui::EndCombo();
 				}
 				ImGui::SetItemTooltip("Folders with an albedo.png, and those of normal.png, roughness.png, metallic.png, ao.png and\n"
-					"displacement.png they have (a missing one reads as flat: no bumps, roughness 1, not metallic)");
+					"displacement.png and emissive.png they have (a missing one reads as flat: no bumps, roughness 1, not metallic,\n"
+					"no glow)");
 
 				changed |= ImGui::SliderFloat("Tiling", &layer.tiling, 0.25f, 30.0f, "%.2f m per repeat", ImGuiSliderFlags_Logarithmic);
 				changed |= ImGui::ColorEdit3("Tint", &layer.tint.x);
 				changed |= ImGui::SliderFloat("Roughness", &layer.roughnessScale, 0.0f, 2.0f, "x %.2f");
 				changed |= ImGui::SliderFloat("Normal strength", &layer.normalStrength, 0.0f, 3.0f, "%.2f");
+				if (!layer.emissive.empty()) {
+					changed |= ImGui::SliderFloat("Glow", &layer.emissiveStrength, 0.0f, 50.0f, "%.2f", ImGuiSliderFlags_Logarithmic);
+					ImGui::SetItemTooltip("Light given off: the emissive map's colour times this. Where the layer is painted the\n"
+						"ground glows and lights its surroundings (updated when a stroke ends)");
+				}
 
 				// The maps it goes without (they read as neutral)
 				std::string missing;
@@ -201,6 +208,8 @@ namespace Fox {
 					changed |= FileCombo("Ambient occlusion", layer.occlusion, images);
 					changed |= FileCombo("Height", layer.height, images);
 					ImGui::SetItemTooltip("Decides which layer shows where layers mix (higher wins)");
+					changed |= FileCombo("Emissive", layer.emissive, images);
+					ImGui::SetItemTooltip("Glowing ground (lava): its colour times Glow is the light given off");
 					ImGui::TreePop();
 				}
 				ImGui::TreePop();

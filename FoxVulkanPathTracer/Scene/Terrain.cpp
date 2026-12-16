@@ -4,6 +4,8 @@
 
 #include <filesystem>
 #include <fstream>
+#include <mutex>
+#include <unordered_map>
 
 namespace Fox {
 
@@ -84,6 +86,7 @@ namespace Fox {
 			layer.metallic = file("metallic.png");
 			layer.occlusion = file("ao.png");
 			layer.height = file("displacement.png");
+			layer.emissive = file("emissive.png");
 			return layer;
 		}
 
@@ -510,6 +513,133 @@ namespace Fox {
 			const int row = std::clamp(static_cast<int>((lz + half) / settings.size * resolution), 0, resolution - 1);
 			weight = blend[layer / TERRAIN_LAYERS_PER_MAP][static_cast<size_t>(row) * resolution + column][layer % TERRAIN_LAYERS_PER_MAP];
 			return true;
+		}
+
+		glm::vec3 Terrain::AverageColor(const std::string& path) {
+			static std::mutex mutex;
+			static std::unordered_map<std::string, glm::vec3> cache;
+			std::lock_guard lock(mutex);
+			if (const auto it = cache.find(path); it != cache.end()) {
+				return it->second;
+			}
+			glm::dvec3 sum(0.0);
+			size_t count = 0;
+			int width = 0, height = 0, channels = 0;
+			if (stbi_uc* pixels = stbi_load(Fox::Core::Project::Resolve(path).c_str(), &width, &height, &channels, STBI_rgb)) {
+				auto linear = [](stbi_uc v) {
+					const double c = v / 255.0;
+					return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+				};
+				const int step = std::max(1, std::min(width, height) / 256);
+				for (int y = 0; y < height; y += step) {
+					for (int x = 0; x < width; x += step) {
+						const stbi_uc* p = pixels + (static_cast<size_t>(y) * width + x) * 3;
+						sum += glm::dvec3(linear(p[0]), linear(p[1]), linear(p[2]));
+						count++;
+					}
+				}
+				stbi_image_free(pixels);
+			}
+			const glm::vec3 average = count > 0 ? glm::vec3(sum / static_cast<double>(count)) : glm::vec3(0.0f);
+			cache[path] = average;
+			return average;
+		}
+
+		std::vector<Terrain::GlowTriangle> Terrain::GlowTriangles(const std::vector<glm::vec3>& layerGlow, size_t maxTriangles) const {
+			std::vector<GlowTriangle> triangles;
+			if (!IsCreated() || blend.empty()) {
+				return triangles;
+			}
+			std::vector<int> glowing;
+			for (size_t l = 0; l < layerGlow.size() && static_cast<int>(l) < settings.LayerCount(); l++) {
+				if (glm::dot(layerGlow[l], glm::vec3(1.0f)) > 0.0f && l / TERRAIN_LAYERS_PER_MAP < blend.size()) {
+					glowing.push_back(static_cast<int>(l));
+				}
+			}
+			if (glowing.empty()) {
+				return triangles;
+			}
+
+			// Each grid cell's emission: the glowing layers' by their share of the paint at four points in it
+			const int n = settings.resolution;
+			const int cells = n - 1;
+			const int m = settings.blendResolution;
+			auto weightAt = [&](int layer, float u, float v) {
+				const int x = std::clamp(static_cast<int>(u * m), 0, m - 1), y = std::clamp(static_cast<int>(v * m), 0, m - 1);
+				return blend[layer / TERRAIN_LAYERS_PER_MAP][static_cast<size_t>(y) * m + x][layer % TERRAIN_LAYERS_PER_MAP];
+			};
+			auto totalAt = [&](float u, float v) {
+				const int x = std::clamp(static_cast<int>(u * m), 0, m - 1), y = std::clamp(static_cast<int>(v * m), 0, m - 1);
+				float sum = 0.0f;
+				for (const auto& map : blend) {
+					const glm::vec4& w = map[static_cast<size_t>(y) * m + x];
+					sum += w.x + w.y + w.z + w.w;
+				}
+				return sum;
+			};
+			std::vector<glm::vec3> cellGlow(static_cast<size_t>(cells) * cells, glm::vec3(0.0f));
+			size_t glowingCells = 0;
+			for (int r = 0; r < cells; r++) {
+				for (int c = 0; c < cells; c++) {
+					glm::vec3 sum(0.0f);
+					for (int k = 0; k < 4; k++) {
+						const float u = (c + 0.25f + 0.5f * (k & 1)) / cells, v = (r + 0.25f + 0.5f * (k >> 1)) / cells;
+						const float total = totalAt(u, v);
+						if (total <= 0.0f) continue;
+						for (int layer : glowing) {
+							sum += layerGlow[layer] * (weightAt(layer, u, v) / total);
+						}
+					}
+					cellGlow[static_cast<size_t>(r) * cells + c] = sum * 0.25f;
+					if (glm::dot(sum, glm::vec3(1.0f)) > 1e-4f) glowingCells++;
+				}
+			}
+			if (glowingCells == 0) {
+				return triangles;
+			}
+
+			// Blocks of cells, as large as needed to stay within the budget (two triangles a block)
+			int block = 1;
+			auto countBlocks = [&](int size) {
+				size_t count = 0;
+				for (int r = 0; r < cells; r += size) {
+					for (int c = 0; c < cells; c += size) {
+						bool any = false;
+						for (int j = r; j < std::min(r + size, cells) && !any; j++)
+							for (int i = c; i < std::min(c + size, cells) && !any; i++)
+								any = glm::dot(cellGlow[static_cast<size_t>(j) * cells + i], glm::vec3(1.0f)) > 1e-4f;
+						count += any ? 1 : 0;
+					}
+				}
+				return count;
+			};
+			while (block < cells && countBlocks(block) * 2 > maxTriangles) {
+				block *= 2;
+			}
+
+			// Above the baked relief, so that the ground under a light does not hide it
+			float lift = 0.02f;
+			for (const DetailPatch& patch : patches) {
+				for (float offset : patch.offsets) lift = std::max(lift, offset * settings.detailStrength + 0.02f);
+			}
+			const float half = settings.size * 0.5f, s = Spacing();
+			for (int r = 0; r < cells; r += block) {
+				for (int c = 0; c < cells; c += block) {
+					const int c1 = std::min(c + block, cells), r1 = std::min(r + block, cells);
+					glm::vec3 sum(0.0f);
+					for (int j = r; j < r1; j++)
+						for (int i = c; i < c1; i++)
+							sum += cellGlow[static_cast<size_t>(j) * cells + i];
+					if (glm::dot(sum, glm::vec3(1.0f)) <= 1e-4f) continue;
+					const glm::vec3 emission = sum / static_cast<float>((c1 - c) * (r1 - r)); // The same power over the block
+					auto corner = [&](int i, int j) { return glm::vec3(-half + i * s, Height(i, j) + lift, -half + j * s); };
+					const glm::vec3 a = corner(c, r), b = corner(c1, r), d = corner(c, r1), e = corner(c1, r1);
+					// First edge along z, second along x: the normal (their cross product) faces up
+					triangles.push_back({ { a, d, b }, emission });
+					triangles.push_back({ { e, b, d }, emission });
+				}
+			}
+			return triangles;
 		}
 
 		void Terrain::HeightBounds() const {

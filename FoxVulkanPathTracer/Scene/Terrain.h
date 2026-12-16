@@ -32,6 +32,9 @@ namespace Fox {
 			glm::vec3 tint{ 1.0f };     // Multiplies the albedo
 			float roughnessScale = 1.0f; // Multiplies the roughness texture
 			float normalStrength = 1.0f;
+			// Glowing ground (lava): emissive.png, its colour times this is the light it gives off. Empty: none.
+			std::string emissive;
+			float emissiveStrength = 4.0f;
 
 			// albedo.png, normal.png, roughness.png, metallic.png, ao.png and displacement.png from a folder, those it
 			// has. A missing map is left empty and reads as neutral: no normal map is a flat surface, no roughness map
@@ -110,6 +113,17 @@ namespace Fox {
 			bool HeightAt(float x, float z, float& y) const;
 			// How much a layer is painted at a horizontal position (0..1, nearest blend texel); false outside the terrain
 			bool LayerWeightAt(float x, float z, int layer, float& weight) const;
+
+			// Glowing layers as light: triangles over the grid where they are painted, each with the emission it gives
+			// off on average (terrain space, facing up, lifted above the baked relief). Cells are merged into larger
+			// blocks until there are at most maxTriangles. layerGlow: each layer's average emission (0: none).
+			struct GlowTriangle {
+				glm::vec3 corner[3];
+				glm::vec3 emission;
+			};
+			std::vector<GlowTriangle> GlowTriangles(const std::vector<glm::vec3>& layerGlow, size_t maxTriangles) const;
+			// The average colour of an image (linear, from sRGB), loaded once
+			static glm::vec3 AverageColor(const std::string& path);
 			// Where a ray (world) first meets the terrain
 			bool Raycast(const glm::vec3& origin, const glm::vec3& direction, glm::vec3& hit) const;
 

@@ -7,9 +7,10 @@
 // (12..15), -1 past the last; layerMaterial = the first layer material, occlusionStrength = blend softness,
 // occlusionTexture = the material holding blend maps 5..8 (layers 16..31) in the same four textures, -1 for none.
 // A layer material: baseColor = tint, baseColorTexture = albedo, normalTexture + normalScale, metallicRoughnessTexture
-// = packed occlusion (R) / roughness (G) / metallic (B) with the roughness and metallic factors, occlusionTexture
-// (the same packed texture, or -1), emissiveTexture = height map (R), uvScale.x = texture repeats per meter,
-// uvRotation = 1 for a DirectX normal map (green down).
+// = packed occlusion (R) / roughness (G) / metallic (B) with the roughness and metallic factors, occlusionStrength =
+// the occlusion's share (0: no ao map), occlusionTexture = emissive map (-1: none) times emissive, emissiveTexture =
+// height map (R), uvScale.x = texture repeats per meter, uvRotation = 1 for a DirectX normal map (green down).
+// The terrain material's lightIndex: TERRAIN_GLOW_LIGHT_INDEX when its glow is also sampled as lights.
 
 #ifndef FOX_TERRAIN_SLANG
 #define FOX_TERRAIN_SLANG
@@ -27,6 +28,7 @@ struct TerrainSurface
     float roughness;
     float metallic;
     float occlusion;
+    float3 emission;
 };
 
 // Projection weights: mostly the axis the surface faces, sharpened so the blend zone on slopes stays narrow
@@ -77,6 +79,7 @@ struct LayerSample
     float metallic;
     float occlusion;
     float height;
+    float3 emission;
 };
 
 LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w, TextureFootprint footprint)
@@ -105,7 +108,9 @@ LayerSample SampleLayer(Material layer, float3 position, float3 n, float3 w, Tex
     float3 orm = SampleTriplanar(layer.metallicRoughnessTexture, uvX, uvY, uvZ, w, float4(1.0f, 1.0f, 0.0f, 1.0f), g).rgb;
     s.roughness = saturate(layer.roughness * orm.g);
     s.metallic = saturate(layer.metallic * orm.b);
-    s.occlusion = layer.occlusionTexture >= 0 ? lerp(1.0f, orm.r, saturate(layer.occlusionStrength)) : 1.0f;
+    s.occlusion = lerp(1.0f, orm.r, saturate(layer.occlusionStrength));
+    s.emission = layer.occlusionTexture >= 0
+        ? layer.emissive * SampleTriplanar(layer.occlusionTexture, uvX, uvY, uvZ, w, float4(0.0f), g).rgb : float3(0.0f);
     s.height = SampleTriplanar(layer.emissiveTexture, uvX, uvY, uvZ, w, float4(0.5f), g).r;
 
     // Normal maps per projection, combined with the surface normal ("whiteout" blend, after Ben Golus)
@@ -238,6 +243,7 @@ TerrainSurface EvaluateTerrain(Material terrain, float3 position, float3 normal,
         result.roughness += samples[i].roughness * b;
         result.metallic += samples[i].metallic * b;
         result.occlusion += samples[i].occlusion * b;
+        result.emission += samples[i].emission * b;
         total += b;
     }
 
@@ -253,6 +259,7 @@ TerrainSurface EvaluateTerrain(Material terrain, float3 position, float3 normal,
     result.roughness /= total;
     result.metallic /= total;
     result.occlusion /= total;
+    result.emission /= total;
     result.normal = dot(blendedNormal, blendedNormal) > 1e-12f ? normalize(blendedNormal) : normal;
     return result;
 }

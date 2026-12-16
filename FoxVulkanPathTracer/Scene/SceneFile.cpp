@@ -297,7 +297,7 @@ namespace Fox {
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(VolumeComponent, enabled, size, round, softness, density, color, anisotropy,
 			glow, glowStrength, noiseSize, noiseStrength, velocity)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainLayer, name, albedo, normal, roughness, metallic, occlusion, height,
-			normalGreenUp, tiling, tint, roughnessScale, normalStrength)
+			normalGreenUp, tiling, tint, roughnessScale, normalStrength, emissive, emissiveStrength)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainSettings, size, resolution, blendResolution, position, blendSoftness, layers, detailFactor, detailStrength)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CameraPath, name, speed, ease, loop, lookAlongPath, keys)
 		NLOHMANN_JSON_SERIALIZE_ENUM(CutsceneCameraKey::Ease, {
@@ -1704,6 +1704,18 @@ namespace Fox {
 						// Ground types added to Textures/terrain since the scene was saved become layers of it too,
 						// painted nowhere until the brush puts them somewhere
 						Fox::Scene::TerrainSettings terrainSettings = entry.get<Fox::Scene::TerrainSettings>();
+						// Layers saved before terrain could glow: the emissive.png beside their albedo, if there is one
+						if (entry.contains("layers") && entry["layers"].is_array()) {
+							for (size_t i = 0; i < terrainSettings.layers.size() && i < entry["layers"].size(); i++) {
+								Fox::Scene::TerrainLayer& layer = terrainSettings.layers[i];
+								if (!entry["layers"][i].contains("emissive") && !layer.albedo.empty()) {
+									const std::string glow = std::filesystem::path(layer.albedo).parent_path().generic_string() + "/emissive.png";
+									if (Fox::Core::Project::Exists(glow)) {
+										layer.emissive = glow;
+									}
+								}
+							}
+						}
 						terrainSettings.AddMissingLayers();
 						newTerrain.Create(terrainSettings);
 						const std::string heightsFile = entry.value("heights", std::string());

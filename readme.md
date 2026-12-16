@@ -1792,7 +1792,7 @@ maps clear them.
 
 **Layers**: every ground type in `Textures/terrain`, that is every folder there with an `albedo.png`, the engine's and
 a project's own (`<project>/Textures/terrain/<type>/`) alike. Each of the
-other maps (`normal.png`, `roughness.png`, `metallic.png`, `ao.png`, `displacement.png`) is used if the folder has it
+other maps (`normal.png`, `roughness.png`, `metallic.png`, `ao.png`, `displacement.png`, `emissive.png`) is used if the folder has it
 and read as neutral if not: no normal map gives a flat surface, no roughness map roughness 1 (times the layer's
 roughness), no metallic map not metallic, no ao map no occlusion, and no height map mid grey (flat, both for blending
 with other layers and for baking). The layer's entry in the Terrain window lists the maps it goes without. Grass, rocky, badland and bumpy come first (as before),
@@ -1801,6 +1801,13 @@ it as a layer painted nowhere yet, and **Rescan textures** adds it to the open o
 folder under `Textures` that has an `albedo.png`. Each layer has a texture set
 (any such folder, or single files), a tiling in meters, a tint, a roughness factor and a normal strength; changes
 apply at once, without rebuilding the scene. At each point the four strongest layers are blended.
+
+**Glowing ground** (`emissive.png`, e.g. hell magma): the layer gives off its emissive map's colour times **Glow**
+(in the layer's entry), blended with the other layers like its other maps. It also lights its surroundings: where a
+glowing layer is painted, triangles over the ground (a little above its baked relief, facing up) are sampled as lights,
+so nearby objects get clean light rather than noise. They follow the paint when a stroke ends; up to 8192 of them,
+grid cells merged into larger blocks when more ground glows. The first glowing layer of a terrain rebuilds the
+scene once (room for its lights). Scenes saved before pick up the `emissive.png` beside a layer's albedo.
 
 How it looks right: the layer textures are not mapped with the mesh's texture coordinates but projected from the
 position along the three axes (triplanar mapping, weighted by the surface normal), so steep slopes and cliffs keep
