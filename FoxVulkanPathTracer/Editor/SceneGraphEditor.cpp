@@ -1672,6 +1672,134 @@ namespace Fox {
 				}
 			}
 
+			void DrawPathFollower(Scene& scene, Entity entity, State&) {
+				using Fox::Scene::PathFollowerComponent;
+				PathFollowerComponent& path = scene.GetSceneGraph().GetRegistry().Get<PathFollowerComponent>(entity);
+				ImGui::Checkbox("On", &path.enabled);
+				ImGui::SetItemTooltip("While the game plays the entity moves along the path (a spline through the points, world space).\n"
+					"When play stops it is back where it was. Make it a flock's leader and the flock follows the path");
+				const glm::vec3 here(scene.GetSceneGraph().GetWorldMatrix(entity)[3]);
+				ImGui::SeparatorText("Points");
+				int remove = -1;
+				for (int i = 0; i < static_cast<int>(path.points.size()); i++) {
+					ImGui::PushID(i);
+					ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 60.0f);
+					ImGui::DragFloat3("##p", &path.points[i].x, 0.1f, 0.0f, 0.0f, "%.1f");
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Here")) path.points[i] = here;
+					ImGui::SetItemTooltip("This point to where the entity is now");
+					ImGui::SameLine();
+					if (ImGui::SmallButton("x")) remove = i;
+					ImGui::PopID();
+				}
+				if (remove >= 0) path.points.erase(path.points.begin() + remove);
+				if (ImGui::Button("Add point here")) path.points.push_back(here);
+				ImGui::SetItemTooltip("A point where the entity is now (move it with the gizmo, add, move, add...)");
+				ImGui::SameLine();
+				static float loopRadius = 12.0f;
+				static int loopPoints = 6;
+				if (ImGui::Button("Make a loop")) {
+					path.points.clear();
+					for (int i = 0; i < loopPoints; i++) {
+						const float angle = glm::two_pi<float>() * i / loopPoints;
+						path.points.push_back(here + glm::vec3(std::cos(angle) * loopRadius, 0.0f, std::sin(angle) * loopRadius));
+					}
+					path.closed = true;
+				}
+				ImGui::SetItemTooltip("Points evenly round a circle about the entity (closed path)");
+				ImGui::SetNextItemWidth(120.0f);
+				ImGui::DragFloat("Loop radius (m)", &loopRadius, 0.25f, 1.0f, 500.0f, "%.1f");
+				ImGui::SetNextItemWidth(120.0f);
+				ImGui::SliderInt("Loop points", &loopPoints, 3, 24);
+				ImGui::Checkbox("Closed", &path.closed);
+				ImGui::SetItemTooltip("From the last point back to the first: a loop");
+				if (!path.closed) {
+					int end = static_cast<int>(path.end);
+					if (ImGui::Combo("At the end", &end, "Loop (jump to the start)\0Turn back (ping-pong)\0Stop\0")) path.end = static_cast<PathFollowerComponent::End>(end);
+				}
+				ImGui::SeparatorText("Motion");
+				ImGui::DragFloat("Speed (m/s)", &path.speed, 0.1f, 0.0f, 200.0f, "%.1f");
+				ImGui::DragFloat("Start offset (m)", &path.startOffset, 0.1f, 0.0f, 100000.0f, "%.1f");
+				ImGui::Checkbox("Face the way it goes", &path.faceDirection);
+				if (path.faceDirection) {
+					int forward = static_cast<int>(path.forward);
+					if (ImGui::Combo("Its front", &forward, "+Z\0-Z\0+X\0-X\0")) path.forward = static_cast<PathFollowerComponent::Forward>(forward);
+					ImGui::SliderFloat("Bank into turns", &path.bank, 0.0f, 1.0f, "%.2f");
+				}
+				ImGui::Checkbox("Follow the ground", &path.followGround);
+				ImGui::SetItemTooltip("Kept a height above the ground (the points' heights are ignored): walkers, vehicles");
+				if (path.followGround) ImGui::DragFloat("Height (m)", &path.height, 0.05f, -10.0f, 100.0f, "%.2f");
+				if (path.lengths.size() > 1) ImGui::TextDisabled("%.1f m long, %.1f s around", path.lengths.back(), path.speed > 0.0f ? path.lengths.back() / path.speed : 0.0f);
+			}
+
+			void DrawFlock(Scene& scene, Entity entity, State&) {
+				using Fox::Scene::FlockComponent;
+				FlockComponent& flock = scene.GetSceneGraph().GetRegistry().Get<FlockComponent>(entity);
+				bool rebuild = ImGui::Checkbox("On", &flock.enabled);
+				static std::vector<std::string> models;
+				static double listed = -10.0;
+				if (ImGui::GetTime() - listed > 2.0) {
+					models = Fox::Editor::SceneEditor::ListModels("Models");
+					listed = ImGui::GetTime();
+				}
+				if (ImGui::BeginCombo("Member", flock.model.empty() ? "Bird (generated)" : flock.model.c_str(), ImGuiComboFlags_HeightLarge)) {
+					if (ImGui::Selectable("Bird (generated)", flock.model.empty())) { flock.model.clear(); rebuild = true; }
+					for (const std::string& file : models) {
+						if (ImGui::Selectable(file.c_str(), file == flock.model)) { flock.model = file; rebuild = true; }
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::SetItemTooltip("What each member is: a generated bird or any model (its front +Z, up +Y)");
+				if (flock.model.empty()) {
+					rebuild |= ImGui::ColorEdit3("Bird colour", &flock.birdColor.x);
+					ImGui::SliderFloat("Wingbeats", &flock.flap, 0.0f, 2.0f, "%.2f");
+				}
+				rebuild |= ImGui::SliderInt("Members", &flock.count, 0, 2000);
+				int seed = static_cast<int>(flock.seed);
+				if (ImGui::InputInt("Seed", &seed)) { flock.seed = static_cast<uint32_t>(std::max(seed, 0)); rebuild = true; }
+				int mode = static_cast<int>(flock.mode);
+				if (ImGui::Combo("Moves", &mode, "In the air (birds, fish)\0On the ground (a herd)\0")) { flock.mode = static_cast<FlockComponent::Mode>(mode); rebuild = true; }
+				rebuild |= ImGui::DragFloatRange2("Scale", &flock.minScale, &flock.maxScale, 0.01f, 0.01f, 50.0f, "%.2f");
+
+				ImGui::SeparatorText("Leader");
+				char leader[128];
+				std::snprintf(leader, sizeof(leader), "%s", flock.leader.c_str());
+				if (ImGui::InputTextWithHint("Leader entity", "this entity", leader, sizeof(leader))) flock.leader = leader;
+				ImGui::SetItemTooltip("The entity the flock follows, by name; empty: this one. Move it any way: a path follower,\n"
+					"a script, physics, an agent, the gizmo");
+				rebuild |= ImGui::Checkbox("Draw the leader as one of the flock", &flock.drawLeader);
+				if (flock.drawLeader) ImGui::SliderFloat("Leader size", &flock.leaderScale, 0.2f, 5.0f, "%.2f");
+				ImGui::DragFloat("Follow", &flock.follow, 0.01f, 0.0f, 10.0f, "%.2f");
+				ImGui::SetItemTooltip("How strongly they keep after the leader (at its speed, towards the place behind it)");
+				ImGui::DragFloat("Distance behind (m)", &flock.followDistance, 0.1f, 0.0f, 200.0f, "%.1f");
+				ImGui::DragFloat("Spread (m)", &flock.spread, 0.1f, 0.5f, 500.0f, "%.1f");
+				ImGui::SetItemTooltip("How far round the gathering place they roam before being pulled back hard");
+
+				ImGui::SeparatorText("Flocking");
+				ImGui::DragFloat("Separation", &flock.separation, 0.01f, 0.0f, 10.0f, "%.2f");
+				ImGui::DragFloat("Alignment", &flock.alignment, 0.01f, 0.0f, 10.0f, "%.2f");
+				ImGui::DragFloat("Cohesion", &flock.cohesion, 0.01f, 0.0f, 10.0f, "%.2f");
+				ImGui::DragFloat("Sees (m)", &flock.neighbourRadius, 0.05f, 0.1f, 100.0f, "%.2f");
+				ImGui::SetItemTooltip("Neighbour radius: the members each one steers by");
+				ImGui::DragFloat("Personal space (m)", &flock.separationRadius, 0.05f, 0.01f, 50.0f, "%.2f");
+				ImGui::DragFloatRange2("Speed (m/s)", &flock.minSpeed, &flock.maxSpeed, 0.1f, 0.0f, 200.0f, "%.1f");
+				ImGui::DragFloat("Agility (m/s2)", &flock.maxAcceleration, 0.1f, 0.1f, 500.0f, "%.1f");
+				if (flock.mode == FlockComponent::Mode::Air) {
+					ImGui::DragFloat("Above the ground (m)", &flock.minHeight, 0.05f, 0.0f, 500.0f, "%.2f");
+					ImGui::SliderFloat("Bank into turns", &flock.bank, 0.0f, 2.0f, "%.2f");
+				}
+				ImGui::Checkbox("Move in the editor", &flock.previewInEditor);
+				ImGui::SetItemTooltip("Simulated in edit mode too (round a still leader); off: only while the game plays");
+				if (ImGui::Button("Gather again")) rebuild = true;
+				ImGui::SetItemTooltip("Back round the leader, as when the scene loads");
+				ImGui::TextDisabled("%u members", flock.copies);
+				if (!flock.problem.empty()) ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "%s", flock.problem.c_str());
+				if (rebuild) {
+					flock.placed = false;
+					scene.MarkStructureChanged();
+				}
+			}
+
 			void DrawClutter(Scene& scene, Entity entity, State&) {
 				ClutterComponent& clutter = scene.GetSceneGraph().GetRegistry().Get<ClutterComponent>(entity);
 				bool changed = ImGui::Checkbox("On", &clutter.enabled);
@@ -3078,6 +3206,40 @@ namespace Fox {
 						scene.MarkStructureChanged();
 					},
 					DrawClutter,
+				},
+				{
+					"Path follower", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::PathFollowerComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Path follower (moves along a spline)")) {
+							Fox::Scene::PathFollowerComponent path;
+							const glm::vec3 here(scene.GetSceneGraph().GetWorldMatrix(entity)[3]);
+							for (int i = 0; i < 6; i++) {
+								const float angle = glm::two_pi<float>() * i / 6.0f;
+								path.points.push_back(here + glm::vec3(std::cos(angle) * 12.0f, 0.0f, std::sin(angle) * 12.0f));
+							}
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::PathFollowerComponent>(entity, path);
+						}
+					},
+					[](Scene& scene, Entity entity) {
+						scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::PathFollowerComponent>(entity);
+					},
+					DrawPathFollower,
+				},
+				{
+					"Flock", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::FlockComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Flock (birds, fish, a herd following this entity)")) {
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::FlockComponent>(entity);
+							scene.MarkStructureChanged();
+						}
+					},
+					[](Scene& scene, Entity entity) {
+						scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::FlockComponent>(entity);
+						scene.MarkStructureChanged();
+					},
+					DrawFlock,
 				},
 				{
 					"Sound", true,

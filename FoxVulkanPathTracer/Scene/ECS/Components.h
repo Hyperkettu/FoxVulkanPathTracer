@@ -24,6 +24,8 @@
 //   PrefabComponent     it is an instance of a prefab (Prefabs/*.prefab.json): what is under it comes from there
 //   SoundComponent      it plays a sound (in the world, from where it is) or background music (Audio/AudioEngine.h)
 //   ClutterComponent    it scatters copies of a mesh over the ground around it: grass, flowers, stones (instanced)
+//   PathFollowerComponent it moves along a spline through points while playing, facing where it goes
+//   FlockComponent      a flock of copies (birds, fish, a herd) steered as boids after a leader (instanced)
 //   ParticleComponent   it emits particles: fire, magic sparks or leaves flying in the wind
 //   ClothComponent      it is a piece of cloth: simulated, blown by the wind, colliding, and tearing if it may
 //   TextComponent       vector text: on the screen (the game's UI) or in the world, flat, facing the camera or 3D
@@ -746,6 +748,82 @@ namespace Fox {
 			std::vector<glm::mat4> shapes;     // Tilt to the ground and size (no turn, no position)
 			std::vector<float> turns;          // Radians about the up axis
 			std::vector<float> phases;
+		};
+
+		// The entity moves along a path while the game plays: a Catmull-Rom spline through its points (world space;
+		// it passes through every one), at a speed, turning to face the way it goes and banking into turns. Anything
+		// can lead a flock this way (FlockComponent), or patrol, or fly a camera rig. When play stops it is back where
+		// it was (the scene is restored).
+		struct PathFollowerComponent {
+			enum class Forward { PlusZ, MinusZ, PlusX, MinusX };
+			enum class End { Loop, PingPong, Stop }; // An open path's end (a closed one always loops)
+
+			bool enabled = true;
+			std::vector<glm::vec3> points;     // At least 2 (4+ for curves)
+			bool closed = true;                // From the last point back to the first
+			End end = End::PingPong;
+			float speed = 5.0f;                // m/s along the path
+			float startOffset = 0.0f;          // Metres along the path where it starts
+			bool faceDirection = true;         // Turned to where it goes (its front: forward)
+			Forward forward = Forward::PlusZ;
+			float bank = 0.5f;                 // Leaning into turns: 0 none, 1 strongly (fliers)
+			bool followGround = false;         // Kept height metres above the ground (the points' heights ignored)
+			float height = 0.0f;
+
+			// Kept by the scene
+			float distance = 0.0f;             // Metres along the path now
+			float direction = 1.0f;            // Ping-pong: -1 on the way back
+			bool started = false;
+			float roll = 0.0f;                 // Radians, smoothed
+			size_t builtHash = 0;              // The points the table below was built for
+			std::vector<glm::vec3> samples;    // The spline, sampled
+			std::vector<float> lengths;        // Distance to each sample
+		};
+
+		// A flock: many copies of a mesh (a generated bird or any model) flying, swimming or walking together, steered
+		// as boids (Reynolds): apart from their nearest neighbours, along with them, towards them; and after a
+		// leader. The leader is this entity (moved by anything: a PathFollowerComponent, a script, physics, an agent,
+		// the gizmo) or another entity named by leader. The copies are one instanced object (Scene/Raytracing/
+		// MainRayTracingSceneFlocks.cpp), simulated every frame (in edit mode too, unless previewInEditor is off).
+		struct FlockComponent {
+			enum class Mode { Air, Ground };   // Ground: they walk on the ground (a herd), turning only about up
+
+			bool enabled = true;
+			std::string model;                 // Models/*.glb; empty: a generated bird (wings out, +Z its front)
+			glm::vec3 birdColor{ 0.12f, 0.12f, 0.14f };
+			int count = 40;
+			uint32_t seed = 1;
+			std::string leader;                // An entity's name; empty: this entity
+			bool drawLeader = true;            // The leader drawn as one of the flock (a copy at its place, leaderScale bigger)
+			float leaderScale = 1.4f;
+			Mode mode = Mode::Air;
+			float minScale = 0.8f, maxScale = 1.2f;
+			float minSpeed = 2.0f, maxSpeed = 9.0f; // m/s
+			float maxAcceleration = 14.0f;     // m/s2: how fast they can turn and speed up
+			float neighbourRadius = 3.0f;      // Metres: whom each one sees
+			float separationRadius = 1.0f;     // Metres: closer than this they push apart
+			float separation = 1.6f;           // Weights of the steering behaviours
+			float alignment = 1.0f;
+			float cohesion = 0.7f;
+			float follow = 1.2f;               // Towards the place behind the leader
+			float followDistance = 4.0f;       // Metres behind the leader that the flock gathers
+			float spread = 5.0f;               // Metres: how far around that place they may roam before being pulled back hard
+			float minHeight = 1.5f;            // Air: metres above the ground they keep at least
+			float bank = 0.6f;                 // Leaning into turns
+			float flap = 1.0f;                 // Generated birds: wingbeats (as a bob and a pitch); 0 gliding
+			bool previewInEditor = true;
+
+			// Kept by the scene
+			bool placed = false;
+			bool placedEnabled = false;
+			size_t object = SIZE_MAX;
+			uint32_t copies = 0;               // Members drawn (the leader's copy not counted)
+			std::string problem;
+			std::vector<glm::vec3> positions, velocities;
+			std::vector<float> scales, phases, rolls;
+			glm::vec3 leaderPrevious{ 0.0f };
+			glm::vec3 leaderVelocity{ 0.0f };
+			bool leaderKnown = false;
 		};
 
 		struct UITextCache; // UI/GameUI.cpp

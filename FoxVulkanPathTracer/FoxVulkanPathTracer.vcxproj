@@ -377,6 +377,7 @@
     <ClCompile Include="Scene\Materials\MaterialLibrary.cpp" />
     <ClCompile Include="Scene\Particles\ParticleEffects.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneParticles.cpp" />
+    <ClCompile Include="Scene\Raytracing\MainRayTracingSceneFlocks.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneTimeOfDay.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneDestruction.cpp" />
     <ClCompile Include="Scene\Raytracing\MainRayTracingSceneAnimation.cpp" />

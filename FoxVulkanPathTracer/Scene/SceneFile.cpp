@@ -299,6 +299,22 @@ namespace Fox {
 			{ ClothComponent::Pins::LeftEdge, "leftEdge" }, { ClothComponent::Pins::Corners, "corners" } })
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClothComponent, enabled, size, resolution, flat, pins, density, stretch, bend, damping,
 			thickness, friction, selfCollision, substeps, windSpeed, drag, tearable, tearStrain, color, roughness, texture, tiling, alphaCutoff)
+		NLOHMANN_JSON_SERIALIZE_ENUM(PathFollowerComponent::Forward, {
+			{ PathFollowerComponent::Forward::PlusZ, "+z" }, { PathFollowerComponent::Forward::MinusZ, "-z" },
+			{ PathFollowerComponent::Forward::PlusX, "+x" }, { PathFollowerComponent::Forward::MinusX, "-x" },
+		})
+		NLOHMANN_JSON_SERIALIZE_ENUM(PathFollowerComponent::End, {
+			{ PathFollowerComponent::End::Loop, "loop" }, { PathFollowerComponent::End::PingPong, "pingPong" },
+			{ PathFollowerComponent::End::Stop, "stop" },
+		})
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PathFollowerComponent, enabled, points, closed, end, speed, startOffset, faceDirection,
+			forward, bank, followGround, height)
+		NLOHMANN_JSON_SERIALIZE_ENUM(FlockComponent::Mode, {
+			{ FlockComponent::Mode::Air, "air" }, { FlockComponent::Mode::Ground, "ground" },
+		})
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FlockComponent, enabled, model, birdColor, count, seed, leader, drawLeader, leaderScale,
+			mode, minScale, maxScale, minSpeed, maxSpeed, maxAcceleration, neighbourRadius, separationRadius, separation, alignment,
+			cohesion, follow, followDistance, spread, minHeight, bank, flap, previewInEditor)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ClutterComponent, enabled, model, size, density, seed, minScale, maxScale,
 			randomTurn, alignToGround, maxSlope, sink, edgeFade, terrainLayer, faceCamera, sway, grassColor, grassHeight, blades)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(SoundComponent, enabled, file, volume, pitch, loop, playOnStart, music, spatial,
@@ -921,6 +937,34 @@ namespace Fox {
 						},
 						[](SceneGraph& graph, Entity entity, const json& j) {
 							graph.GetRegistry().Add<Fox::Scene::ClutterComponent>(entity, j.get<Fox::Scene::ClutterComponent>());
+						},
+					},
+					{
+						"pathFollower",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::PathFollowerComponent* path = graph.GetRegistry().TryGet<Fox::Scene::PathFollowerComponent>(entity);
+							if (!path) {
+								return false;
+							}
+							j = *path;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::PathFollowerComponent>(entity, j.get<Fox::Scene::PathFollowerComponent>());
+						},
+					},
+					{
+						"flock",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::FlockComponent* flock = graph.GetRegistry().TryGet<Fox::Scene::FlockComponent>(entity);
+							if (!flock) {
+								return false;
+							}
+							j = *flock;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::FlockComponent>(entity, j.get<Fox::Scene::FlockComponent>());
 						},
 					},
 					{
@@ -1561,6 +1605,13 @@ namespace Fox {
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::ClutterComponent>(graph,
 					[](const Fox::Scene::ClutterComponent&, const Fox::Scene::ClutterComponent&) { return true; },
 					[](const Fox::Scene::ClutterComponent&, Fox::Scene::ClutterComponent& value) { value.placed = false; }));
+				// Path followers start from their start again; flocks gather afresh around their leaders
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::PathFollowerComponent>(graph,
+					[](const Fox::Scene::PathFollowerComponent&, const Fox::Scene::PathFollowerComponent&) { return true; },
+					[](const Fox::Scene::PathFollowerComponent&, Fox::Scene::PathFollowerComponent& value) { value.started = false; value.roll = 0.0f; }));
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::FlockComponent>(graph,
+					[](const Fox::Scene::FlockComponent&, const Fox::Scene::FlockComponent&) { return true; },
+					[](const Fox::Scene::FlockComponent&, Fox::Scene::FlockComponent& value) { value.placed = false; }));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::SoundComponent>(graph,
 					[](const Fox::Scene::SoundComponent&, const Fox::Scene::SoundComponent&) { return true; },
 					[](const Fox::Scene::SoundComponent&, Fox::Scene::SoundComponent& value) { value.voice = 0; }));
@@ -2333,6 +2384,8 @@ namespace Fox {
 					else if (key == "particles") r.Remove<ParticleComponent>(entity);
 					else if (key == "cloth") r.Remove<ClothComponent>(entity);
 					else if (key == "clutter") r.Remove<ClutterComponent>(entity);
+					else if (key == "pathFollower") r.Remove<PathFollowerComponent>(entity);
+					else if (key == "flock") r.Remove<FlockComponent>(entity);
 					else if (key == "sound") r.Remove<SoundComponent>(entity);
 					else if (key == "decal") r.Remove<DecalComponent>(entity);
 					else if (key == "material") r.Remove<MaterialComponent>(entity);

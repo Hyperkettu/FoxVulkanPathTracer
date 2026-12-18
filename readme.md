@@ -255,6 +255,20 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   * **Budget:** up to 98,304 top-level instances for all clutter; the top-level structure now holds 131,072.
   * **Saved:** with the scene, as `"clutter"` in the entity's components.
   * **Measured** in my_yard (laptop on battery): a 40 × 40 m grass patch at 6 tufts per m² (9,600 copies, about 1 M triangles traced) made the top-level build go from 0.2 to 0.7 ms. The trace time did not measurably change.
+* **Flocks (birds, fish, herds following a leader)** **Create > Flock (birds)** makes a leader flying a loop, or add a **Flock** component to any entity.
+  * **Members:** copies of a generated low-poly bird (colour, wingbeats) or of any glTF model (front +Z, up +Y), with a count, seed and scale range.
+  * **Flocking:** the members steer as boids. Separation pushes them apart within their personal space, alignment turns them to their neighbours' heading, and cohesion draws them together. Neighbours are found on a grid, and the steering runs in parallel.
+  * **The leader:** this entity, or any entity named in **Leader entity**. Move it however you like: with a path follower, a script, physics, a nav agent or the gizmo. The flock gathers **Distance behind** the leader at its speed, roams up to **Spread** around that point, and is pulled back hard beyond it. The leader can be drawn as a bigger member.
+  * **Air or ground:** air flocks keep a height above the ground and bank into turns. Ground flocks (herds) walk on the ground and turn only about up.
+  * **In the editor:** they move in edit mode too (around a still leader) unless **Move in the editor** is off. **Gather again** puts them back around the leader.
+  * **Saved:** as `"flock"` in the entity's components. Like clutter, the copies are instances of one mesh and share the clutter instance budget.
+* **Path follower (move along a spline)** Add a **Path follower** component to any entity.
+  * **The path:** a Catmull-Rom spline through world-space points (closed loop, or open with loop / ping-pong / stop at the end), travelled at a constant speed from a start offset.
+  * **Editing:** **Add point here** adds a point where the entity is now (move it with the gizmo, add, repeat), **Make a loop** puts points round a circle, and the selected entity's path is drawn in the viewport.
+  * **Facing:** it turns to face the way it goes (front +Z, -Z, +X or -X) and banks into turns. **Follow the ground** keeps it a height above the ground.
+  * **While playing:** it moves only while the game plays, and when play stops it is back where it was. Make it a flock's leader and the flock follows the path.
+  * **Saved:** as `"pathFollower"` in the entity's components.
+  * **Test scene:** `Scenes/flock_test.json`. A black flock of 60 follows its own leader round a closed loop, and a red flock of 35 follows a separate "Kite" entity flying an open ping-pong path.
 * **Leaves & Opacity Micromaps** The tree carries alpha tested leaf cards. Opacity micromaps (`VK_EXT_opacity_micromap`)
   resolve most of each leaf's cutout in hardware; an any-hit shader alpha tests the rest.
 * **Tree Editor** Add, duplicate and remove trees while the scene renders, and change everything about each one: shape,

@@ -533,6 +533,8 @@ namespace Fox {
                 Entity AddSmoke(const glm::vec3& position, bool glowing = false);
                 // An entity scattering grass around position (ClutterComponent)
                 Entity AddClutter(const glm::vec3& position);
+                // A flock leader above position (FlockComponent) flying a loop around it (PathFollowerComponent)
+                Entity AddFlock(const glm::vec3& position);
                 // An entity emitting an effect (ParticleComponent)
                 Entity AddParticles(const glm::vec3& position, Fox::Scene::ParticleComponent::Effect effect);
                 // A particle effect (Scene/Particles/ParticleEffects.h) at position: one entity, or a root with an emitter
@@ -704,6 +706,14 @@ namespace Fox {
                 // Clutter (ClutterComponent): scattered with the rebuild; turned, swayed and followed every frame
                 void PlaceClutter(const std::vector<Entity>& entities, std::string& problems);
                 void UpdateClutter(float dt);
+                // Flocks (FlockComponent): their copies made with the rebuild; steered as boids every frame
+                // (MainRayTracingSceneFlocks.cpp). Path followers (PathFollowerComponent): moved along their splines while playing
+                void PlaceFlocks(const std::vector<Entity>& entities, std::string& problems);
+                void UpdateFlocks(float dt);
+                void UpdatePathFollowers(float dt);
+                Entity FlockLeader(Entity entity, const Fox::Scene::FlockComponent& flock) const;
+                static void MakeBird(const glm::vec3& color, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices, std::vector<uint32_t>& indices,
+                    Fox::Graphics::Vulkan::Material& material);
                 // Particles (ParticleComponent): their surfaces and lights made with the rebuild; simulated every frame
                 void PlaceParticles(const std::vector<Entity>& entities, std::string& problems);
                 void UpdateParticles(float dt);

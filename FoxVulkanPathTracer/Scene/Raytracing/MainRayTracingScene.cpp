@@ -129,6 +129,9 @@ namespace Fox {
 					if (const Fox::Scene::ClutterComponent* clutter = registry.TryGet<Fox::Scene::ClutterComponent>(entity); clutter && clutter->enabled) {
 						model(clutter->model, false);
 					}
+					if (const Fox::Scene::FlockComponent* flock = registry.TryGet<Fox::Scene::FlockComponent>(entity); flock && flock->enabled) {
+						model(flock->model, false);
+					}
 				}
 				if (environment.terrain && terrain.IsCreated()) {
 					for (const Fox::Scene::TerrainLayer& layer : terrain.settings.layers) {
@@ -331,6 +334,7 @@ namespace Fox {
 
 				// Clutter: on the ground just placed; particle effects
 				PlaceClutter(entities, problems);
+				PlaceFlocks(entities, problems);
 				PlaceParticles(entities, problems);
 				PlaceCloths(entities, problems);
 				PlaceDestructibles(entities, problems);
@@ -940,6 +944,7 @@ namespace Fox {
 				// The systems, in order:
 				//   1. transforms        world matrices from the hierarchy (and the gizmos' edits)
 				//   1b. scripts          C# OnStart / OnUpdate (playing)
+				//   1c. path followers   along their splines (playing)
 				//   2. agents            walk their paths (edit mode: plan them)
 				//   3. physics           fixed steps; dynamic bodies move their entities, kinematic ones follow
 				//   4. render sync       meshes, lights and water placed as their entities are now
@@ -960,6 +965,8 @@ namespace Fox {
 				if (physicsPlaying) {
 					UpdateScripts(step);
 					graph.UpdateTransforms();
+					UpdatePathFollowers(step);
+					graph.UpdateTransforms();
 				}
 				UpdateNavigation(step);
 				if (physicsPlaying) {
@@ -971,6 +978,7 @@ namespace Fox {
 				SyncMeshes();
 				SyncDestructibles();
 				UpdateClutter(dt);
+				UpdateFlocks(physicsPlaying ? step : dt);
 				UpdateParticles(step);
 				UpdateCloths(step);
 				UpdateTexts();

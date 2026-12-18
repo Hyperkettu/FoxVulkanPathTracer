@@ -4,6 +4,7 @@
 #include "FoxRenderer.h"
 
 #include "FoxVulkanPathTracer/Core/Version.h"
+#include "FoxVulkanPathTracer/Graphics/Geometry/Spline.h"
 
 namespace Fox {
 
@@ -171,6 +172,7 @@ namespace Fox {
 				if (showAgentPaths) {
 					DrawAgentPaths();
 				}
+				DrawFollowerPaths();
 				DrawVolumeBounds();
 				DrawCullingGrid();
 				DrawCameraFrustum();
@@ -547,6 +549,49 @@ namespace Fox {
 				}
 			}
 
+			void VulkanRHI::DrawFollowerPaths() {
+				// The selected entity's path (PathFollowerComponent): the spline through its points, and the points
+				auto& scene = *raytracingScene;
+				auto& graph = scene.GetSceneGraph();
+				const auto selected = gizmo.GetSelected();
+				if (selected.IsNull() || !graph.IsValid(selected)) return;
+				const Fox::Scene::PathFollowerComponent* path = graph.GetRegistry().TryGet<Fox::Scene::PathFollowerComponent>(selected);
+				if (!path || path->points.size() < 2) return;
+				const auto view = GizmoView();
+				ImDrawList* draw = ImGui::GetBackgroundDrawList();
+				const ImU32 color = path->enabled ? IM_COL32(255, 205, 80, 220) : IM_COL32(160, 160, 160, 160);
+				const float width = 2.0f * uiScale;
+				const int n = static_cast<int>(path->points.size());
+				const int segments = path->closed ? n : n - 1;
+				auto at = [&](int i) {
+					if (path->closed) return path->points[((i % n) + n) % n];
+					if (i < 0) return path->points[0] * 2.0f - path->points[1];
+					if (i >= n) return path->points[n - 1] * 2.0f - path->points[n - 2];
+					return path->points[i];
+				};
+				std::vector<ImVec2> line;
+				auto flush = [&] {
+					if (line.size() > 1) draw->AddPolyline(line.data(), static_cast<int>(line.size()), color, ImDrawFlags_None, width);
+					line.clear();
+				};
+				for (int s = 0; s < segments; s++) {
+					for (int k = (s == 0 ? 0 : 1); k <= 16; k++) {
+						glm::vec3 p = Fox::Graphics::Geometry::CatmullRom(at(s - 1), at(s), at(s + 1), at(s + 2), k / 16.0f);
+						if (path->followGround) p.y = scene.GetGroundHeightAt(p.x, p.z) + path->height;
+						glm::vec2 pixel;
+						if (Fox::Editor::TransformGizmo::Project(view, p, pixel)) line.emplace_back(pixel.x, pixel.y);
+						else flush();
+					}
+				}
+				flush();
+				for (int i = 0; i < n; i++) {
+					glm::vec2 pixel;
+					if (Fox::Editor::TransformGizmo::Project(view, path->points[i], pixel)) {
+						draw->AddCircleFilled(ImVec2(pixel.x, pixel.y), (i == 0 ? 5.0f : 3.5f) * uiScale, color);
+					}
+				}
+			}
+
 			void VulkanRHI::DrawAgentPaths() {
 				// Every agent's way: its path along the ground, the waypoint it walks to, and its target
 				auto& scene = *raytracingScene;
@@ -839,6 +884,8 @@ namespace Fox {
 					"extruded letters title logo font");
 				shell.Add("Create/Clutter (grass)", [&] { gizmo.Select(scene.AddClutter(spawn)); }, "", true, -1,
 					"grass foliage scatter instanced instances billboard flowers stones rocks");
+				shell.Add("Create/Flock (birds)", [&] { gizmo.Select(scene.AddFlock(spawn)); }, "", true, -1,
+					"boids birds fish school herd swarm leader follow path spline instanced");
 				shell.Add("Create/Water", [&] { gizmo.Select(scene.AddWater(spawn + glm::vec3(0.0f, 0.8f, 0.0f))); }, "", true, -1,
 					"lake pond river sea ocean fluid simulation");
 				shell.Add("Create/Physics/Ball", [&] { gizmo.Select(scene.AddPhysicsBall(spawn + glm::vec3(-1.0f, 3.0f, 0.0f))); }, "", true, -1,
