@@ -309,6 +309,78 @@ namespace Fox {
 		})
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PathFollowerComponent, enabled, points, closed, end, speed, startOffset, faceDirection,
 			forward, bank, followGround, height)
+		NLOHMANN_JSON_SERIALIZE_ENUM(BehaviorNode::Type, {
+			{ BehaviorNode::Type::Sequence, "sequence" }, { BehaviorNode::Type::Selector, "selector" },
+			{ BehaviorNode::Type::Parallel, "parallel" }, { BehaviorNode::Type::RandomSelector, "randomSelector" },
+			{ BehaviorNode::Type::Inverter, "inverter" }, { BehaviorNode::Type::Succeeder, "succeeder" },
+			{ BehaviorNode::Type::Repeat, "repeat" }, { BehaviorNode::Type::RepeatUntilFail, "repeatUntilFail" },
+			{ BehaviorNode::Type::Cooldown, "cooldown" }, { BehaviorNode::Type::TimeLimit, "timeLimit" },
+			{ BehaviorNode::Type::IsNear, "isNear" }, { BehaviorNode::Type::CanSee, "canSee" },
+			{ BehaviorNode::Type::Compare, "compare" }, { BehaviorNode::Type::Chance, "chance" },
+			{ BehaviorNode::Type::Wait, "wait" }, { BehaviorNode::Type::MoveTo, "moveTo" },
+			{ BehaviorNode::Type::Patrol, "patrol" }, { BehaviorNode::Type::Wander, "wander" },
+			{ BehaviorNode::Type::Chase, "chase" }, { BehaviorNode::Type::Flee, "flee" },
+			{ BehaviorNode::Type::Face, "face" }, { BehaviorNode::Type::Animate, "animate" },
+			{ BehaviorNode::Type::AnimatorParam, "animatorParam" }, { BehaviorNode::Type::SetValue, "setValue" },
+			{ BehaviorNode::Type::Event, "event" }, { BehaviorNode::Type::Log, "log" }, { BehaviorNode::Type::Stop, "stop" },
+		})
+		NLOHMANN_JSON_SERIALIZE_ENUM(BehaviorNode::Op, {
+			{ BehaviorNode::Op::Greater, ">" }, { BehaviorNode::Op::Less, "<" }, { BehaviorNode::Op::Equal, "==" },
+			{ BehaviorNode::Op::NotEqual, "!=" }, { BehaviorNode::Op::Add, "+=" },
+		})
+		// A node keeps only what differs from the defaults, so tree files stay readable
+		void to_json(nlohmann::json& j, const BehaviorNode& node) {
+			j = nlohmann::json::object();
+			j["type"] = node.type;
+			if (!node.name.empty()) j["name"] = node.name;
+			if (!node.enabled) j["enabled"] = false;
+			if (!node.entity.empty()) j["entity"] = node.entity;
+			if (!node.key.empty()) j["key"] = node.key;
+			if (!node.text.empty()) j["text"] = node.text;
+			if (!node.detail.empty()) j["detail"] = node.detail;
+			if (node.a != 0.0f) j["a"] = node.a;
+			if (node.b != 0.0f) j["b"] = node.b;
+			if (node.op != BehaviorNode::Op::Greater) j["op"] = node.op;
+			if (node.flag) j["flag"] = true;
+			if (node.point != glm::vec3(0.0f)) j["point"] = node.point;
+			if (!node.points.empty()) j["points"] = node.points;
+			if (!node.children.empty()) {
+				nlohmann::json children = nlohmann::json::array();
+				for (const BehaviorNode& child : node.children) {
+					nlohmann::json c;
+					to_json(c, child);
+					children.push_back(std::move(c));
+				}
+				j["children"] = std::move(children);
+			}
+		}
+		void from_json(const nlohmann::json& j, BehaviorNode& node) {
+			node = BehaviorNode{};
+			if (!j.is_object()) return;
+			node.type = j.value("type", BehaviorNode::Type::Sequence);
+			node.name = j.value("name", std::string());
+			node.enabled = j.value("enabled", true);
+			node.entity = j.value("entity", std::string());
+			node.key = j.value("key", std::string());
+			node.text = j.value("text", std::string());
+			node.detail = j.value("detail", std::string());
+			node.a = j.value("a", 0.0f);
+			node.b = j.value("b", 0.0f);
+			node.op = j.value("op", BehaviorNode::Op::Greater);
+			node.flag = j.value("flag", false);
+			node.point = j.value("point", glm::vec3(0.0f));
+			node.points = j.value("points", std::vector<glm::vec3>());
+			if (const auto children = j.find("children"); children != j.end() && children->is_array()) {
+				for (const nlohmann::json& c : *children) {
+					BehaviorNode child;
+					from_json(c, child);
+					node.children.push_back(std::move(child));
+				}
+			}
+		}
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BehaviorTreeComponent::Value, name, value)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(BehaviorTreeComponent, enabled, file, root, blackboard, speed, turnRate, eyeHeight,
+			restartOnEnd)
 		NLOHMANN_JSON_SERIALIZE_ENUM(FlockComponent::Mode, {
 			{ FlockComponent::Mode::Air, "air" }, { FlockComponent::Mode::Ground, "ground" },
 		})
@@ -351,6 +423,44 @@ namespace Fox {
 		namespace RayTracing {
 
 			using Scene = MainRayTracingScene;
+
+			// Behaviour tree files (BehaviorTrees/*.bt.json): { "root": node }
+			bool MainRayTracingScene::LoadBehaviorTree(const std::string& file, Fox::Scene::BehaviorNode& root, std::string& problem) {
+				std::ifstream in(file);
+				if (!in) {
+					problem = file + ": not found";
+					return false;
+				}
+				try {
+					const nlohmann::json j = nlohmann::json::parse(in);
+					root = j.contains("root") ? j.at("root").get<Fox::Scene::BehaviorNode>() : j.get<Fox::Scene::BehaviorNode>();
+					return true;
+				}
+				catch (const std::exception& error) {
+					problem = file + ": " + error.what();
+					return false;
+				}
+			}
+
+			bool MainRayTracingScene::SaveBehaviorTree(const std::string& file, const Fox::Scene::BehaviorNode& root, std::string& problem) {
+				try {
+					const std::filesystem::path path(file);
+					if (path.has_parent_path()) std::filesystem::create_directories(path.parent_path());
+					std::ofstream out(file, std::ios::binary);
+					if (!out) {
+						problem = file + ": cannot write";
+						return false;
+					}
+					nlohmann::json j;
+					j["root"] = root;
+					out << j.dump(4) << "\n";
+					return true;
+				}
+				catch (const std::exception& error) {
+					problem = file + ": " + error.what();
+					return false;
+				}
+			}
 
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::Fog, enabled, density, falloff, baseHeight, color, anisotropy)
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::Clouds, enabled, bottom, top, coverage, density, size, wind, anisotropy, albedo, shadows)
@@ -951,6 +1061,21 @@ namespace Fox {
 						},
 						[](SceneGraph& graph, Entity entity, const json& j) {
 							graph.GetRegistry().Add<Fox::Scene::PathFollowerComponent>(entity, j.get<Fox::Scene::PathFollowerComponent>());
+						},
+					},
+					{
+						"behaviorTree",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::BehaviorTreeComponent* tree = graph.GetRegistry().TryGet<Fox::Scene::BehaviorTreeComponent>(entity);
+							if (!tree) {
+								return false;
+							}
+							j = *tree;
+							if (!tree->file.empty()) j.erase("root"); // The tree is in its file
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::BehaviorTreeComponent>(entity, j.get<Fox::Scene::BehaviorTreeComponent>());
 						},
 					},
 					{
@@ -1609,6 +1734,10 @@ namespace Fox {
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::PathFollowerComponent>(graph,
 					[](const Fox::Scene::PathFollowerComponent&, const Fox::Scene::PathFollowerComponent&) { return true; },
 					[](const Fox::Scene::PathFollowerComponent&, Fox::Scene::PathFollowerComponent& value) { value.started = false; value.roll = 0.0f; }));
+				// Behaviour trees start afresh (their blackboards and running nodes as they were)
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::BehaviorTreeComponent>(graph,
+					[](const Fox::Scene::BehaviorTreeComponent&, const Fox::Scene::BehaviorTreeComponent&) { return true; },
+					[](const Fox::Scene::BehaviorTreeComponent&, Fox::Scene::BehaviorTreeComponent& value) { value.started = false; value.active.clear(); }));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::FlockComponent>(graph,
 					[](const Fox::Scene::FlockComponent&, const Fox::Scene::FlockComponent&) { return true; },
 					[](const Fox::Scene::FlockComponent&, Fox::Scene::FlockComponent& value) { value.placed = false; }));
@@ -2386,6 +2515,7 @@ namespace Fox {
 					else if (key == "clutter") r.Remove<ClutterComponent>(entity);
 					else if (key == "pathFollower") r.Remove<PathFollowerComponent>(entity);
 					else if (key == "flock") r.Remove<FlockComponent>(entity);
+					else if (key == "behaviorTree") r.Remove<BehaviorTreeComponent>(entity);
 					else if (key == "sound") r.Remove<SoundComponent>(entity);
 					else if (key == "decal") r.Remove<DecalComponent>(entity);
 					else if (key == "material") r.Remove<MaterialComponent>(entity);

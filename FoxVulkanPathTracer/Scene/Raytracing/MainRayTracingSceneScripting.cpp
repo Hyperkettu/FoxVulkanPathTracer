@@ -1433,6 +1433,22 @@ namespace Fox {
 				// 0 set the strength (a; below 0: the scene's), 1 set the centre (a, b; a below 0: the scene's), 2 the strength
 				// now, 3 and 4 the centre's x and y now; 5 set the view (a; below 0: the editor's), 6 the view set (-1 none);
 				// 7 set the tone mapping (a: a ToneMapper; below 0: the scene's), 8 the tone mapping now
+				static float BehaviorControl(uint64_t id, int32_t action, const char* name, float value) {
+					Entity e;
+					if (!Valid(id, e)) return 0.0f;
+					if (action == 6) return Graph().GetRegistry().Has<Fox::Scene::BehaviorTreeComponent>(e) ? 1.0f : 0.0f;
+					return scene->BehaviorControl(e, action, name ? name : "", value);
+				}
+				static int32_t GetBehaviorActive(uint64_t id, char* buffer, int32_t capacity) {
+					Entity e;
+					if (!Valid(id, e) || capacity <= 0) return 0;
+					const auto* tree = Graph().GetRegistry().TryGet<Fox::Scene::BehaviorTreeComponent>(e);
+					const std::string text = tree ? tree->active : std::string();
+					const int32_t length = static_cast<int32_t>(std::min<size_t>(text.size(), static_cast<size_t>(capacity - 1)));
+					std::memcpy(buffer, text.data(), length);
+					buffer[length] = 0;
+					return length;
+				}
 				static float ZoomBlurControl(int32_t action, float a, float b) {
 					auto& input = scene->GetScriptInput();
 					const auto& image = scene->environment.image;
@@ -1586,6 +1602,8 @@ namespace Fox {
 				api.GridCullControl = ScriptBindings::GridCullControl;
 				api.GpuTime = ScriptBindings::GpuTime;
 				api.ZoomBlurControl = ScriptBindings::ZoomBlurControl;
+				api.BehaviorControl = ScriptBindings::BehaviorControl;
+				api.GetBehaviorActive = ScriptBindings::GetBehaviorActive;
 
 				// The game's named input
 				std::string inputError;

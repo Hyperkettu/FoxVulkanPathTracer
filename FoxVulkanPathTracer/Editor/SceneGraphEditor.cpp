@@ -1,6 +1,7 @@
 #include "FoxRenderer.h"
 #include "FoxVulkanPathTracer/Scene/Cloth.h"
 #include "FoxVulkanPathTracer/Core/TinyGLTF/json.hpp"
+#include "FoxVulkanPathTracer/Core/Project.h"
 
 #include <cstring>
 #include <fstream>
@@ -2971,6 +2972,483 @@ namespace Fox {
 				ImGui::TextDisabled(scene.IsPhysicsPlaying() ? "Playing: it walks" : "Play (F5) to walk it");
 			}
 
+			// --- Behaviour trees (BehaviorTreeComponent) ---
+			namespace BehaviorEditor {
+				using Node = Fox::Scene::BehaviorNode;
+				using Type = Node::Type;
+
+				struct Selection {
+					Entity entity;
+					std::vector<size_t> path;        // Child indices from the root
+				};
+				Selection selection;
+
+				Node* At(Node& root, const std::vector<size_t>& path) {
+					Node* node = &root;
+					for (size_t i : path) {
+						if (i >= node->children.size()) return nullptr;
+						node = &node->children[i];
+					}
+					return node;
+				}
+
+				bool IsComposite(Type t) { return t <= Type::RandomSelector; }
+				bool IsDecorator(Type t) { return t >= Type::Inverter && t <= Type::TimeLimit; }
+				bool IsCondition(Type t) { return t >= Type::IsNear && t <= Type::Chance; }
+
+				const char* Tip(Type t) {
+					switch (t) {
+					case Type::Sequence: return "Each child in turn while they succeed; carries on from where it was";
+					case Type::Selector: return "Each child in turn until one succeeds; checks the earlier ones every frame, so they interrupt later ones";
+					case Type::Parallel: return "All children at once; done when all succeed (or any, with Any)";
+					case Type::RandomSelector: return "Like Selector, in a random order";
+					case Type::Inverter: return "Success becomes failure and failure success";
+					case Type::Succeeder: return "Succeeds whatever its child answers";
+					case Type::Repeat: return "Runs its child a number of times (0: for ever)";
+					case Type::RepeatUntilFail: return "Runs its child again and again until it fails";
+					case Type::Cooldown: return "Lets its child run at most once every so many seconds";
+					case Type::TimeLimit: return "Fails if its child takes longer than this";
+					case Type::IsNear: return "Succeeds if the entity is within the distance";
+					case Type::CanSee: return "Succeeds if the entity is within range, inside the field of view, and nothing is in between";
+					case Type::Compare: return "Compares a blackboard value";
+					case Type::Chance: return "Succeeds with a probability";
+					case Type::Wait: return "Waits a while";
+					case Type::MoveTo: return "Walks to a point, an entity or a stored position";
+					case Type::Patrol: return "Walks to the next of its points (one per run; wrap it in Repeat or a Sequence)";
+					case Type::Wander: return "Walks to a random place near where it started";
+					case Type::Chase: return "Runs after an entity: success when it catches it, failure when it loses it";
+					case Type::Flee: return "Runs away from an entity until far enough";
+					case Type::Face: return "Turns towards an entity or stored position";
+					case Type::Animate: return "Plays a clip of its Animator (once, waiting for its end, or looping)";
+					case Type::AnimatorParam: return "Sets a parameter of its Animator's state machine";
+					case Type::SetValue: return "Sets (or adds to) a blackboard value";
+					case Type::Event: return "Tells its scripts: OnBehaviorEvent(name, detail)";
+					case Type::Log: return "Writes to the log";
+					case Type::Stop: return "Stops walking";
+					default: return "";
+					}
+				}
+
+				Node Make(Type t) {
+					Node node;
+					node.type = t;
+					switch (t) {
+					case Type::Repeat: node.a = 0.0f; break;
+					case Type::Cooldown: node.a = 5.0f; break;
+					case Type::TimeLimit: node.a = 10.0f; break;
+					case Type::IsNear: node.a = 5.0f; break;
+					case Type::CanSee: node.a = 12.0f; node.b = 120.0f; break;
+					case Type::Chance: node.a = 0.5f; break;
+					case Type::Wait: node.a = 2.0f; break;
+					case Type::MoveTo: node.a = 0.5f; break;
+					case Type::Patrol: node.a = 0.5f; break;
+					case Type::Wander: node.a = 8.0f; break;
+					case Type::Chase: node.a = 1.2f; node.b = 25.0f; break;
+					case Type::Flee: node.a = 12.0f; break;
+					case Type::Face: node.a = 270.0f; break;
+					case Type::SetValue: node.a = 1.0f; node.op = Node::Op::Equal; break;
+					default: break;
+					}
+					return node;
+				}
+
+				// A menu of node types; true and type set when one was picked
+				bool TypeMenu(Type& picked, bool leavesToo = true) {
+					bool chosen = false;
+					auto group = [&](const char* title, Type first, Type last) {
+						if (ImGui::BeginMenu(title)) {
+							for (int t = static_cast<int>(first); t <= static_cast<int>(last); t++) {
+								if (ImGui::MenuItem(Scene::BehaviorTypeName(t))) { picked = static_cast<Type>(t); chosen = true; }
+								ImGui::SetItemTooltip("%s", Tip(static_cast<Type>(t)));
+							}
+							ImGui::EndMenu();
+						}
+					};
+					group("Composite", Type::Sequence, Type::RandomSelector);
+					group("Decorator", Type::Inverter, Type::TimeLimit);
+					if (leavesToo) {
+						group("Condition", Type::IsNear, Type::Chance);
+						group("Action", Type::Wait, Type::Stop);
+					}
+					return chosen;
+				}
+
+				// Starting points
+				Node Guard() {
+					Node root = Make(Type::Selector);
+					root.name = "Guard";
+					Node chase = Make(Type::Sequence); chase.name = "Chase intruder";
+					Node see = Make(Type::CanSee); see.entity = "Player"; see.key = "lastSeen";
+					Node alert = Make(Type::SetValue); alert.key = "alert";
+					Node run = Make(Type::Chase); run.entity = "Player";
+					Node caught = Make(Type::Event); caught.text = "caught";
+					chase.children = { see, alert, run, caught };
+					Node search = Make(Type::Sequence); search.name = "Search where last seen";
+					Node alerted = Make(Type::Compare); alerted.key = "alert"; alerted.a = 0.5f;
+					Node go = Make(Type::MoveTo); go.key = "lastSeen"; go.a = 1.0f;
+					Node look = Make(Type::Wait); look.a = 2.0f;
+					Node calm = Make(Type::SetValue); calm.key = "alert"; calm.a = 0.0f;
+					search.children = { alerted, go, look, calm };
+					Node patrol = Make(Type::Sequence); patrol.name = "Patrol";
+					Node walk = Make(Type::Patrol);
+					walk.points = { glm::vec3(-6, 0, -6), glm::vec3(6, 0, -6), glm::vec3(6, 0, 6), glm::vec3(-6, 0, 6) };
+					Node pause = Make(Type::Wait); pause.a = 1.0f; pause.b = 1.5f;
+					patrol.children = { walk, pause };
+					root.children = { chase, search, patrol };
+					return root;
+				}
+				Node Wanderer() {
+					Node root = Make(Type::Sequence);
+					root.name = "Wander about";
+					Node wander = Make(Type::Wander);
+					Node rest = Make(Type::Wait); rest.a = 1.5f; rest.b = 3.0f;
+					root.children = { wander, rest };
+					return root;
+				}
+				Node Coward() {
+					Node root = Make(Type::Selector);
+					root.name = "Coward";
+					Node danger = Make(Type::Sequence); danger.name = "Run from the player";
+					Node near = Make(Type::IsNear); near.entity = "Player"; near.a = 6.0f;
+					Node flee = Make(Type::Flee); flee.entity = "Player"; flee.a = 12.0f; flee.b = 4.0f;
+					danger.children = { near, flee };
+					root.children = { danger, Wanderer() };
+					return root;
+				}
+
+				// The tree, one row per node: click to select, right-click for its menu. While playing, nodes are coloured
+				// by their last answer (running yellow, success green, failure red)
+				bool DrawNode(Entity entity, Node& root, Node& node, std::vector<size_t>& path, bool playing, bool& structure) {
+					bool changed = false;
+					const bool selected = selection.entity == entity && selection.path == path;
+					ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
+					if (node.children.empty()) flags |= ImGuiTreeNodeFlags_Leaf;
+					if (selected) flags |= ImGuiTreeNodeFlags_Selected;
+					std::string label = Scene::BehaviorTypeName(static_cast<int>(node.type));
+					if (!node.name.empty()) label = node.name + "  (" + label + ")";
+					if (!node.entity.empty()) label += "  " + node.entity;
+					else if (!node.text.empty()) label += "  \"" + node.text + "\"";
+					else if (!node.key.empty()) label += "  [" + node.key + "]";
+					ImVec4 color = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+					if (IsComposite(node.type)) color = ImVec4(0.6f, 0.8f, 1.0f, 1.0f);
+					else if (IsDecorator(node.type)) color = ImVec4(0.8f, 0.7f, 1.0f, 1.0f);
+					else if (IsCondition(node.type)) color = ImVec4(1.0f, 0.85f, 0.55f, 1.0f);
+					if (!node.enabled) color = ImVec4(0.5f, 0.5f, 0.5f, 1.0f);
+					if (playing) {
+						if (node.status == Node::Status::Running) color = ImVec4(1.0f, 0.95f, 0.3f, 1.0f);
+						else if (node.status == Node::Status::Success) color = ImVec4(0.45f, 0.95f, 0.45f, 1.0f);
+						else if (node.status == Node::Status::Failure) color = ImVec4(1.0f, 0.45f, 0.4f, 1.0f);
+					}
+					ImGui::PushID(&node);
+					ImGui::PushStyleColor(ImGuiCol_Text, color);
+					const bool open = ImGui::TreeNodeEx("##node", flags, "%s", label.c_str());
+					ImGui::PopStyleColor();
+					if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen()) selection = { entity, path };
+					ImGui::SetItemTooltip("%s", Tip(node.type));
+					// Its menu
+					enum class Do { Nothing, Delete, Up, Down, Duplicate } todo = Do::Nothing;
+					if (ImGui::BeginPopupContextItem("menu")) {
+						selection = { entity, path };
+						const bool canHaveChildren = IsComposite(node.type) || (IsDecorator(node.type) && node.children.empty());
+						if (canHaveChildren && ImGui::BeginMenu("Add child")) {
+							Type t;
+							if (TypeMenu(t)) { node.children.push_back(Make(t)); changed = structure = true; }
+							ImGui::EndMenu();
+						}
+						if (!path.empty() && ImGui::BeginMenu("Wrap in")) {
+							Type t;
+							if (TypeMenu(t, false)) {
+								Node wrapper = Make(t);
+								wrapper.children.push_back(std::move(node));
+								node = std::move(wrapper);
+								changed = structure = true;
+							}
+							ImGui::EndMenu();
+						}
+						if (!path.empty()) {
+							if (ImGui::MenuItem("Move up")) todo = Do::Up;
+							if (ImGui::MenuItem("Move down")) todo = Do::Down;
+							if (ImGui::MenuItem("Duplicate")) todo = Do::Duplicate;
+							if (ImGui::MenuItem("Delete")) todo = Do::Delete;
+						}
+						if (ImGui::MenuItem(node.enabled ? "Disable" : "Enable")) { node.enabled = !node.enabled; changed = true; }
+						ImGui::EndPopup();
+					}
+					if (open) {
+						if (!structure) {
+							for (size_t i = 0; i < node.children.size() && !structure; i++) {
+								path.push_back(i);
+								changed |= DrawNode(entity, root, node.children[i], path, playing, structure);
+								path.pop_back();
+							}
+						}
+						ImGui::TreePop();
+					}
+					ImGui::PopID();
+					if (todo != Do::Nothing && !path.empty()) {
+						std::vector<size_t> parentPath(path.begin(), path.end() - 1);
+						Node* parent = At(root, parentPath);
+						const size_t i = path.back();
+						if (parent && i < parent->children.size()) {
+							auto& c = parent->children;
+							if (todo == Do::Delete) c.erase(c.begin() + i);
+							else if (todo == Do::Up && i > 0) std::swap(c[i], c[i - 1]);
+							else if (todo == Do::Down && i + 1 < c.size()) std::swap(c[i], c[i + 1]);
+							else if (todo == Do::Duplicate) { Node copy = c[i]; Scene::ResetBehavior(copy); c.insert(c.begin() + i + 1, std::move(copy)); }
+							selection = {};
+							changed = structure = true;
+						}
+					}
+					return changed;
+				}
+
+				bool EntityName(Scene& scene, const char* label, std::string& value) {
+					bool changed = EditString(label, value);
+					ImGui::SameLine();
+					ImGui::PushID(label);
+					if (ImGui::SmallButton("...")) ImGui::OpenPopup("names");
+					ImGui::SetItemTooltip("Pick an entity");
+					if (ImGui::BeginPopup("names")) {
+						auto& graph = scene.GetSceneGraph();
+						for (Entity e : graph.DepthFirst()) {
+							const std::string& name = graph.GetName(e);
+							if (ImGui::Selectable(name.c_str(), name == value)) { value = name; changed = true; }
+						}
+						ImGui::EndPopup();
+					}
+					ImGui::PopID();
+					return changed;
+				}
+
+				// The selected node's settings
+				void DrawSettings(Scene& scene, Entity entity, Node& node) {
+					ImGui::SeparatorText(Scene::BehaviorTypeName(static_cast<int>(node.type)));
+					ImGui::TextWrapped("%s", Tip(node.type));
+					EditString("Label", node.name);
+					ImGui::Checkbox("Enabled", &node.enabled);
+					const glm::vec3 here(scene.GetSceneGraph().GetWorldMatrix(entity)[3]);
+					auto op = [&](bool add) {
+						int o = static_cast<int>(node.op);
+						const char* items = add ? "Greater than\0Less than\0Equal to\0Not equal to\0Add\0" : "Greater than\0Less than\0Equal to\0Not equal to\0";
+						if (!add && o > 3) o = 0;
+						if (ImGui::Combo("Is", &o, items)) node.op = static_cast<Node::Op>(o);
+					};
+					switch (node.type) {
+					case Type::Parallel: { bool any = node.a >= 0.5f; if (ImGui::Checkbox("Done when any child succeeds", &any)) node.a = any ? 1.0f : 0.0f; break; }
+					case Type::Repeat: { int n = static_cast<int>(node.a); if (ImGui::InputInt("Times (0: for ever)", &n)) node.a = static_cast<float>(std::max(n, 0)); break; }
+					case Type::Cooldown: ImGui::DragFloat("Seconds", &node.a, 0.1f, 0.0f, 3600.0f, "%.1f"); break;
+					case Type::TimeLimit: ImGui::DragFloat("Seconds", &node.a, 0.1f, 0.0f, 3600.0f, "%.1f"); break;
+					case Type::IsNear:
+						EntityName(scene, "Entity", node.entity);
+						ImGui::DragFloat("Within (m)", &node.a, 0.1f, 0.0f, 1000.0f, "%.1f");
+						EditString("Store its position as", node.key);
+						break;
+					case Type::CanSee:
+						EntityName(scene, "Entity", node.entity);
+						ImGui::DragFloat("Range (m)", &node.a, 0.1f, 0.0f, 1000.0f, "%.1f");
+						ImGui::SliderFloat("Field of view", &node.b, 1.0f, 360.0f, "%.0f deg");
+						EditString("Store its position as", node.key);
+						ImGui::SetItemTooltip("A position key for MoveTo or Face (where it was last seen)");
+						break;
+					case Type::Compare:
+						EditString("Value", node.key);
+						op(false);
+						ImGui::DragFloat("Than", &node.a, 0.05f);
+						break;
+					case Type::Chance: ImGui::SliderFloat("Probability", &node.a, 0.0f, 1.0f, "%.2f"); break;
+					case Type::Wait:
+						ImGui::DragFloat("Seconds", &node.a, 0.05f, 0.0f, 3600.0f, "%.2f");
+						ImGui::DragFloat("Plus up to (random)", &node.b, 0.05f, 0.0f, 3600.0f, "%.2f");
+						break;
+					case Type::MoveTo:
+						EntityName(scene, "To entity", node.entity);
+						if (node.entity.empty()) EditString("Or stored position", node.key);
+						if (node.entity.empty() && node.key.empty()) {
+							ImGui::DragFloat3("Or point", &node.point.x, 0.1f, 0.0f, 0.0f, "%.1f");
+							ImGui::SameLine();
+							if (ImGui::SmallButton("Here")) node.point = here;
+						}
+						ImGui::DragFloat("Arrive within (m)", &node.a, 0.05f, 0.1f, 100.0f, "%.2f");
+						ImGui::DragFloat("Speed (m/s, 0: its own)", &node.b, 0.05f, 0.0f, 50.0f, "%.2f");
+						break;
+					case Type::Patrol: {
+						int remove = -1;
+						for (int i = 0; i < static_cast<int>(node.points.size()); i++) {
+							ImGui::PushID(i);
+							ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 70.0f);
+							ImGui::DragFloat3("##p", &node.points[i].x, 0.1f, 0.0f, 0.0f, "%.1f");
+							ImGui::SameLine();
+							if (ImGui::SmallButton("Here")) node.points[i] = here;
+							ImGui::SameLine();
+							if (ImGui::SmallButton("x")) remove = i;
+							ImGui::PopID();
+						}
+						if (remove >= 0) node.points.erase(node.points.begin() + remove);
+						if (ImGui::Button("Add point here")) node.points.push_back(here);
+						ImGui::SetItemTooltip("Where the entity is now: move it with the gizmo, add, move, add...");
+						ImGui::Checkbox("Back and forth", &node.flag);
+						ImGui::DragFloat("Arrive within (m)", &node.a, 0.05f, 0.1f, 100.0f, "%.2f");
+						ImGui::DragFloat("Speed (m/s, 0: its own)", &node.b, 0.05f, 0.0f, 50.0f, "%.2f");
+						break;
+					}
+					case Type::Wander:
+						ImGui::DragFloat("Within (m) of its start", &node.a, 0.1f, 0.5f, 1000.0f, "%.1f");
+						ImGui::DragFloat("Speed (m/s, 0: its own)", &node.b, 0.05f, 0.0f, 50.0f, "%.2f");
+						break;
+					case Type::Chase:
+						EntityName(scene, "Entity", node.entity);
+						ImGui::DragFloat("Caught within (m)", &node.a, 0.05f, 0.1f, 100.0f, "%.2f");
+						ImGui::DragFloat("Gives up beyond (m, 0: never)", &node.b, 0.1f, 0.0f, 1000.0f, "%.1f");
+						EditString("Store its position as", node.key);
+						break;
+					case Type::Flee:
+						EntityName(scene, "From entity", node.entity);
+						ImGui::DragFloat("Until (m) apart", &node.a, 0.1f, 0.5f, 1000.0f, "%.1f");
+						ImGui::DragFloat("Speed (m/s, 0: its own)", &node.b, 0.05f, 0.0f, 50.0f, "%.2f");
+						break;
+					case Type::Face:
+						EntityName(scene, "Entity", node.entity);
+						if (node.entity.empty()) EditString("Or stored position", node.key);
+						ImGui::DragFloat("Turn rate (deg/s, 0: its own)", &node.a, 1.0f, 0.0f, 2000.0f, "%.0f");
+						break;
+					case Type::Animate: {
+						const auto* animator = scene.GetSceneGraph().GetRegistry().TryGet<Fox::Scene::AnimatorComponent>(entity);
+						if (animator && ImGui::BeginCombo("Clip", node.text.c_str())) {
+							for (const auto& clip : animator->loaded) {
+								if (clip && ImGui::Selectable(clip->name.c_str(), clip->name == node.text)) node.text = clip->name;
+							}
+							ImGui::EndCombo();
+						}
+						else if (!animator) {
+							EditString("Clip", node.text);
+							ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "It has no Animator");
+						}
+						ImGui::Checkbox("Loop (the tree goes on at once)", &node.flag);
+						ImGui::DragFloat("Fade (s, 0: the Animator's)", &node.a, 0.01f, 0.0f, 5.0f, "%.2f");
+						break;
+					}
+					case Type::AnimatorParam:
+						EditString("Parameter", node.key);
+						ImGui::DragFloat("Value", &node.a, 0.05f);
+						break;
+					case Type::SetValue: {
+						EditString("Value", node.key);
+						bool add = node.op == Node::Op::Add;
+						if (ImGui::Checkbox("Add to it", &add)) node.op = add ? Node::Op::Add : Node::Op::Equal;
+						ImGui::DragFloat(add ? "Add" : "To", &node.a, 0.05f);
+						break;
+					}
+					case Type::Event:
+						EditString("Name", node.text);
+						EditString("Detail", node.detail);
+						ImGui::TextDisabled("Its scripts hear OnBehaviorEvent(name, detail)");
+						break;
+					case Type::Log: EditString("Text", node.text); break;
+					default: break;
+					}
+				}
+			}
+
+			void DrawBehaviorTree(Scene& scene, Entity entity, State&) {
+				using namespace BehaviorEditor;
+				Fox::Scene::BehaviorTreeComponent& tree = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::BehaviorTreeComponent>(entity);
+				const bool playing = scene.IsPlaying();
+				ImGui::Checkbox("On", &tree.enabled);
+				ImGui::SetItemTooltip("Acts while the game plays. With a Nav Agent it walks planned paths around obstacles;\n"
+					"without one, straight over the ground");
+
+				// From a file (shared by many NPCs) or its own
+				static std::vector<std::string> files;
+				static double listed = -10.0;
+				if (ImGui::GetTime() - listed > 2.0) {
+					files.clear();
+					for (const std::string& file : Fox::Core::Project::ListFiles("BehaviorTrees", true)) {
+						if (file.size() > 8 && file.compare(file.size() - 8, 8, ".bt.json") == 0) files.push_back(file);
+					}
+					listed = ImGui::GetTime();
+				}
+				if (ImGui::BeginCombo("Tree", tree.file.empty() ? "Its own (saved in the scene)" : tree.file.c_str())) {
+					if (ImGui::Selectable("Its own (saved in the scene)", tree.file.empty())) { tree.file.clear(); tree.loadedFile.clear(); }
+					for (const std::string& file : files) {
+						if (ImGui::Selectable(file.c_str(), file == tree.file)) { tree.file = file; tree.loadedFile.clear(); }
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::SetItemTooltip("A tree file (BehaviorTrees/*.bt.json) is shared: NPCs using it act alike. Edits here change\n"
+					"the file only when saved");
+				if (!tree.file.empty() && tree.loadedFile != tree.file) {
+					std::string problem;
+					if (Scene::LoadBehaviorTree(tree.file, tree.root, problem)) tree.loadedFile = tree.file;
+					else tree.problem = problem;
+				}
+				static char saveName[128] = "BehaviorTrees/npc.bt.json";
+				if (!tree.file.empty()) std::snprintf(saveName, sizeof(saveName), "%s", tree.file.c_str());
+				ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 110.0f);
+				ImGui::InputText("##save", saveName, sizeof(saveName));
+				ImGui::SameLine();
+				if (ImGui::Button("Save to file")) {
+					std::string problem;
+					if (Scene::SaveBehaviorTree(saveName, tree.root, problem)) { tree.file = saveName; tree.loadedFile = saveName; listed = -10.0; tree.problem.clear(); }
+					else tree.problem = problem;
+				}
+				ImGui::SetItemTooltip("Writes this tree to the file and uses it from there");
+
+				if (ImGui::Button("Start from...")) ImGui::OpenPopup("presets");
+				ImGui::SetItemTooltip("Replaces the tree with a ready one to change");
+				if (ImGui::BeginPopup("presets")) {
+					auto preset = [&](const char* label, const char* tip, Node (*make)()) {
+						if (ImGui::MenuItem(label)) { tree.root = make(); tree.file.clear(); tree.loadedFile.clear(); selection = {}; }
+						ImGui::SetItemTooltip("%s", tip);
+					};
+					preset("Guard", "Patrols; chases \"Player\" when it sees it, then searches where it last saw it", Guard);
+					preset("Wanderer", "Wanders about near where it started, resting now and then", Wanderer);
+					preset("Coward", "Wanders; runs from \"Player\" when it comes near", Coward);
+					ImGui::EndPopup();
+				}
+
+				ImGui::SeparatorText("Tree");
+				ImGui::TextDisabled(playing ? "Yellow: running, green: succeeded, red: failed. Right-click a node for its menu"
+					: "Right-click a node to add children, wrap, move or delete it");
+				std::vector<size_t> path;
+				bool structure = false;
+				DrawNode(entity, tree.root, tree.root, path, playing, structure);
+				if (playing && !tree.active.empty()) ImGui::Text("Doing: %s", tree.active.c_str());
+				if (selection.entity == entity) {
+					if (Node* node = At(tree.root, selection.path)) DrawSettings(scene, entity, *node);
+				}
+
+				ImGui::SeparatorText("Blackboard");
+				ImGui::SetItemTooltip("Named values the nodes compare and set (scripts too: Entity.Behavior.Get/Set). Their start values");
+				int remove = -1;
+				for (int i = 0; i < static_cast<int>(tree.blackboard.size()); i++) {
+					ImGui::PushID(i);
+					auto& v = tree.blackboard[i];
+					ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.5f);
+					EditString("##name", v.name);
+					ImGui::SameLine();
+					ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 30.0f);
+					ImGui::DragFloat("##value", &v.value, 0.05f);
+					ImGui::SameLine();
+					if (ImGui::SmallButton("x")) remove = i;
+					if (playing) {
+						const auto now = tree.values.find(v.name);
+						if (now != tree.values.end()) { ImGui::SameLine(); ImGui::TextDisabled("now %.2f", now->second); }
+					}
+					ImGui::PopID();
+				}
+				if (remove >= 0) tree.blackboard.erase(tree.blackboard.begin() + remove);
+				if (ImGui::SmallButton("Add value")) tree.blackboard.push_back({ "value", 0.0f });
+
+				ImGui::SeparatorText("Movement");
+				ImGui::DragFloat("Speed (m/s)", &tree.speed, 0.05f, 0.0f, 50.0f, "%.2f");
+				ImGui::SetItemTooltip("Without a Nav Agent (with one, the agent's speed)");
+				ImGui::DragFloat("Turn rate (deg/s)", &tree.turnRate, 1.0f, 1.0f, 2000.0f, "%.0f");
+				ImGui::DragFloat("Eye height (m)", &tree.eyeHeight, 0.01f, 0.0f, 20.0f, "%.2f");
+				ImGui::SetItemTooltip("Where Can See looks from");
+				ImGui::Checkbox("Start again when done", &tree.restartOnEnd);
+				if (!tree.problem.empty()) ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f), "%s", tree.problem.c_str());
+			}
+
 			const ComponentEditor COMPONENT_EDITORS[] = {
 				{
 					"Prefab", true,
@@ -3206,6 +3684,21 @@ namespace Fox {
 						scene.MarkStructureChanged();
 					},
 					DrawClutter,
+				},
+				{
+					"Behavior tree", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::BehaviorTreeComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Behavior tree (an NPC that acts)")) {
+							Fox::Scene::BehaviorTreeComponent tree;
+							tree.root = BehaviorEditor::Wanderer();
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::BehaviorTreeComponent>(entity, tree);
+						}
+					},
+					[](Scene& scene, Entity entity) {
+						scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::BehaviorTreeComponent>(entity);
+					},
+					DrawBehaviorTree,
 				},
 				{
 					"Path follower", true,

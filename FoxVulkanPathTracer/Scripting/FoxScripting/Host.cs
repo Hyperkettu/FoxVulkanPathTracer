@@ -208,6 +208,7 @@ namespace Fox
                     else if (kind == 2) Call(instance, "OnCutsceneStart", () => script.OnCutsceneStart(eventName));
                     else if (kind == 3) Call(instance, "OnCutsceneEnd", () => script.OnCutsceneEnd(eventName, clip == "skipped"));
                     else if (kind == 4) Call(instance, "OnSceneChanged", () => script.OnSceneChanged(eventName));
+                    else if (kind == 5) Call(instance, "OnBehaviorEvent", () => script.OnBehaviorEvent(eventName, clip));
                 }
             }
             catch (Exception e)

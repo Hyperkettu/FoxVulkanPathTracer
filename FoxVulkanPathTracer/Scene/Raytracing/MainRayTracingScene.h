@@ -535,6 +535,13 @@ namespace Fox {
                 Entity AddClutter(const glm::vec3& position);
                 // A flock leader above position (FlockComponent) flying a loop around it (PathFollowerComponent)
                 Entity AddFlock(const glm::vec3& position);
+                // Behaviour trees: the name of a node type; a tree file (BehaviorTrees/*.bt.json) read or written;
+                // scripts' access (action 0 set value, 1 get value, 2 enable, 3 enabled?, 4 restart, 5 is action name running)
+                static const char* BehaviorTypeName(int type);
+                static void ResetBehavior(Fox::Scene::BehaviorNode& node); // Its running state (and its children's) cleared
+                static bool LoadBehaviorTree(const std::string& file, Fox::Scene::BehaviorNode& root, std::string& problem);
+                static bool SaveBehaviorTree(const std::string& file, const Fox::Scene::BehaviorNode& root, std::string& problem);
+                float BehaviorControl(Entity entity, int action, const std::string& name, float value);
                 // An entity emitting an effect (ParticleComponent)
                 Entity AddParticles(const glm::vec3& position, Fox::Scene::ParticleComponent::Effect effect);
                 // A particle effect (Scene/Particles/ParticleEffects.h) at position: one entity, or a root with an emitter
@@ -711,6 +718,8 @@ namespace Fox {
                 void PlaceFlocks(const std::vector<Entity>& entities, std::string& problems);
                 void UpdateFlocks(float dt);
                 void UpdatePathFollowers(float dt);
+                // Behaviour trees (BehaviorTreeComponent): NPCs act while playing (MainRayTracingSceneBehavior.cpp)
+                void UpdateBehaviorTrees(float dt);
                 Entity FlockLeader(Entity entity, const Fox::Scene::FlockComponent& flock) const;
                 static void MakeBird(const glm::vec3& color, std::vector<Fox::Graphics::Vulkan::Vertex>& vertices, std::vector<uint32_t>& indices,
                     Fox::Graphics::Vulkan::Material& material);

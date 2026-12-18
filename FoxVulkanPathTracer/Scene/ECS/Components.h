@@ -26,6 +26,7 @@
 //   ClutterComponent    it scatters copies of a mesh over the ground around it: grass, flowers, stones (instanced)
 //   PathFollowerComponent it moves along a spline through points while playing, facing where it goes
 //   FlockComponent      a flock of copies (birds, fish, a herd) steered as boids after a leader (instanced)
+//   BehaviorTreeComponent it acts by a behaviour tree: patrols, chases what it sees, flees, waits, animates (NPCs)
 //   ParticleComponent   it emits particles: fire, magic sparks or leaves flying in the wind
 //   ClothComponent      it is a piece of cloth: simulated, blown by the wind, colliding, and tearing if it may
 //   TextComponent       vector text: on the screen (the game's UI) or in the world, flat, facing the camera or 3D
@@ -824,6 +825,111 @@ namespace Fox {
 			glm::vec3 leaderPrevious{ 0.0f };
 			glm::vec3 leaderVelocity{ 0.0f };
 			bool leaderKnown = false;
+		};
+
+		// A node of a behaviour tree (BehaviorTreeComponent). Every frame the tree is ticked from its root: a node
+		// answers Success, Failure or Running (not done yet: ticked again next frame, where it left off).
+		//   Composites (children, in order):
+		//     Sequence        each child in turn while they succeed (fails at the first failing one): "do this, then that"
+		//     Selector        each child in turn until one succeeds (fails if all do): "try this, else that"
+		//     Parallel        all children every tick; succeeds when all have (a = 1: when any has), fails when one fails
+		//     RandomSelector  like Selector, in a random order (shuffled each time it starts)
+		//   Decorators (one child):
+		//     Inverter        success <-> failure          Succeeder  always success once the child is done
+		//     Repeat          the child a times (0: for ever), failing if it fails
+		//     RepeatUntilFail the child again and again until it fails (then: success)
+		//     Cooldown        the child at most once every a seconds (failure while cooling down)
+		//     TimeLimit       failure when the child runs longer than a seconds
+		//   Conditions (succeed or fail at once):
+		//     IsNear          entity within a metres (stores its position in key, if set)
+		//     CanSee          entity within a metres, inside a b-degree field of view ahead, nothing in between
+		//                     (physics, while playing); its position goes to key, if set
+		//     Compare         the blackboard value key compared (op) with a
+		//     Chance          succeeds with probability a (0..1)
+		//   Actions:
+		//     Wait            a seconds (plus up to b more, random)
+		//     MoveTo          to point, entity's place or key's stored position; done within a metres. Speed b (0: the
+		//                     agent's). With a NavAgentComponent it walks a planned path; without, straight over the ground
+		//     Patrol          to the next of points (success there; then on to the next one next time; flag: ping-pong)
+		//     Wander          to a random place within a metres of where it started
+		//     Chase           after entity: success within a metres, failure once farther than b (lost it)
+		//     Flee            away from entity until at least a metres apart (success), at speed b
+		//     Face            turn towards entity (or key's position) at a degrees per second; success when facing it
+		//     Animate         play clip text (flag: loop; else once and wait for its end), fade a; with the Animator's
+		//                     state machine on it resumes when the clip ends (or when the node is cut short)
+		//     AnimatorParam   set the Animator's parameter key to a (a state machine's)
+		//     SetValue        blackboard key = a (op Add: += a)
+		//     Event           tells the entity's scripts: OnBehaviorEvent(text, detail)
+		//     Log             writes text to the log
+		//     Stop            stops moving
+		struct BehaviorNode {
+			enum class Type {
+				Sequence, Selector, Parallel, RandomSelector,
+				Inverter, Succeeder, Repeat, RepeatUntilFail, Cooldown, TimeLimit,
+				IsNear, CanSee, Compare, Chance,
+				Wait, MoveTo, Patrol, Wander, Chase, Flee, Face, Animate, AnimatorParam, SetValue, Event, Log, Stop,
+				Count
+			};
+			enum class Op { Greater, Less, Equal, NotEqual, Add };
+			enum class Status { Idle, Running, Success, Failure };
+
+			Type type = Type::Sequence;
+			std::string name;               // A label (empty: the type's)
+			bool enabled = true;            // Off: skipped (as if it had succeeded)
+			std::vector<BehaviorNode> children;
+			std::string entity;             // An entity's name (IsNear, CanSee, MoveTo, Chase, Flee, Face)
+			std::string key;                // A blackboard value (Compare, SetValue, AnimatorParam) or stored position
+			std::string text;               // Clip, event or log text
+			std::string detail;             // Event: its detail
+			float a = 0.0f, b = 0.0f;       // The node's numbers (see above)
+			Op op = Op::Greater;
+			bool flag = false;              // Animate: loop; Patrol: ping-pong
+			glm::vec3 point{ 0.0f };        // MoveTo
+			std::vector<glm::vec3> points;  // Patrol
+
+			// Kept by the scene while the game plays
+			Status status = Status::Idle;   // Its last answer (shown in the editor)
+			bool running = false;
+			size_t current = 0;             // Composites: the child it is at; Patrol: the point it goes to
+			int count = 0;                  // Repeat: done so far
+			int direction = 1;              // Patrol ping-pong
+			float timer = 0.0f;             // Wait, TimeLimit, Animate; Cooldown: time left
+			float duration = 0.0f;          // Wait: how long this time
+			glm::vec3 goal{ 0.0f };         // Wander: where to
+			std::vector<size_t> order;      // RandomSelector
+		};
+
+		// The entity acts by a behaviour tree (see BehaviorNode): patrolling, chasing what it sees, fleeing, waiting,
+		// playing animations, telling its scripts. It moves through its NavAgentComponent if it has one (a path
+		// around obstacles), otherwise straight over the ground. Runs while the game plays
+		// (MainRayTracingSceneBehavior.cpp); scripts read and write its blackboard (Entity.Behavior).
+		struct BehaviorTreeComponent {
+			struct Value {
+				std::string name;
+				float value = 0.0f;
+			};
+			bool enabled = true;
+			std::string file;               // BehaviorTrees/*.bt.json: the tree from there (shared by many); empty: root
+			BehaviorNode root;
+			std::vector<Value> blackboard;  // Values at the start
+			float speed = 2.0f;             // m/s when moving without a nav agent (and MoveTo's b is 0)
+			float turnRate = 360.0f;        // Degrees per second, without a nav agent
+			float eyeHeight = 1.6f;         // Metres above its origin it sees from (CanSee)
+			bool restartOnEnd = true;       // Once the root is done it starts again (off: it stops)
+
+			// Kept by the scene
+			bool started = false;
+			std::string loadedFile;
+			std::string problem;
+			std::string active;             // The action running now (shown over it in the editor)
+			std::map<std::string, float> values;
+			std::map<std::string, glm::vec3> positions;
+			glm::vec3 home{ 0.0f };         // Where it was when play started (Wander)
+			uint32_t rng = 1;
+			bool moving = false;            // An action moved it this frame (else it stops)
+			bool wasMoving = false;
+			float agentSpeed = -1.0f;       // Its nav agent's own speed, while a node sets another
+			float groundOffset = 0.0f;      // Without a nav agent: its height above the ground when play started
 		};
 
 		struct UITextCache; // UI/GameUI.cpp

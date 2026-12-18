@@ -173,6 +173,7 @@ namespace Fox {
 					DrawAgentPaths();
 				}
 				DrawFollowerPaths();
+				DrawBehaviorOverlay();
 				DrawVolumeBounds();
 				DrawCullingGrid();
 				DrawCameraFrustum();
@@ -547,6 +548,55 @@ namespace Fox {
 					const bool border = z == 0 || z == rows;
 					groundLine(origin + glm::vec2(x0, z) * cell, origin + glm::vec2(x1, z) * cell, border ? edgeColor : lineColor, (border ? 2.5f : 1.0f) * uiScale);
 				}
+			}
+
+			void VulkanRHI::DrawBehaviorOverlay() {
+				// Behaviour trees: the action each NPC is doing, over its head (all while playing with agent paths shown,
+				// else the selected one), and the selected one's patrol routes
+				auto& scene = *raytracingScene;
+				auto& graph = scene.GetSceneGraph();
+				const auto selected = gizmo.GetSelected();
+				const auto view = GizmoView();
+				ImDrawList* draw = ImGui::GetBackgroundDrawList();
+				const bool playing = scene.IsPlaying();
+				graph.GetRegistry().Each<Fox::Scene::BehaviorTreeComponent>([&](Fox::ECS::Entity entity, Fox::Scene::BehaviorTreeComponent& tree) {
+					if (!graph.IsActiveInHierarchy(entity)) return;
+					const bool isSelected = entity == selected;
+					if (!isSelected && !(playing && showAgentPaths)) return;
+					const glm::vec3 position(graph.GetWorldMatrix(entity)[3]);
+					if (isSelected) {
+						// Patrol routes, from every Patrol node
+						std::vector<const Fox::Scene::BehaviorNode*> stack{ &tree.root };
+						while (!stack.empty()) {
+							const Fox::Scene::BehaviorNode* node = stack.back();
+							stack.pop_back();
+							for (const auto& child : node->children) stack.push_back(&child);
+							if (node->type != Fox::Scene::BehaviorNode::Type::Patrol || node->points.empty()) continue;
+							std::vector<ImVec2> line;
+							for (size_t i = 0; i <= node->points.size(); i++) {
+								if (i == node->points.size() && node->flag) break;
+								const glm::vec3& p = node->points[i % node->points.size()];
+								glm::vec2 pixel;
+								if (!Fox::Editor::TransformGizmo::Project(view, p, pixel)) { line.clear(); continue; }
+								line.emplace_back(pixel.x, pixel.y);
+								if (i < node->points.size()) {
+									draw->AddCircleFilled(ImVec2(pixel.x, pixel.y), 4.0f * uiScale, IM_COL32(120, 220, 255, 230));
+									char number[8];
+									std::snprintf(number, sizeof(number), "%zu", i + 1);
+									draw->AddText(ImVec2(pixel.x + 6.0f * uiScale, pixel.y - 8.0f * uiScale), IM_COL32(120, 220, 255, 230), number);
+								}
+							}
+							if (line.size() > 1) draw->AddPolyline(line.data(), static_cast<int>(line.size()), IM_COL32(120, 220, 255, 170), ImDrawFlags_None, 1.5f * uiScale);
+						}
+					}
+					if (!playing || tree.active.empty()) return;
+					glm::vec2 pixel;
+					if (!Fox::Editor::TransformGizmo::Project(view, position + glm::vec3(0.0f, tree.eyeHeight + 0.5f, 0.0f), pixel)) return;
+					const ImVec2 size = ImGui::CalcTextSize(tree.active.c_str());
+					const ImVec2 at(pixel.x - size.x * 0.5f, pixel.y - size.y);
+					draw->AddRectFilled(ImVec2(at.x - 4.0f, at.y - 2.0f), ImVec2(at.x + size.x + 4.0f, at.y + size.y + 2.0f), IM_COL32(0, 0, 0, 150), 4.0f);
+					draw->AddText(at, IM_COL32(255, 240, 120, 255), tree.active.c_str());
+				});
 			}
 
 			void VulkanRHI::DrawFollowerPaths() {

@@ -1,0 +1,907 @@
+{
+    "version": 4,
+    "camera": {
+        "position": [
+            0,
+            17,
+            24
+        ],
+        "target": [
+            0,
+            0,
+            0
+        ]
+    },
+    "environment": {
+        "ground": true,
+        "groundHeight": 0.0,
+        "groundMaterial": {
+            "color": [
+                0.3,
+                0.32,
+                0.3
+            ],
+            "roughness": 0.8,
+            "metallic": 0.0
+        }
+    },
+    "entities": [
+        {
+            "name": "Sun",
+            "active": true,
+            "parent": -1,
+            "components": {
+                "transform": {
+                    "position": [
+                        0,
+                        10,
+                        0
+                    ],
+                    "rotation": [
+                        -42,
+                        150,
+                        0
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                },
+                "light": {
+                    "type": "directional",
+                    "enabled": true,
+                    "color": [
+                        1.0,
+                        0.9,
+                        0.8
+                    ],
+                    "intensity": 12.0,
+                    "angularRadius": 0.8
+                }
+            }
+        },
+        {
+            "active": true,
+            "name": "Guard",
+            "parent": -1,
+            "components": {
+                "transform": {
+                    "position": [
+                        -6,
+                        0,
+                        -6
+                    ],
+                    "rotation": [
+                        0,
+                        90,
+                        0
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                },
+                "mesh": {
+                    "type": "model",
+                    "file": "Models/Mannequin.glb"
+                },
+                "animator": {
+                    "enabled": true,
+                    "clips": [
+                        "Animations/Mannequin/Idle.foxanim",
+                        "Animations/Mannequin/Walk.foxanim",
+                        "Animations/Mannequin/Wave.foxanim",
+                        "Animations/Mannequin/Dance.foxanim"
+                    ],
+                    "startClip": "Idle",
+                    "playOnStart": true,
+                    "previewInEditor": true,
+                    "speed": 1.0,
+                    "fade": 0.25,
+                    "stateMachine": {
+                        "enabled": true,
+                        "entry": "Move",
+                        "states": [
+                            {
+                                "name": "Move",
+                                "clips": [
+                                    {
+                                        "clip": "Idle",
+                                        "threshold": 0.0
+                                    },
+                                    {
+                                        "clip": "Walk",
+                                        "threshold": 1.3
+                                    }
+                                ],
+                                "parameter": "Speed",
+                                "speed": 1.0,
+                                "loop": true,
+                                "matchSpeed": true
+                            }
+                        ],
+                        "transitions": [],
+                        "parameters": [],
+                        "speedParameter": "Speed",
+                        "speedSmoothing": 0.12
+                    }
+                },
+                "navAgent": {
+                    "enabled": true,
+                    "speed": 2.4,
+                    "turnRate": 360.0,
+                    "radius": 0.4,
+                    "height": 1.8,
+                    "maxSlope": 35.0,
+                    "maxStep": 0.3,
+                    "maxWaterDepth": 0.4,
+                    "cellSize": 0.5,
+                    "forward": 0,
+                    "alignToGround": false
+                },
+                "behaviorTree": {
+                    "enabled": true,
+                    "root": {
+                        "type": "selector",
+                        "name": "Guard",
+                        "children": [
+                            {
+                                "type": "cooldown",
+                                "name": "After a catch, a break",
+                                "a": 8.0,
+                                "children": [
+                                    {
+                                        "type": "sequence",
+                                        "name": "Chase intruder",
+                                        "children": [
+                                            {
+                                                "type": "canSee",
+                                                "entity": "Player",
+                                                "key": "lastSeen",
+                                                "a": 12.0,
+                                                "b": 120.0
+                                            },
+                                            {
+                                                "type": "setValue",
+                                                "key": "alert",
+                                                "a": 1.0,
+                                                "op": "=="
+                                            },
+                                            {
+                                                "type": "chase",
+                                                "entity": "Player",
+                                                "a": 1.3,
+                                                "b": 18.0,
+                                                "key": "lastSeen"
+                                            },
+                                            {
+                                                "type": "event",
+                                                "text": "caught",
+                                                "detail": "Player"
+                                            },
+                                            {
+                                                "type": "face",
+                                                "entity": "Player",
+                                                "a": 360.0
+                                            },
+                                            {
+                                                "type": "animate",
+                                                "text": "Wave",
+                                                "a": 0.2
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "type": "sequence",
+                                "name": "Search where last seen",
+                                "children": [
+                                    {
+                                        "type": "compare",
+                                        "key": "alert",
+                                        "a": 0.5
+                                    },
+                                    {
+                                        "type": "moveTo",
+                                        "key": "lastSeen",
+                                        "a": 1.0
+                                    },
+                                    {
+                                        "type": "wait",
+                                        "name": "Look around",
+                                        "a": 2.0
+                                    },
+                                    {
+                                        "type": "setValue",
+                                        "key": "alert",
+                                        "op": "=="
+                                    }
+                                ]
+                            },
+                            {
+                                "type": "sequence",
+                                "name": "Patrol",
+                                "children": [
+                                    {
+                                        "type": "patrol",
+                                        "points": [
+                                            [
+                                                -6,
+                                                0,
+                                                -6
+                                            ],
+                                            [
+                                                6,
+                                                0,
+                                                -6
+                                            ],
+                                            [
+                                                6,
+                                                0,
+                                                6
+                                            ],
+                                            [
+                                                -6,
+                                                0,
+                                                6
+                                            ]
+                                        ],
+                                        "a": 0.5
+                                    },
+                                    {
+                                        "type": "wait",
+                                        "name": "Pause",
+                                        "a": 1.0,
+                                        "b": 1.0
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    "blackboard": [
+                        {
+                            "name": "alert",
+                            "value": 0.0
+                        }
+                    ],
+                    "speed": 2.0,
+                    "turnRate": 360.0,
+                    "eyeHeight": 1.6,
+                    "restartOnEnd": true
+                },
+                "script": {
+                    "enabled": true,
+                    "scripts": [
+                        {
+                            "class": "BehaviorStatus",
+                            "fields": {
+                                "npcs": "Guard,Villager,Dancer",
+                                "statusText": "Status"
+                            }
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "active": true,
+            "name": "Villager",
+            "parent": -1,
+            "components": {
+                "transform": {
+                    "position": [
+                        9,
+                        0,
+                        9
+                    ],
+                    "rotation": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                },
+                "mesh": {
+                    "type": "model",
+                    "file": "Models/Mannequin.glb"
+                },
+                "animator": {
+                    "enabled": true,
+                    "clips": [
+                        "Animations/Mannequin/Idle.foxanim",
+                        "Animations/Mannequin/Walk.foxanim",
+                        "Animations/Mannequin/Wave.foxanim",
+                        "Animations/Mannequin/Dance.foxanim"
+                    ],
+                    "startClip": "Idle",
+                    "playOnStart": true,
+                    "previewInEditor": true,
+                    "speed": 1.0,
+                    "fade": 0.25,
+                    "stateMachine": {
+                        "enabled": true,
+                        "entry": "Move",
+                        "states": [
+                            {
+                                "name": "Move",
+                                "clips": [
+                                    {
+                                        "clip": "Idle",
+                                        "threshold": 0.0
+                                    },
+                                    {
+                                        "clip": "Walk",
+                                        "threshold": 1.3
+                                    }
+                                ],
+                                "parameter": "Speed",
+                                "speed": 1.0,
+                                "loop": true,
+                                "matchSpeed": true
+                            }
+                        ],
+                        "transitions": [],
+                        "parameters": [],
+                        "speedParameter": "Speed",
+                        "speedSmoothing": 0.12
+                    }
+                },
+                "behaviorTree": {
+                    "enabled": true,
+                    "root": {
+                        "type": "selector",
+                        "name": "Coward",
+                        "children": [
+                            {
+                                "type": "sequence",
+                                "name": "Run from the player",
+                                "children": [
+                                    {
+                                        "type": "isNear",
+                                        "entity": "Player",
+                                        "a": 5.0
+                                    },
+                                    {
+                                        "type": "flee",
+                                        "entity": "Player",
+                                        "a": 10.0,
+                                        "b": 3.2
+                                    }
+                                ]
+                            },
+                            {
+                                "type": "sequence",
+                                "name": "Wander about",
+                                "children": [
+                                    {
+                                        "type": "wander",
+                                        "a": 6.0
+                                    },
+                                    {
+                                        "type": "wait",
+                                        "name": "Rest",
+                                        "a": 1.5,
+                                        "b": 2.5
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    "blackboard": [],
+                    "speed": 1.2,
+                    "turnRate": 300.0,
+                    "eyeHeight": 1.6,
+                    "restartOnEnd": true
+                }
+            }
+        },
+        {
+            "active": true,
+            "name": "Dancer",
+            "parent": -1,
+            "components": {
+                "transform": {
+                    "position": [
+                        -10,
+                        0,
+                        8
+                    ],
+                    "rotation": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                },
+                "mesh": {
+                    "type": "model",
+                    "file": "Models/Mannequin.glb"
+                },
+                "animator": {
+                    "enabled": true,
+                    "clips": [
+                        "Animations/Mannequin/Idle.foxanim",
+                        "Animations/Mannequin/Walk.foxanim",
+                        "Animations/Mannequin/Wave.foxanim",
+                        "Animations/Mannequin/Dance.foxanim"
+                    ],
+                    "startClip": "Idle",
+                    "playOnStart": true,
+                    "previewInEditor": true,
+                    "speed": 1.0,
+                    "fade": 0.25,
+                    "stateMachine": {
+                        "enabled": true,
+                        "entry": "Move",
+                        "states": [
+                            {
+                                "name": "Move",
+                                "clips": [
+                                    {
+                                        "clip": "Idle",
+                                        "threshold": 0.0
+                                    },
+                                    {
+                                        "clip": "Walk",
+                                        "threshold": 1.3
+                                    }
+                                ],
+                                "parameter": "Speed",
+                                "speed": 1.0,
+                                "loop": true,
+                                "matchSpeed": true
+                            }
+                        ],
+                        "transitions": [],
+                        "parameters": [],
+                        "speedParameter": "Speed",
+                        "speedSmoothing": 0.12
+                    }
+                },
+                "behaviorTree": {
+                    "enabled": true,
+                    "root": {
+                        "type": "selector",
+                        "name": "Dancer",
+                        "children": [
+                            {
+                                "type": "sequence",
+                                "name": "Greet the player",
+                                "children": [
+                                    {
+                                        "type": "isNear",
+                                        "entity": "Player",
+                                        "a": 5.0
+                                    },
+                                    {
+                                        "type": "face",
+                                        "entity": "Player",
+                                        "a": 300.0
+                                    },
+                                    {
+                                        "type": "cooldown",
+                                        "a": 6.0,
+                                        "children": [
+                                            {
+                                                "type": "animate",
+                                                "text": "Wave",
+                                                "a": 0.2
+                                            }
+                                        ]
+                                    }
+                                ]
+                            },
+                            {
+                                "type": "sequence",
+                                "name": "Wander and dance",
+                                "children": [
+                                    {
+                                        "type": "wander",
+                                        "a": 4.0
+                                    },
+                                    {
+                                        "type": "randomSelector",
+                                        "children": [
+                                            {
+                                                "type": "sequence",
+                                                "children": [
+                                                    {
+                                                        "type": "chance",
+                                                        "a": 0.5
+                                                    },
+                                                    {
+                                                        "type": "animate",
+                                                        "name": "Dance",
+                                                        "text": "Dance",
+                                                        "a": 0.3
+                                                    }
+                                                ]
+                                            },
+                                            {
+                                                "type": "wait",
+                                                "name": "Rest",
+                                                "a": 2.0,
+                                                "b": 2.0
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    "blackboard": [],
+                    "speed": 1.0,
+                    "turnRate": 240.0,
+                    "eyeHeight": 1.6,
+                    "restartOnEnd": true
+                }
+            }
+        },
+        {
+            "active": true,
+            "name": "Player",
+            "parent": -1,
+            "components": {
+                "transform": {
+                    "position": [
+                        -20,
+                        0,
+                        -3
+                    ],
+                    "rotation": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                },
+                "mesh": {
+                    "type": "model",
+                    "file": "Models/Mannequin.glb"
+                },
+                "animator": {
+                    "enabled": true,
+                    "clips": [
+                        "Animations/Mannequin/Idle.foxanim",
+                        "Animations/Mannequin/Walk.foxanim",
+                        "Animations/Mannequin/Wave.foxanim",
+                        "Animations/Mannequin/Dance.foxanim"
+                    ],
+                    "startClip": "Walk",
+                    "playOnStart": true,
+                    "previewInEditor": true,
+                    "speed": 1.0,
+                    "fade": 0.25
+                },
+                "pathFollower": {
+                    "enabled": true,
+                    "points": [
+                        [
+                            -20,
+                            0,
+                            -3
+                        ],
+                        [
+                            -9,
+                            0,
+                            9
+                        ],
+                        [
+                            6,
+                            0,
+                            14
+                        ],
+                        [
+                            19,
+                            0,
+                            5
+                        ],
+                        [
+                            13,
+                            0,
+                            -13
+                        ],
+                        [
+                            -4,
+                            0,
+                            -17
+                        ]
+                    ],
+                    "closed": true,
+                    "speed": 1.5,
+                    "faceDirection": true,
+                    "forward": "+z",
+                    "bank": 0.0,
+                    "followGround": true,
+                    "height": 0.0
+                }
+            }
+        },
+        {
+            "active": true,
+            "name": "Wall 1",
+            "parent": -1,
+            "components": {
+                "transform": {
+                    "position": [
+                        0,
+                        0.9,
+                        0
+                    ],
+                    "rotation": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                },
+                "mesh": {
+                    "type": "cube",
+                    "enabled": true,
+                    "size": [
+                        2.5,
+                        1.8,
+                        2.5
+                    ],
+                    "material": {
+                        "color": [
+                            0.55,
+                            0.5,
+                            0.45
+                        ],
+                        "roughness": 0.8,
+                        "metallic": 0.0
+                    }
+                },
+                "physics": {
+                    "enabled": true,
+                    "motion": 0,
+                    "shape": 1
+                }
+            }
+        },
+        {
+            "active": true,
+            "name": "Wall 2",
+            "parent": -1,
+            "components": {
+                "transform": {
+                    "position": [
+                        12,
+                        0.9,
+                        -4
+                    ],
+                    "rotation": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                },
+                "mesh": {
+                    "type": "cube",
+                    "enabled": true,
+                    "size": [
+                        1.2,
+                        1.8,
+                        5
+                    ],
+                    "material": {
+                        "color": [
+                            0.55,
+                            0.5,
+                            0.45
+                        ],
+                        "roughness": 0.8,
+                        "metallic": 0.0
+                    }
+                },
+                "physics": {
+                    "enabled": true,
+                    "motion": 0,
+                    "shape": 1
+                }
+            }
+        },
+        {
+            "active": true,
+            "name": "Wall 3",
+            "parent": -1,
+            "components": {
+                "transform": {
+                    "position": [
+                        -13,
+                        0.9,
+                        -8
+                    ],
+                    "rotation": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                },
+                "mesh": {
+                    "type": "cube",
+                    "enabled": true,
+                    "size": [
+                        5,
+                        1.8,
+                        1.2
+                    ],
+                    "material": {
+                        "color": [
+                            0.55,
+                            0.5,
+                            0.45
+                        ],
+                        "roughness": 0.8,
+                        "metallic": 0.0
+                    }
+                },
+                "physics": {
+                    "enabled": true,
+                    "motion": 0,
+                    "shape": 1
+                }
+            }
+        },
+        {
+            "name": "Status",
+            "active": true,
+            "parent": -1,
+            "components": {
+                "transform": {
+                    "position": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "rotation": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                },
+                "text": {
+                    "space": "screen",
+                    "style": "flat",
+                    "text": "",
+                    "size": 26,
+                    "align": 1,
+                    "color": [
+                        1.0,
+                        0.85,
+                        0.5,
+                        0.95
+                    ],
+                    "layout": {
+                        "anchorMin": [
+                            0.5,
+                            0.0
+                        ],
+                        "anchorMax": [
+                            0.5,
+                            0.0
+                        ],
+                        "offset": [
+                            0,
+                            60
+                        ],
+                        "size": [
+                            64.0,
+                            64.0
+                        ],
+                        "pivot": [
+                            0.5,
+                            0.5
+                        ],
+                        "rotation": 0.0,
+                        "scale": [
+                            1.0,
+                            1.0
+                        ],
+                        "layer": 0
+                    }
+                }
+            }
+        },
+        {
+            "active": true,
+            "name": "Title",
+            "parent": -1,
+            "components": {
+                "transform": {
+                    "position": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "rotation": [
+                        0,
+                        0,
+                        0
+                    ],
+                    "scale": [
+                        1,
+                        1,
+                        1
+                    ]
+                },
+                "text": {
+                    "space": "screen",
+                    "style": "flat",
+                    "text": "Behaviour trees: the guard patrols and chases the walking player when it sees it (walls block its view); the villager flees; the dancer greets and dances",
+                    "size": 20,
+                    "align": 1,
+                    "color": [
+                        1,
+                        1,
+                        1,
+                        0.85
+                    ],
+                    "layout": {
+                        "anchorMin": [
+                            0.5,
+                            1.0
+                        ],
+                        "anchorMax": [
+                            0.5,
+                            1.0
+                        ],
+                        "offset": [
+                            0,
+                            -40
+                        ],
+                        "size": [
+                            64.0,
+                            64.0
+                        ],
+                        "pivot": [
+                            0.5,
+                            0.5
+                        ],
+                        "rotation": 0.0,
+                        "scale": [
+                            1.0,
+                            1.0
+                        ],
+                        "layer": 0
+                    }
+                }
+            }
+        }
+    ]
+}

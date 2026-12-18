@@ -251,6 +251,7 @@ namespace Fox {
 				bool showAgentPaths = true;               // Physics > Show Agent Paths: agents' ways in the view
 				void DrawAgentPaths();
 				void DrawFollowerPaths();     // The selected path follower's spline
+				void DrawBehaviorOverlay();   // NPCs' current actions, the selected one's patrol routes
 				void DrawVolumeBounds();
 				void DrawCullingGrid(); // Environment > Culling grid > Show cells: the cells over the ground, those in use filled
 				std::vector<std::function<void()>> deferredCommands; // Menu commands run between frames

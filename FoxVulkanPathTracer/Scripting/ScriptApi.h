@@ -339,6 +339,11 @@ namespace Fox {
 			// below 0 the scene's), 2 the strength now, 3 and 4 the centre now. The screen's view (Screen.View): 5 set it (a: 0
 			// the image, 1 world normals, 2 view normals; below 0 the editor's), 6 the one set (-1: none)
 			float (*ZoomBlurControl)(int32_t action, float a, float b);
+			// The entity's behaviour tree (BehaviorTreeComponent): 0 set blackboard value name, 1 get it, 2 enable (value),
+			// 3 enabled?, 4 restart, 5 is the action called name running?, 6 has it a behaviour tree?
+			float (*BehaviorControl)(uint64_t entity, int32_t action, const char* name, float value);
+			// The action its tree is running now (empty: none); length in bytes
+			int32_t (*GetBehaviorActive)(uint64_t entity, char* buffer, int32_t capacity);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)
@@ -355,6 +360,7 @@ namespace Fox {
 			// A named event of the entity: kind 0, an animation event (name; detail: the clip); kind 1, a cutscene's
 			// event (detail: the cutscene); 2 a cutscene started (name), 3 it ended (detail "skipped" if it was).
 			// Kind 4: the game is in another scene now (name), for the scripts that came along or waited in it.
+			// Kind 5: its behaviour tree reached an Event node (name; detail: the node's detail).
 			// entity 0: every script hears it
 			void (*Event)(uint64_t entity, int32_t kind, const char* name, const char* detail);
 		};

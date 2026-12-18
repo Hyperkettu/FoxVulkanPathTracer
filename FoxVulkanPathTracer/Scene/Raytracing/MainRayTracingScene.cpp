@@ -944,7 +944,7 @@ namespace Fox {
 				// The systems, in order:
 				//   1. transforms        world matrices from the hierarchy (and the gizmos' edits)
 				//   1b. scripts          C# OnStart / OnUpdate (playing)
-				//   1c. path followers   along their splines (playing)
+				//   1c. path followers   along their splines (playing); behaviour trees act (playing)
 				//   2. agents            walk their paths (edit mode: plan them)
 				//   3. physics           fixed steps; dynamic bodies move their entities, kinematic ones follow
 				//   4. render sync       meshes, lights and water placed as their entities are now
@@ -966,6 +966,7 @@ namespace Fox {
 					UpdateScripts(step);
 					graph.UpdateTransforms();
 					UpdatePathFollowers(step);
+					UpdateBehaviorTrees(step);
 					graph.UpdateTransforms();
 				}
 				UpdateNavigation(step);

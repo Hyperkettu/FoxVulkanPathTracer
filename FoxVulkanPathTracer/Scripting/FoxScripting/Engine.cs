@@ -44,6 +44,8 @@ namespace Fox
         public virtual void OnAnimationEvent(string name, string clip) { }
         /// <summary>A cutscene reached one of its script events (sent to this entity, or to every script): the event's name and the cutscene's</summary>
         public virtual void OnCutsceneEvent(string name, string cutscene) { }
+        /// <summary>Its behaviour tree reached an Event node: the node's text and detail ("caught", "alarm")</summary>
+        public virtual void OnBehaviorEvent(string name, string detail) { }
         /// <summary>A cutscene started playing (every script hears it)</summary>
         public virtual void OnCutsceneStart(string cutscene) { }
         /// <summary>A cutscene ended: played to its end, stopped, or skipped by the player</summary>
@@ -255,6 +257,8 @@ namespace Fox
         public Destructible Destructible => new Destructible(this);
         /// <summary>Its Animator: the animation clips its rigged model plays</summary>
         public Animator Animator => new Animator(this);
+        /// <summary>Its behaviour tree: the blackboard values its nodes compare and set, what it is doing</summary>
+        public Behavior Behavior => new Behavior(this);
         /// <summary>Its IK: feet on the ground, looking and aiming at things, goals of its own for hands and chains</summary>
         public IK IK => new IK(this);
         /// <summary>Its Morph: the weights of its model's morph targets (blend shapes)</summary>
@@ -335,6 +339,43 @@ namespace Fox
         public float Strength { get => Control(6); set => Control(7, value); }
         /// <summary>Pieces on its bottom hold (a wall) or the whole box is dynamic (takes effect on play or Repair)</summary>
         public bool Anchored { get => Control(8) != 0.0f; set => Control(9, value ? 1.0f : 0.0f); }
+    }
+
+    /// <summary>
+    /// Its BehaviorTree component: the NPC acts by a tree of nodes (patrol, chase what it sees, flee, wait, animate).
+    /// Scripts read and write the blackboard its nodes compare and set, and hear its Event nodes (OnBehaviorEvent).
+    /// </summary>
+    public sealed unsafe class Behavior
+    {
+        private readonly Entity entity;
+        internal Behavior(Entity entity) { this.entity = entity; }
+        private float Control(int action, string name = null, float value = 0.0f)
+        {
+            fixed (byte* n = Native.Utf8(name ?? "")) return Native.Api->BehaviorControl(entity.Id, action, n, value);
+        }
+        /// <summary>It has a BehaviorTree component</summary>
+        public bool Exists => Control(6) != 0.0f;
+        /// <summary>Its tree runs (off: it stands still)</summary>
+        public bool Enabled { get => Control(3) != 0.0f; set => Control(2, null, value ? 1.0f : 0.0f); }
+        /// <summary>A blackboard value (what Compare nodes look at, SetValue nodes write); 0 if never set</summary>
+        public float Get(string name) => Control(1, name);
+        public void Set(string name, float value) => Control(0, name, value);
+        public bool GetBool(string name) => Get(name) != 0.0f;
+        public void Set(string name, bool value) => Set(name, value ? 1.0f : 0.0f);
+        /// <summary>From the start again, with the blackboard's start values</summary>
+        public void Restart() => Control(4);
+        /// <summary>The action running now (a node's name, or its type: "Patrol", "Chase"); empty: none</summary>
+        public string Active
+        {
+            get
+            {
+                byte* buffer = stackalloc byte[256];
+                int length = Native.Api->GetBehaviorActive(entity.Id, buffer, 256);
+                return length > 0 ? System.Text.Encoding.UTF8.GetString(buffer, Math.Min(length, 255)) : "";
+            }
+        }
+        /// <summary>Is the action of that name running now?</summary>
+        public bool IsDoing(string action) => Control(5, action) != 0.0f;
     }
 
     /// <summary>
