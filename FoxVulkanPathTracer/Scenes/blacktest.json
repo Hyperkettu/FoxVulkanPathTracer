@@ -1,0 +1,261 @@
+{
+  "activeCameraPath": -1,
+  "camera": {
+    "position": [
+      44.33384,
+      -0.24522892,
+      -0.2196607
+    ],
+    "target": [
+      43.52032,
+      -0.6455036,
+      0.2021999
+    ]
+  },
+  "cameraPaths": [],
+  "cutscenes": [],
+  "entities": [
+    {
+      "active": true,
+      "components": {
+        "material": {
+          "enabled": true,
+          "material": "Materials/Testi.foxmat",
+          "parameters": {},
+          "slots": []
+        },
+        "mesh": {
+          "enabled": true,
+          "material": {
+            "attenuationColor": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "attenuationDistance": 0.0,
+            "color": [
+              0.85,
+              0.85,
+              0.85
+            ],
+            "emission": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "emissionMap": "",
+            "emissionStrength": 0.0,
+            "ior": 1.5,
+            "metallic": 0.0,
+            "roughness": 0.0,
+            "transmission": 0.0
+          },
+          "size": [
+            4.0,
+            0.01,
+            4.0
+          ],
+          "tileSize": 1.0,
+          "tiled": false,
+          "type": "plane"
+        },
+        "transform": {
+          "position": [
+            37.673695,
+            -3.72,
+            3.7434063
+          ],
+          "rotation": [
+            0.0,
+            -0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        }
+      },
+      "name": "Plane 1",
+      "parent": -1
+    }
+  ],
+  "environment": {
+    "clouds": {
+      "albedo": 0.98,
+      "anisotropy": 0.7,
+      "bottom": 250.0,
+      "coverage": 0.5,
+      "density": 0.05,
+      "enabled": false,
+      "shadows": true,
+      "size": 700.0,
+      "top": 700.0,
+      "wind": [
+        8.0,
+        0.0,
+        3.0
+      ]
+    },
+    "cullingGrid": {
+      "cellSizeX": 32.0,
+      "cellSizeZ": 32.0,
+      "columns": 16,
+      "enabled": false,
+      "keepOutside": true,
+      "margin": 1,
+      "mode": 0,
+      "originX": -256.0,
+      "originZ": -256.0,
+      "player": "Player",
+      "rows": 16,
+      "show": true,
+      "viewDistance": 300.0
+    },
+    "cursor": {
+      "hotspotX": 0,
+      "hotspotY": 0,
+      "image": "",
+      "scaleWithUI": true,
+      "size": 32.0
+    },
+    "environmentIntensity": 2.09,
+    "environmentMap": "Textures/environment_map.hdr",
+    "fog": {
+      "anisotropy": 0.6,
+      "baseHeight": -3.73,
+      "color": [
+        0.92,
+        0.92,
+        0.92
+      ],
+      "density": 0.02,
+      "enabled": false,
+      "falloff": 0.08
+    },
+    "ground": true,
+    "groundHeight": -3.73,
+    "groundMaterial": {
+      "attenuationColor": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "attenuationDistance": 0.0,
+      "color": [
+        0.07,
+        0.07,
+        0.08
+      ],
+      "emission": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "emissionMap": "",
+      "emissionStrength": 0.0,
+      "ior": 1.5,
+      "metallic": 0.0,
+      "roughness": 0.12,
+      "transmission": 0.0
+    },
+    "image": {
+      "bloom": 0.0,
+      "brightness": 0.0,
+      "contrast": 1.0,
+      "exposure": 0.0,
+      "saturation": 1.0,
+      "toneMapper": "agx",
+      "wireframeColor": [
+        1.0,
+        0.55,
+        0.1
+      ],
+      "zoomBlur": 0.0,
+      "zoomBlurCenterX": 0.5,
+      "zoomBlurCenterY": 0.5
+    },
+    "layers": {
+      "collides": [
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535,
+        65535
+      ],
+      "names": [
+        "Default",
+        "Ground",
+        "Player",
+        "Enemy",
+        "Projectile",
+        "Trigger",
+        "Debris",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        "",
+        ""
+      ]
+    },
+    "terrain": false,
+    "timeOfDay": {
+      "dayLength": 1200.0,
+      "dayOfYear": 100,
+      "enabled": false,
+      "hour": 10.0,
+      "latitude": 45.0,
+      "moonColor": [
+        0.55,
+        0.68,
+        1.0
+      ],
+      "moonIntensity": 0.35,
+      "nightExposure": 1.5,
+      "nightSky": 0.03,
+      "nightTint": [
+        0.35,
+        0.48,
+        1.0
+      ],
+      "north": 0.0,
+      "runInEditor": false,
+      "sun": "Sun",
+      "sunColor": [
+        1.0,
+        0.95,
+        0.88
+      ],
+      "sunIntensity": 18.0,
+      "twilightTint": [
+        1.0,
+        0.62,
+        0.42
+      ]
+    },
+    "ui": {
+      "match": 0.5,
+      "referenceHeight": 1080.0,
+      "referenceWidth": 1920.0
+    },
+    "windDirection": 19.3
+  },
+  "treeAssets": [],
+  "version": 4
+}

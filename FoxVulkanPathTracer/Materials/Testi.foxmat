@@ -1,0 +1,60 @@
+{
+	"links": [
+		{
+			"from": 2,
+			"in": "Material",
+			"out": "Material",
+			"to": 1
+		},
+		{
+			"from": 3,
+			"in": "Base Color",
+			"out": "RGB",
+			"to": 2
+		},
+		{
+			"from": 4,
+			"in": "Specular",
+			"out": "Value",
+			"to": 2
+		}
+	],
+	"nodes": [
+		{
+			"id": 1,
+			"type": "output",
+			"values": {},
+			"x": 420.0,
+			"y": 0.0
+		},
+		{
+			"id": 2,
+			"type": "pbr",
+			"values": {},
+			"x": 80.0,
+			"y": 0.0
+		},
+		{
+			"id": 3,
+			"type": "color",
+			"values": {
+				"Color": [
+					0.0,
+					0.0,
+					0.0,
+					1.0
+				]
+			},
+			"x": -178.66665649414063,
+			"y": 6.000003337860107
+		},
+		{
+			"id": 4,
+			"type": "constant",
+			"values": {},
+			"x": -155.3654327392578,
+			"y": 127.8382568359375
+		}
+	],
+	"version": 1
+}
