@@ -41,19 +41,32 @@ namespace Fox {
 						bindlessTextureDescriptorSet = nullptr;
 						depthTextures.clear();
 						bindlessTextureArray.clear();
+						shrinkableTextures.clear();
 						environmentUBO = nullptr;
 						environmentSamplingTable = nullptr;
 					}
 
-					// Takes ownership and returns the index the shaders use to address the texture.
-					uint32_t AddBindlessTexture(std::unique_ptr<Fox::Graphics::Vulkan::Texture> texture) {
+					// Takes ownership and returns the index the shaders use to address the texture. shrinkable: an image
+					// read from a file or a model, never written afterwards, so it may be halved to fit video memory
+					// (ShrinkTexturesTo); textures written while running (terrain blend maps, canvases) keep their size.
+					uint32_t AddBindlessTexture(std::unique_ptr<Fox::Graphics::Vulkan::Texture> texture, bool shrinkable = false) {
 						if (bindlessTextureArray.size() >= MAX_BINDLESS_TEXTURES) {
 							throw std::runtime_error("Bindless texture array is full - raise TextureManager::MAX_BINDLESS_TEXTURES.");
 						}
 
 						bindlessTextureArray.push_back(std::move(texture));
+						shrinkableTextures.push_back(shrinkable);
 						return static_cast<uint32_t>(bindlessTextureArray.size() - 1);
 					}
+
+					// Video memory the bindless textures take, every mip level counted
+					uint64_t GetBindlessTextureBytes() const;
+
+					// Halves the largest shrinkable textures (each loses its top mip level, copied on the GPU) until all of
+					// them take at most budget bytes, none below SHRINK_MIN texels across. The device must be idle; the
+					// textures' descriptors must be written again afterwards. Returns the indices of the halved ones.
+					std::vector<uint32_t> ShrinkTexturesTo(uint64_t budget);
+					static constexpr uint32_t SHRINK_MIN = 1024;
 
 					// Uploads the current environment settings (map index + intensity) to the GPU.
 					void UpdateEnvironment();
@@ -102,6 +115,7 @@ namespace Fox {
 					std::unordered_map<Fox::Graphics::Managers::Vulkan::DepthTexture, std::unique_ptr<Fox::Graphics::Vulkan::DepthTexture>> depthTextures;
 
 					std::vector<std::unique_ptr<Fox::Graphics::Vulkan::Texture>> bindlessTextureArray;
+					std::vector<bool> shrinkableTextures; // Per bindless texture: see AddBindlessTexture
 
 				};
 			}

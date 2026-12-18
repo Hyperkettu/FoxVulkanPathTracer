@@ -40,6 +40,15 @@ namespace Fox {
 				void CreateGBuffer();
 				void CreateFrameDescriptors();
 				void BindGBuffer();
+				void CreateRenderTargets(); // CreateGBuffer + BindGBuffer, making room when video memory is short
+				bool FitTexturesToMemory(); // Halves the largest textures past their share of video memory
+				// Textures' share of the GPU's memory (FitTexturesToMemory); smaller when the render images do not fit
+				double textureShare = 0.45;
+				static constexpr double MIN_TEXTURE_SHARE = 0.12;
+				static constexpr int64_t MEMORY_MARGIN = 192ll << 20; // Video memory kept free (the driver's budget less in use)
+				// The finest resolution that fitted in video memory at memoryFloorExtent (CreateRenderTargets)
+				RayTracing::UpscalingMode memoryFloor = RayTracing::UpscalingMode::Native;
+				VkExtent2D memoryFloorExtent{};
 				void SelectDenoiser(size_t index);     // The user's pick: tries an unavailable one again
 				void ActivateDenoiser(size_t index);   // Makes it the one whose output is shown
 				size_t AvailableDenoiserFrom(size_t index) const;

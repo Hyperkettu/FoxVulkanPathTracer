@@ -342,6 +342,7 @@ namespace Fox {
 					allocate.allocationSize = requirements.size;
 					allocate.memoryTypeIndex = Fox::Scene::RayTracing::RayTracingScene::FindDeviceLocalMemoryType(physicalDevice, requirements.memoryTypeBits);
 					if (vkAllocateMemory(device, &allocate, nullptr, &image.memory) != VK_SUCCESS) {
+						vkDestroyImage(device, image.image, nullptr);
 						throw std::runtime_error("HybridRasterPass: image memory");
 					}
 					vkBindImageMemory(device, image.image, image.memory, 0);
@@ -388,14 +389,24 @@ namespace Fox {
 					if (size.width == extent.width && size.height == extent.height && visibility.image) {
 						return;
 					}
-					extent = size;
 					DestroyImage(visibility);
 					DestroyImage(depth);
 					DestroyImage(pyramid);
 					const uint32_t levels = static_cast<uint32_t>(std::floor(std::log2(static_cast<float>(std::max(size.width, size.height))))) + 1;
-					visibility = MakeImage(size, VISIBILITY_FORMAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1);
-					depth = MakeImage(size, DEPTH_FORMAT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, 1);
-					pyramid = MakeImage(size, PYRAMID_FORMAT, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, levels);
+					try {
+						visibility = MakeImage(size, VISIBILITY_FORMAT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_STORAGE_BIT, VK_IMAGE_ASPECT_COLOR_BIT, 1);
+						depth = MakeImage(size, DEPTH_FORMAT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT, 1);
+						pyramid = MakeImage(size, PYRAMID_FORMAT, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, levels);
+					}
+					catch (...) {
+						// None of them, so the next Resize makes all three (not short of memory, it would skip the rest)
+						DestroyImage(visibility);
+						DestroyImage(depth);
+						DestroyImage(pyramid);
+						extent = {};
+						throw;
+					}
+					extent = size;
 
 					// Every image stays in the general layout: the passes only order their accesses with memory barriers
 					CommandList commandList(device, commandPool);

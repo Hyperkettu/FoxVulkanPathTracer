@@ -95,7 +95,7 @@ namespace Fox {
                         auto texture = Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromPixelData(device, physicalDevice, commandPool->Get(), graphicsQueue,
                             tex.pixelData.data(), static_cast<uint32_t>(tex.width), static_cast<uint32_t>(tex.height),
                             tex.srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, static_cast<uint32_t>(tex.componentCount));
-                        textureMap[textureSlot++] = static_cast<int>(Fox::Graphics::Managers::Vulkan::TextureManager::Get().AddBindlessTexture(std::move(texture)));
+                        textureMap[textureSlot++] = static_cast<int>(Fox::Graphics::Managers::Vulkan::TextureManager::Get().AddBindlessTexture(std::move(texture), true));
                     }
 
                     // Lights first: materials refer to them by index, and unsupported lights are dropped.

@@ -716,8 +716,17 @@ namespace Fox {
 				if (!upscalingModeChosenByUser) {
 					upscalingMode = CurrentSettings().upscaling;
 				}
+				// Short of video memory at this display size (CreateRenderTargets): no finer than what fitted
+				const VkExtent2D display = ImageExtent();
+				if (display.width != memoryFloorExtent.width || display.height != memoryFloorExtent.height) {
+					memoryFloor = RayTracing::UpscalingMode::Native;
+				}
+				if (static_cast<int>(upscalingMode) < static_cast<int>(memoryFloor)) {
+					upscalingMode = memoryFloor;
+				}
 
-				gbuffer = std::make_unique<RayTracing::GBuffer>(deviceContext, RayTracing::RenderExtentFor(ImageExtent(), upscalingMode));
+				gbuffer = nullptr; // Its memory first, for the new one
+				gbuffer = std::make_unique<RayTracing::GBuffer>(deviceContext, RayTracing::RenderExtentFor(display, upscalingMode));
 				ResetHistory();
 			}
 
@@ -819,8 +828,7 @@ namespace Fox {
 				const PresetSettings settings = CurrentSettings();
 				ApplyPresetSettings(settings);
 				vkDeviceWaitIdle(device); // The G-buffer and the denoisers' images are about to be replaced
-				CreateGBuffer();
-				BindGBuffer();
+				CreateRenderTargets();
 				std::cout << (batteryMode ? "On battery: lighter rendering" : "Battery mode off: the preset's rendering again") << " ("
 					<< gbuffer->extent.width << "x" << gbuffer->extent.height << " -> " << ImageExtent().width << "x" << ImageExtent().height << ")\n";
 			}
@@ -836,8 +844,7 @@ namespace Fox {
 				ApplyPresetSettings(settings);
 				if (settings.upscaling != before.upscaling && !upscalingModeChosenByUser) {
 					vkDeviceWaitIdle(device); // The G-buffer and the denoisers' images are about to be replaced
-					CreateGBuffer();
-					BindGBuffer();
+					CreateRenderTargets();
 				}
 				std::cout << "Lighter when hot: step " << hotLevel << " of " << HOT_LEVELS << " (" << settings.bounces << " bounces, "
 					<< gbuffer->extent.width << "x" << gbuffer->extent.height << ", " << settings.frameCap << " fps at most)\n";
@@ -1042,8 +1049,7 @@ if (!gbuffer) {
 				upscalingMode = mode;
 				upscalingModeChosenByUser = true;
 
-				CreateGBuffer();
-				BindGBuffer();
+				CreateRenderTargets();
 
 				std::cout << "Upscaling: " << RayTracing::UpscalingModeName(upscalingMode) << " (" << gbuffer->extent.width << "x" << gbuffer->extent.height
 					<< " -> " << capabilities.currentExtent.width << "x" << capabilities.currentExtent.height << ")\n";
@@ -1811,8 +1817,7 @@ if (!gbuffer) {
 				Managers::TextureManager::Get().Resize(extent);
 				CreateSwapchain();
 
-				CreateGBuffer();
-				BindGBuffer();
+				CreateRenderTargets();
 
 				auto& camera = Managers::SceneManager::Get().GetCurrentScene()->GetMainCamera();
 				camera->SetAspectRatio(static_cast<float>(extent.width) / static_cast<float>(extent.height));
@@ -2068,7 +2073,91 @@ if (!gbuffer) {
 				}
 			}
 
+			bool VulkanRHI::FitTexturesToMemory() {
+				// Textures loaded from files and models get a share of the GPU's own memory; past it the largest are halved
+				// (each loses its sharpest mip level), so the render images, DLSS and the scene's structures still fit.
+				// Uncompressed textures fill memory fast (a 4096 x 4096 one is 85 MiB), and once it is full the driver
+				// pages to system memory (every frame many times slower) or refuses what the renderer needs
+				if (gpuMemory == 0) {
+					return false;
+				}
+				auto& textureManager = Managers::TextureManager::Get();
+				const uint64_t before = textureManager.GetBindlessTextureBytes();
+				const uint64_t budget = static_cast<uint64_t>(static_cast<double>(gpuMemory) * textureShare);
+				if (before <= budget) {
+					return false;
+				}
+				const std::vector<uint32_t> halved = textureManager.ShrinkTexturesTo(budget);
+				for (uint32_t index : halved) {
+					// The editor's thumbnail of it shows the old image
+					if (auto it = imguiTextures.find(static_cast<int>(index)); it != imguiTextures.end()) {
+						ImGui_ImplVulkan_RemoveTexture(it->second);
+						imguiTextures.erase(it);
+					}
+				}
+				if (!halved.empty()) {
+					std::cout << "Textures: " << (before >> 20) << " MiB, more than their share of video memory (" << (budget >> 20) << " of "
+						<< (gpuMemory >> 20) << " MiB): " << halved.size() << " of the largest halved, now " << (textureManager.GetBindlessTextureBytes() >> 20) << " MiB\n";
+				}
+				return !halved.empty();
+			}
+
+			void VulkanRHI::CreateRenderTargets() {
+				// The render images at this resolution, and the denoisers' and the hybrid pass's. Short of video memory,
+				// textures give some back first (their share shrinks, down to a quarter), then the resolution steps down:
+				// the renderer carries on instead of stopping
+				for (;;) {
+					std::string failure;
+					try {
+						CreateGBuffer();
+						BindGBuffer();
+					}
+					catch (const std::exception& e) {
+						failure = e.what();
+					}
+					// The chosen denoiser refused (DLSS, often for lack of memory): worth giving it room too
+					const bool chosenMissing = failure.empty() && chosenDenoiser < denoiserUnavailable.size() && denoiserUnavailable[chosenDenoiser];
+					// Everything made, but past what the driver gives this program: it pages to system memory (Windows
+					// lets that happen), and every frame takes many times as long
+					const int64_t free = raytracingScene && raytracingScene->videoMemoryFree ? raytracingScene->videoMemoryFree() : -1;
+					const bool overcommitted = failure.empty() && free >= 0 && free < MEMORY_MARGIN;
+					if (overcommitted) {
+						failure = "only " + std::to_string(free >> 20) + " MiB of video memory left";
+					}
+					if (failure.empty() && !chosenMissing) {
+						return;
+					}
+
+					vkDeviceWaitIdle(device);
+					if (textureShare > MIN_TEXTURE_SHARE) {
+						textureShare = std::max(textureShare * 0.75, MIN_TEXTURE_SHARE);
+						if (FitTexturesToMemory()) {
+							std::cout << (failure.empty() ? std::string(denoisers[chosenDenoiser]->GetName()) + " could not start" : failure)
+								<< ": textures made smaller to make room\n";
+							RefreshTextureDescriptors();
+							continue;
+						}
+					}
+					if (failure.empty()) {
+						return; // Another denoiser stands in; the chosen one is tried again later
+					}
+					if (overcommitted && upscalingMode == RayTracing::UpscalingMode::UltraPerformance) {
+						std::cout << "Video memory is overcommitted (" << failure << "): rendering may be slow\n";
+						return;
+					}
+					if (upscalingMode != RayTracing::UpscalingMode::UltraPerformance) {
+						memoryFloor = static_cast<RayTracing::UpscalingMode>(static_cast<int>(upscalingMode) + 1);
+						memoryFloorExtent = ImageExtent();
+						std::cout << "Not enough video memory to render at " << RayTracing::UpscalingModeName(upscalingMode) << " (" << failure
+							<< "): rendering at " << RayTracing::UpscalingModeName(memoryFloor) << " instead\n";
+						continue;
+					}
+					throw std::runtime_error(failure);
+				}
+			}
+
 			void VulkanRHI::RefreshTextureDescriptors() {
+				FitTexturesToMemory();
 				auto& textureManager = Managers::TextureManager::Get();
 				auto& set = textureManager.bindlessTextureDescriptorSet;
 				const auto& textures = textureManager.GetBindlessTextureArray();
