@@ -25,10 +25,13 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
 * **Physically Based Shading** Layered glTF metallic-roughness BSDF: GGX microfacet specular (visible-normal importance sampling,
   height-correlated Smith, multiple-scattering energy compensation) over an energy-conserving diffuse layer, plus thin glass.
   Supports base colour, metallic-roughness, normal, occlusion (also packed with metallic-roughness as one ORM image) and emissive textures and `KHR_texture_transform`, scrolling
-  textures (a material's `"uvScroll": [u, v]` extra, UV per second: flowing water, lava), `KHR_materials_transmission`, `KHR_materials_specular`, `KHR_materials_emissive_strength`, `KHR_materials_ior`,
+  textures (a material's `"uvScroll": [u, v]` extra, UV per second: flowing water, lava; with `"uvFlow": seconds` as well
+  they stream without ever jumping: two copies of the colour and emission, half that apart, each slides for that long and
+  crossfades with the other, and is exactly in place in the middle of its slide), `KHR_materials_transmission`, `KHR_materials_specular`, `KHR_materials_emissive_strength`, `KHR_materials_ior`,
   `KHR_materials_volume`, and `alphaMode`: `MASK` cuts holes where the base colour's alpha is under `alphaCutoff` (leaves, cut-out wisps), and `BLEND`
   is soft (each point is there with the probability of its alpha, so layers blend in any order). Masked and scrolling together they make animated
-  effects in a model itself. Hyperfox's portal door has a vortex made of layers turning at their own pace.
+  effects in a model itself. Hyperfox's portal door has a vortex (built by its `Tools/make_portal_door_vortex.py`): its
+  painting mapped by angle and log radius, so flowing streams it spiralling into the depth, with sparkles and a still rim.
 * **Texture filtering** Textures load with full mip chains (made on the GPU) and are filtered anisotropically. Each ray
   carries a ray cone: a camera ray widens by a pixel's angle, rough bounces widen it further, and where it hits, its
   footprint on the surface becomes the UV gradients of the texture samples (triplanar terrain layers included). Distant

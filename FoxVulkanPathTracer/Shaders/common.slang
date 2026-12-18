@@ -129,6 +129,10 @@ struct Material
 
     float2 uvOffset;          // Scrolling textures: where uvScroll has slid them by now (set every frame)
     float2 uvScroll;          // Texture repeats per second (read on the CPU)
+
+    float2 uvFlowOffset;      // Flowing textures: the second copy's slide (the first's is uvOffset)
+    float uvFlowBlend;        // The second copy's weight; 0: not flowing
+    float uvFlowPeriod;       // Seconds each copy slides for (read on the CPU)
 };
 
 // Mirrors Fox::Graphics::Vulkan::Vertex (Vertex.h)
@@ -214,6 +218,12 @@ float2 TransformUV(float2 uv, Material material)
     }
 
     return uv + material.uvOffset;
+}
+
+// Flowing textures: where the second copy is, for a UV TransformUV gave
+float2 FlowUV(float2 transformedUV, Material material)
+{
+    return transformedUV - material.uvOffset + material.uvFlowOffset;
 }
 
 

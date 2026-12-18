@@ -1165,6 +1165,9 @@ namespace Fox {
                                 const auto& scroll = mat.extras.Get("uvScroll");
                                 currentMaterial.uvScroll[0] = static_cast<float>(scroll.Get(0).GetNumberAsDouble());
                                 currentMaterial.uvScroll[1] = static_cast<float>(scroll.Get(1).GetNumberAsDouble());
+                                if (mat.extras.Has("uvFlow") && mat.extras.Get("uvFlow").IsNumber()) {
+                                    currentMaterial.uvFlowPeriod = std::max(static_cast<float>(mat.extras.Get("uvFlow").GetNumberAsDouble()), 0.0f);
+                                }
                             }
                         }
 

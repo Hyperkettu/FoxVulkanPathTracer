@@ -2692,9 +2692,23 @@ namespace Fox {
                         if (!material.IsScrolling() && material.uvOffset[0] == 0.0f && material.uvOffset[1] == 0.0f) {
                             continue;
                         }
-                        for (int axis = 0; axis < 2; axis++) {
-                            const double slid = seconds * material.uvScroll[axis];
-                            material.uvOffset[axis] = static_cast<float>(slid - std::floor(slid));
+                        if (material.IsFlowing()) {
+                            // Two copies, half a period apart: each in place (offset 0) in the middle of its slide, and
+                            // faded out when it starts over
+                            const double period = material.uvFlowPeriod;
+                            const double first = seconds / period - std::floor(seconds / period);
+                            const double second = first + 0.5 - std::floor(first + 0.5);
+                            for (int axis = 0; axis < 2; axis++) {
+                                material.uvOffset[axis] = static_cast<float>(material.uvScroll[axis] * period * (first - 0.5));
+                                material.uvFlowOffset[axis] = static_cast<float>(material.uvScroll[axis] * period * (second - 0.5));
+                            }
+                            material.uvFlowBlend = std::max(static_cast<float>(std::abs(2.0 * first - 1.0)), 1e-6f);
+                        }
+                        else {
+                            for (int axis = 0; axis < 2; axis++) {
+                                const double slid = seconds * material.uvScroll[axis];
+                                material.uvOffset[axis] = static_cast<float>(slid - std::floor(slid));
+                            }
                         }
                         if (std::find(dirtyMaterials.begin(), dirtyMaterials.end(), index) == dirtyMaterials.end()) {
                             dirtyMaterials.push_back(index);

@@ -177,7 +177,11 @@ float3 TriangleEmission(Light light, float b1, float b2)
     if (material.emissiveTexture >= 0)
     {
         float2 uv = float2(light.u0, light.v0) * (1.0f - b1 - b2) + float2(light.u1, light.v1) * b1 + float2(light.u2, light.v2) * b2;
-        emission *= SampleTexture(material.emissiveTexture, TransformUV(uv, material)).rgb;
+        float2 transformed = TransformUV(uv, material);
+        float3 texel = SampleTexture(material.emissiveTexture, transformed).rgb;
+        if (material.uvFlowBlend > 0.0f)
+            texel = lerp(texel, SampleTexture(material.emissiveTexture, FlowUV(transformed, material)).rgb, material.uvFlowBlend);
+        emission *= texel;
     }
     return emission;
 }

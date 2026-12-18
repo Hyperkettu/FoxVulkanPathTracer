@@ -164,6 +164,7 @@ namespace Fox {
                         // Scrolled in tiled UV, like the offset it gives
                         mat.uvScroll[0] = source.uvScroll[0] * source.uvScale[0];
                         mat.uvScroll[1] = source.uvScroll[1] * source.uvScale[1];
+                        mat.uvFlowPeriod = source.uvFlowPeriod;
                         mat.alphaCutoff = source.alphaCutoff;
 
                         mat.lightIndex = lightMap[source.lightIndex];

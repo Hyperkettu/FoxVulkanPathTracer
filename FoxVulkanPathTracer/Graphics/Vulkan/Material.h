@@ -65,6 +65,16 @@ namespace Fox {
 				float uvScroll[2] = { 0.0f, 0.0f };
 				bool IsScrolling() const { return uvScroll[0] != 0.0f || uvScroll[1] != 0.0f; }
 
+				// Flowing textures (uvFlowPeriod > 0, with uvScroll): a stream that never jumps. Two copies of the colour
+				// and emission, half a period apart, each slides by uvScroll for uvFlowPeriod seconds and fades out before
+				// it starts over. In the middle of its slide a copy is exactly in place, alone. With polar UVs (u round,
+				// v by log radius) this streams into the depth of a vortex. The scene sets the copies every frame:
+				// uvOffset is the first's slide, uvFlowOffset the second's, uvFlowBlend the second's weight.
+				float uvFlowOffset[2] = { 0.0f, 0.0f };
+				float uvFlowBlend = 0.0f;
+				float uvFlowPeriod = 0.0f;
+				bool IsFlowing() const { return uvFlowPeriod > 0.0f && IsScrolling(); }
+
 				// Negative: soft (smoke, flames), each point there with the probability of its alpha (Shaders/common.slang)
 				bool IsAlphaTested() const { return alphaCutoff != 0.0f; }
 				bool IsAlphaSoft() const { return alphaCutoff < 0.0f; }
@@ -72,7 +82,7 @@ namespace Fox {
 				bool IsThinGlass() const { return transmission > 0.5f && ior <= 0.0f; }
 			};
 
-			static_assert(sizeof(Material) == 128, "Material layout must match common.slang");
+			static_assert(sizeof(Material) == 144, "Material layout must match common.slang");
 		}
 	}
 }

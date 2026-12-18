@@ -140,7 +140,10 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         baseColor = material.baseColor.rgb;
         if (material.baseColorTexture >= 0)
         {
-            baseColor *= SampleTextureGrad(material.baseColorTexture, uv, gradAcross, gradAlong).rgb;
+            float3 texel = SampleTextureGrad(material.baseColorTexture, uv, gradAcross, gradAlong).rgb;
+            if (material.uvFlowBlend > 0.0f)
+                texel = lerp(texel, SampleTextureGrad(material.baseColorTexture, FlowUV(uv, material), gradAcross, gradAlong).rgb, material.uvFlowBlend);
+            baseColor *= texel;
         }
 
         roughness = material.roughness;
@@ -163,7 +166,10 @@ void DescribeSurface(inout HitPayload payload, uint submeshIndex, uint primitive
         emission = material.emissive;
         if (material.emissiveTexture >= 0)
         {
-            emission *= SampleTextureGrad(material.emissiveTexture, uv, gradAcross, gradAlong).rgb;
+            float3 texel = SampleTextureGrad(material.emissiveTexture, uv, gradAcross, gradAlong).rgb;
+            if (material.uvFlowBlend > 0.0f)
+                texel = lerp(texel, SampleTextureGrad(material.emissiveTexture, FlowUV(uv, material), gradAcross, gradAlong).rgb, material.uvFlowBlend);
+            emission *= texel;
         }
 
         // Particles: each its own brightness and heat
