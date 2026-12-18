@@ -155,8 +155,11 @@ namespace Fox {
 						return false;
 					}
 					const json& ref = args[key];
-					if (ref.is_number_integer() || (ref.is_string() && !ref.get<std::string>().empty()
-						&& std::all_of(ref.get<std::string>().begin(), ref.get<std::string>().end(), ::isdigit))) {
+					// All digits: an id. One string to look through (get<std::string>() makes a new copy each call, so its
+					// begin and end must come from the same one)
+					const std::string* text = ref.is_string() ? &ref.get_ref<const std::string&>() : nullptr;
+					if (ref.is_number_integer() || (text && !text->empty()
+						&& std::all_of(text->begin(), text->end(), [](char c) { return c >= '0' && c <= '9'; }))) {
 						const uint64_t id = ref.is_number_integer() ? ref.get<uint64_t>() : std::stoull(ref.get<std::string>());
 						entity = EntityOfId(id);
 						if (!graph.IsValid(entity)) {
@@ -1629,7 +1632,8 @@ namespace Fox {
 						auto nodeOf = [&](const json& ref, int& id) {
 							if (ref.is_number_integer()) id = ref.get<int>();
 							else if (ref.is_string() && labels.count(ref.get<std::string>())) id = labels[ref.get<std::string>()];
-							else if (ref.is_string() && !ref.get<std::string>().empty() && std::all_of(ref.get<std::string>().begin(), ref.get<std::string>().end(), ::isdigit)) id = std::stoi(ref.get<std::string>());
+							else if (ref.is_string() && !ref.get_ref<const std::string&>().empty() && std::all_of(ref.get_ref<const std::string&>().begin(),
+								ref.get_ref<const std::string&>().end(), [](char c) { return c >= '0' && c <= '9'; })) id = std::stoi(ref.get<std::string>());
 							else return false;
 							return graph.Find(id) != nullptr;
 						};
