@@ -26,7 +26,9 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   height-correlated Smith, multiple-scattering energy compensation) over an energy-conserving diffuse layer, plus thin glass.
   Supports base colour, metallic-roughness, normal, occlusion (also packed with metallic-roughness as one ORM image) and emissive textures and `KHR_texture_transform`, scrolling
   textures (a material's `"uvScroll": [u, v]` extra, UV per second: flowing water, lava), `KHR_materials_transmission`, `KHR_materials_specular`, `KHR_materials_emissive_strength`, `KHR_materials_ior`,
-  `KHR_materials_volume`.
+  `KHR_materials_volume`, and `alphaMode`: `MASK` cuts holes where the base colour's alpha is under `alphaCutoff` (leaves, cut-out wisps), and `BLEND`
+  is soft (each point is there with the probability of its alpha, so layers blend in any order). Masked and scrolling together they make animated
+  effects in a model itself. Hyperfox's portal door has a vortex made of layers turning at their own pace.
 * **Texture filtering** Textures load with full mip chains (made on the GPU) and are filtered anisotropically. Each ray
   carries a ray cone: a camera ray widens by a pixel's angle, rough bounces widen it further, and where it hits, its
   footprint on the surface becomes the UV gradients of the texture samples (triplanar terrain layers included). Distant
@@ -255,6 +257,16 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   * **Budget:** up to 98,304 top-level instances for all clutter; the top-level structure now holds 131,072.
   * **Saved:** with the scene, as `"clutter"` in the entity's components.
   * **Measured** in my_yard (laptop on battery): a 40 × 40 m grass patch at 6 tufts per m² (9,600 copies, about 1 M triangles traced) made the top-level build go from 0.2 to 0.7 ms. The trace time did not measurably change.
+* **Behaviour trees (NPCs that act)** Add a **Behavior tree** component to any entity. While the game plays it acts by a tree of nodes, ticked every frame.
+  * **Composites:** Sequence (carries on where it was), Selector (checks its earlier children every frame, so a higher-priority branch interrupts a running one), Parallel, Random selector.
+  * **Decorators:** Inverter, Succeeder, Repeat, Repeat until fail, Cooldown, Time limit.
+  * **Conditions:** Is near, Can see (range, field of view, and nothing solid in between while physics runs), Compare a blackboard value, Chance.
+  * **Actions:** Wait, Move to (a point, an entity or a stored position), Patrol, Wander, Chase, Flee, Face, Animate (resumes the Animator's state machine afterwards), Animator parameter, Set value, Event, Log, Stop.
+  * **Moving:** with a Nav Agent it walks planned paths around obstacles; without one, straight over the ground at the tree's speed and turn rate.
+  * **Editor:** right-click a node to add children, wrap it, move, duplicate or delete it, and edit the selected node below. **Start from...** offers Guard, Wanderer and Coward trees. While playing, nodes are coloured by their last answer, and the viewport shows what each NPC is doing over its head. The selected NPC's patrol routes are drawn too.
+  * **Shared trees:** **Save to file** writes `BehaviorTrees/*.bt.json`, which any number of NPCs can use.
+  * **Scripts:** `Entity.Behavior` gets and sets blackboard values, reads `Active` and `IsDoing(name)`, and can enable or `Restart` the tree. Event nodes call `OnBehaviorEvent(name, detail)` on the entity's scripts.
+  * **Saved:** as `"behaviorTree"` in the entity's components. **Test scene:** `Scenes/behavior_test.json`, with a guard that patrols, chases the walking player when it sees it and searches where it lost it; a villager that flees; and a dancer that greets the player and dances. `Scripts/BehaviorStatus.cs` shows what they do.
 * **Flocks (birds, fish, herds following a leader)** **Create > Flock (birds)** makes a leader flying a loop, or add a **Flock** component to any entity.
   * **Members:** copies of a generated low-poly bird (colour, wingbeats) or of any glTF model (front +Z, up +Y), with a count, seed and scale range.
   * **Flocking:** the members steer as boids. Separation pushes them apart within their personal space, alignment turns them to their neighbours' heading, and cohesion draws them together. Neighbours are found on a grid, and the steering runs in parallel.
@@ -316,7 +328,9 @@ git clone --depth 1 --branch v310.9.16 https://github.com/NVIDIA/DLSS.git ThirdP
 
 The SDK is not part of this repository (it is listed in `.gitignore`) and is covered by NVIDIA's own license (`ThirdParty/DLSS/LICENSE.txt`).
 The build copies `nvngx_dlssd.dll` next to the executable. At runtime it needs an RTX GPU and a current driver;
-if DLSS is unavailable the renderer says so on the console and starts with SVGF instead.
+if DLSS is unavailable the renderer says so on the console and starts with SVGF instead. If the driver refuses DLSS
+at one resolution only (it can, when video memory runs short), SVGF stands in until the resolution or upscaling
+changes, or DLSS is picked again from **Render > Denoiser**: then DLSS is tried again and comes back if it works.
 
 ### Splash screen
 

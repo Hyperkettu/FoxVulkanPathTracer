@@ -274,6 +274,7 @@ namespace Fox {
 					profiler = nullptr;
 					renderFinishedSemaphores.clear();
 					denoisers.clear();
+					denoiserUnavailable.clear();
 					hybrid = nullptr; // Its images, buffers and pipelines, while the device is still there
 					gbuffer = nullptr;
 					swapchain = nullptr;
@@ -1120,31 +1121,66 @@ if (!gbuffer) {
 					set->Update();
 				}
 
-				// A denoiser that cannot work at this size (DLSS: its feature is made here, and an old driver refuses it)
-				// leaves the list; the others carry on, so the renderer still starts
-				const RayTracing::OutputSettings output{ ImageExtent(), upscalingMode };
-				for (size_t i = 0; i < denoisers.size();) {
-					try {
-						denoisers[i]->Resize(*gbuffer, output);
-						i++;
-					}
-					catch (const std::exception& e) {
-						std::cout << denoisers[i]->GetName() << " is not available: " << e.what() << "\n";
-						if (denoisers.size() == 1) {
-							throw; // Nothing left to show the image with
-						}
-						denoisers.erase(denoisers.begin() + static_cast<std::ptrdiff_t>(i));
-						if (activeDenoiser > i || activeDenoiser >= denoisers.size()) {
-							activeDenoiser = activeDenoiser > 0 ? activeDenoiser - 1 : 0;
-						}
-					}
+				// A denoiser that cannot work at this size (DLSS: its feature is made here, and the driver can refuse it,
+				// an old driver always, a short-of-memory one now and then) stays in the list but stands aside: another
+				// one shows the image, and it is tried again at the next resize or when picked again
+				denoiserUnavailable.assign(denoisers.size(), false);
+				size_t working = 0;
+				for (size_t i = 0; i < denoisers.size(); i++) {
+					working += TryResizeDenoiser(i) ? 1 : 0;
+				}
+				if (working == 0) {
+					throw std::runtime_error("No denoiser can work at this resolution");
 				}
 
 				denoisersSized = true;
-				SelectDenoiser(activeDenoiser);
+				const size_t active = AvailableDenoiserFrom(chosenDenoiser);
+				if (active != chosenDenoiser) {
+					std::cout << denoisers[active]->GetName() << " stands in for " << denoisers[chosenDenoiser]->GetName()
+						<< " (it is tried again when the resolution or upscaling changes, or when it is picked)\n";
+				}
+				ActivateDenoiser(active);
+			}
+
+			bool VulkanRHI::TryResizeDenoiser(size_t index) {
+				try {
+					denoisers[index]->Resize(*gbuffer, RayTracing::OutputSettings{ ImageExtent(), upscalingMode });
+					denoiserUnavailable[index] = false;
+					return true;
+				}
+				catch (const std::exception& e) {
+					std::cout << denoisers[index]->GetName() << " is not available at " << gbuffer->extent.width << "x" << gbuffer->extent.height
+						<< " -> " << ImageExtent().width << "x" << ImageExtent().height << ": " << e.what() << "\n";
+					denoiserUnavailable[index] = true;
+					return false;
+				}
+			}
+
+			size_t VulkanRHI::AvailableDenoiserFrom(size_t index) const {
+				for (size_t step = 0; step < denoisers.size(); step++) {
+					const size_t i = (index + step) % denoisers.size();
+					if (i >= denoiserUnavailable.size() || !denoiserUnavailable[i]) {
+						return i;
+					}
+				}
+				return index % denoisers.size();
 			}
 
 			void VulkanRHI::SelectDenoiser(size_t index) {
+				chosenDenoiser = index % denoisers.size();
+				if (!denoisersSized) {
+					return; // Start-up: BindGBuffer activates it once the denoisers have their images
+				}
+				if (chosenDenoiser < denoiserUnavailable.size() && denoiserUnavailable[chosenDenoiser]) {
+					vkDeviceWaitIdle(device); // Its images are about to be made again
+					if (TryResizeDenoiser(chosenDenoiser)) {
+						std::cout << denoisers[chosenDenoiser]->GetName() << " is available again\n";
+					}
+				}
+				ActivateDenoiser(AvailableDenoiserFrom(chosenDenoiser));
+			}
+
+			void VulkanRHI::ActivateDenoiser(size_t index) {
 				// The tone mapping descriptor set is about to change, no frame may still be using it
 				vkDeviceWaitIdle(device);
 

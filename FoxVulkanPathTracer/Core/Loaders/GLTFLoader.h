@@ -80,6 +80,9 @@ namespace Fox {
                     float uvRotation = 0.0f;
                     // The material's extras: "uvScroll": [u, v], UV per second (scrolling textures)
                     float uvScroll[2] = { 0.0f, 0.0f };
+                    // alphaMode: MASK holes where base colour alpha < alphaCutoff; BLEND soft (negative: stochastic,
+                    // see Material::alphaCutoff); OPAQUE 0
+                    float alphaCutoff = 0.0f;
 
                     int lightIndex = -1; // Index into the light list if this surface is also sampled as a light
                 };

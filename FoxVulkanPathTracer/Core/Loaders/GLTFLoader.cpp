@@ -1150,6 +1150,15 @@ namespace Fox {
                                 }
                             }
 
+                            // Alpha: MASK (leaves, cut-outs) tested against alphaCutoff; BLEND (glows, wisps, smoke) soft: each
+                            // point there with the probability of its alpha, so layers of it blend in any order
+                            if (mat.alphaMode == "MASK") {
+                                currentMaterial.alphaCutoff = std::clamp(static_cast<float>(mat.alphaCutoff), 0.01f, 1.0f);
+                            }
+                            else if (mat.alphaMode == "BLEND") {
+                                currentMaterial.alphaCutoff = -0.05f;
+                            }
+
                             // Scrolling textures: "uvScroll": [u, v] in the material's extras (Blender: a custom property)
                             if (mat.extras.IsObject() && mat.extras.Has("uvScroll") && mat.extras.Get("uvScroll").IsArray()
                                 && mat.extras.Get("uvScroll").ArrayLen() == 2) {

@@ -231,6 +231,16 @@ namespace Fox {
 
 					commandList.End().SubmitAndWait(context.graphicsQueue);
 
+					if (NVSDK_NGX_FAILED(result)) {
+						// Not usable at this size: give its memory back to the denoiser that stands in (Resize tries again)
+						feature = nullptr;
+						normalRoughness.reset();
+						depth.reset();
+						motion.reset();
+						specularHitDistance.reset();
+						output.reset();
+					}
+
 					// The capability query can pass and the feature still be refused: this DLSS is newer than the driver
 					if (result == NVSDK_NGX_Result_FAIL_OutOfDate) {
 						throw std::runtime_error("the NVIDIA driver is too old for this DLSS version (update the driver)");

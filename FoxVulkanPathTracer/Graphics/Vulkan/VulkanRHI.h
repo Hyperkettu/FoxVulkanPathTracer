@@ -40,7 +40,10 @@ namespace Fox {
 				void CreateGBuffer();
 				void CreateFrameDescriptors();
 				void BindGBuffer();
-				void SelectDenoiser(size_t index);
+				void SelectDenoiser(size_t index);     // The user's pick: tries an unavailable one again
+				void ActivateDenoiser(size_t index);   // Makes it the one whose output is shown
+				size_t AvailableDenoiserFrom(size_t index) const;
+				bool TryResizeDenoiser(size_t index);
 				void SetUpscalingMode(RayTracing::UpscalingMode mode);
 				void UpdateWindowTitle(float deltaTime);
 
@@ -105,6 +108,10 @@ namespace Fox {
 				std::unique_ptr<RayTracing::GBuffer> gbuffer;
 				std::vector<std::unique_ptr<RayTracing::Denoiser>> denoisers;
 				size_t activeDenoiser = 0;
+				// The one the user picked. While it cannot work (DLSS: the driver refused its feature at this size, often
+				// short of video memory) another stands in, and it is tried again at the next resize or when picked again
+				size_t chosenDenoiser = 0;
+				std::vector<bool> denoiserUnavailable;
 
 				// Render presets: how hard the path tracer works. Auto picks Balanced on laptop and mid-range GPUs,
 				// Quality on the rest. Saved to Settings/Render.json.
