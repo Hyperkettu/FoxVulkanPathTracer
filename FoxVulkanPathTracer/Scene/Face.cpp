@@ -32,6 +32,11 @@ namespace Fox {
 						{ "browsUp", { "browsup", "browup", "browinnerup", "browouterupleft", "browouterupright" } },
 						{ "browsAngry", { "browsangry", "browsdown", "browdown", "browdownleft", "browdownright" } },
 						{ "blink", { "blinkl", "blinkr", "blinkleft", "blinkright", "eyeblinkleft", "eyeblinkright", "blink", "eyesclosed" } },
+						// The eyes to its own left: ARKit's left eye looks out, its right eye in
+						{ "eyesLeft", { "eyesleft", "lookleft", "eyelookoutleft", "eyelookinright" } },
+						{ "eyesRight", { "eyesright", "lookright", "eyelookoutright", "eyelookinleft" } },
+						{ "eyesUp", { "eyesup", "lookup", "eyelookupleft", "eyelookupright" } },
+						{ "eyesDown", { "eyesdown", "lookdown", "eyelookdownleft", "eyelookdownright" } },
 					};
 					for (const auto& [name, names] : parts) {
 						if (name == part) return names;
@@ -77,7 +82,7 @@ namespace Fox {
 
 			bool MakeDefaults(FaceComponent& face, const std::vector<std::string>& targets, bool replace) {
 				auto has = [&](const char* part) { return !TargetsFor(part, targets).empty(); };
-				if (!has("jaw") && !has("smile") && !has("blink") && !has("browsUp")) {
+				if (!has("jaw") && !has("smile") && !has("blink") && !has("browsUp") && !has("eyesLeft")) {
 					return false;
 				}
 				if (replace || face.expressions.empty()) {
@@ -116,6 +121,18 @@ namespace Fox {
 				}
 				if (replace || face.blinkTargets.empty()) {
 					face.blinkTargets = TargetsFor("blink", targets);
+				}
+				if (replace || (face.eyeLeft.empty() && face.eyeRight.empty() && face.eyeUp.empty() && face.eyeDown.empty())) {
+					face.eyeLeft = TargetsFor("eyesLeft", targets);
+					face.eyeRight = TargetsFor("eyesRight", targets);
+					face.eyeUp = TargetsFor("eyesUp", targets);
+					face.eyeDown = TargetsFor("eyesDown", targets);
+					// ARKit's eye targets turn about 30 degrees sideways, 25 up and down
+					const bool arkit = !face.eyeLeft.empty() && Key(face.eyeLeft.front()).starts_with("eyelook");
+					face.eyeYawRange = arkit ? 30.0f : 22.0f;
+					face.eyeUpRange = arkit ? 25.0f : 13.0f;
+					face.eyeDownRange = arkit ? 25.0f : 15.0f;
+					face.state.eyesFound = false;
 				}
 				face.defaultsMade = true;
 				return true;

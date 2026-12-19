@@ -66,6 +66,44 @@
      "path": ""
     },
     {
+     "time": 9.5,
+     "cut": true,
+     "ease": "smooth",
+     "position": [
+      0.0,
+      1.66,
+      0.95
+     ],
+     "target": [
+      0.0,
+      1.64,
+      0.12
+     ],
+     "fov": 21,
+     "positionEntity": "",
+     "lookAt": "",
+     "path": ""
+    },
+    {
+     "time": 11.6,
+     "cut": true,
+     "ease": "smooth",
+     "position": [
+      -0.45,
+      1.62,
+      0.95
+     ],
+     "target": [
+      0.0,
+      1.55,
+      0.12
+     ],
+     "fov": 30,
+     "positionEntity": "",
+     "lookAt": "Repyh",
+     "path": ""
+    },
+    {
      "time": 14.8,
      "cut": true,
      "ease": "smooth",
@@ -86,6 +124,27 @@
     }
    ],
    "events": [
+    {
+     "time": 0.0,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "Camera",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
     {
      "time": 0.2,
      "type": "expression",
@@ -129,6 +188,27 @@
      "loop": -1
     },
     {
+     "time": 3.3,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      -6,
+      -14,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
      "time": 3.9,
      "type": "expression",
      "entity": "Repyh",
@@ -150,11 +230,74 @@
      "loop": -1
     },
     {
+     "time": 4.1,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "Camera",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
      "time": 4.2,
      "type": "talk",
      "entity": "Repyh",
      "target": "Repyh",
      "name": "I have waited a long time for someone brave enough to come this far!",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 7.2,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      8,
+      10,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 7.9,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "Camera",
+     "name": "",
      "position": [
       0,
       0,
@@ -213,6 +356,69 @@
      "loop": -1
     },
     {
+     "time": 9.0,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      2,
+      20,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 9.9,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      1,
+      -20,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 10.7,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      -2,
+      18,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
      "time": 10.9,
      "type": "expression",
      "entity": "Repyh",
@@ -239,6 +445,69 @@
      "entity": "Repyh",
      "target": "Repyh",
      "name": "Stay behind me. Something is coming through the trees.",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 11.3,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "Camera",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 13.2,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      3,
+      16,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 14.3,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "Camera",
+     "name": "",
      "position": [
       0,
       0,
@@ -297,6 +566,27 @@
      "loop": -1
     },
     {
+     "time": 17.6,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      -9,
+      -10,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
      "time": 18.4,
      "type": "expression",
      "entity": "Repyh",
@@ -315,6 +605,27 @@
      "value": 1.0,
      "duration": 0.0,
      "fade": 0.6,
+     "loop": -1
+    },
+    {
+     "time": 18.5,
+     "type": "eyes",
+     "entity": "Repyh",
+     "target": "Camera",
+     "name": "",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
      "loop": -1
     }
    ]

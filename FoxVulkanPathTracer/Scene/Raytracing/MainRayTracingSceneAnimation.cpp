@@ -434,7 +434,7 @@ namespace Fox {
 					// A face's expression, talking and blinking on top (smoothed by the face itself)
 					std::vector<std::string> names(targets.size());
 					for (size_t t = 0; t < targets.size(); t++) names[t] = targets[t].name;
-					const bool faced = ApplyFace(entity, names, wanted, dt);
+					const bool faced = ApplyFace(entity, placement, names, wanted, dt);
 
 					// Towards it (smoothly), and to the GPU when it moved
 					const float follow = on && !faced && morph->smoothing > 0.0f ? 1.0f - std::exp(-dt / morph->smoothing) : 1.0f;

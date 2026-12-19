@@ -513,6 +513,12 @@ namespace Fox
         public bool Say(string line, float seconds = 0.0f) => Control(9, line, seconds) != 0.0f;
         public void StopTalking() => Control(10);
         public bool IsTalking => Control(11) != 0.0f;
+        /// <summary>The eyes follow an entity (by name; its face's eyes if it has one), or "Camera": the view</summary>
+        public void LookAt(string entityName) => Control(12, entityName);
+        /// <summary>The eyes stop following anything and turn back to the gaze</summary>
+        public void StopLooking() => Control(12, "");
+        /// <summary>The eyes turn to yaw (+: to its left) and pitch (+: up), degrees from straight ahead</summary>
+        public void Gaze(float yaw, float pitch) { Control(13, null, yaw); Control(14, null, pitch); }
     }
 
     public sealed unsafe class IK

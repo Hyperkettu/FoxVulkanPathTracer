@@ -521,6 +521,10 @@ namespace Fox {
                 bool FaceSay(Entity entity, const std::string& text, float duration = 0.0f, float intensity = 1.0f);
                 void FaceStopTalking(Entity entity);
                 bool FaceIsTalking(Entity entity) const;
+                // The eyes turn to yaw (+: to its left) and pitch (+: up), degrees from straight ahead
+                bool SetFaceGaze(Entity entity, float yaw, float pitch);
+                // The eyes follow an entity (by name; its face's eyes if it has one), "Camera": the view; empty: the gaze
+                bool SetFaceLookAt(Entity entity, const std::string& target);
                 // New entity: a rigged model with an Animator playing the given clips
                 Entity AddAnimatedModel(const std::string& file, const std::vector<std::string>& clips, const glm::vec3& position);
 
@@ -868,7 +872,10 @@ namespace Fox {
                 };
                 void UpdateMorphs(float dt);
                 // A face's weights on top of wanted (parallel to targets); false: it has none on
-                bool ApplyFace(Entity entity, const std::vector<std::string>& targets, std::vector<float>& wanted, float dt);
+                bool ApplyFace(Entity entity, const RiggedPlacement& placement, const std::vector<std::string>& targets,
+                    std::vector<float>& wanted, float dt);
+                // A face's eyes: their place (bind pose) and joint, from the vertices its eye targets move
+                void FindFaceEyes(Fox::Scene::FaceComponent& face, const RiggedPlacement& placement);
                 std::unordered_map<Entity, RiggedPlacement> rigged;
                 bool animatorsPlaying = false;
                 std::shared_ptr<Rig> RigOf(const std::string& file, const Fox::Graphics::Geometry::Vulkan::Mesh& model);

@@ -166,6 +166,9 @@ namespace Fox {
 			Say,           // name: the line, value: seconds (0: at the face's speech rate); 1 if it says something
 			StopTalking,
 			IsTalking,
+			LookAt,        // name: an entity the eyes follow ("Camera": the view; empty: the gaze)
+			GazeYaw,       // value: degrees, + to its left (the eyes stop following anything)
+			GazePitch,     // value: degrees, + up
 		};
 		// Inverse kinematics from scripts (NativeApi::IKControl): the entity's IKComponent. name: a goal's name (goal
 		// actions) or a joint (target actions: the target's joint); vec3: a point (world, or offset in the target's frame);

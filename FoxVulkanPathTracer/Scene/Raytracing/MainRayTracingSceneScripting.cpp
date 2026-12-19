@@ -878,6 +878,14 @@ namespace Fox {
 					case Action::Say: return scene->FaceSay(e, target, value) ? 1.0f : 0.0f;
 					case Action::StopTalking: scene->FaceStopTalking(e); return 1.0f;
 					case Action::IsTalking: return scene->FaceIsTalking(e) ? 1.0f : 0.0f;
+					case Action::LookAt: return scene->SetFaceLookAt(e, target) ? 1.0f : 0.0f;
+					case Action::GazeYaw:
+					case Action::GazePitch: {
+						Fox::Scene::FaceComponent* face = scene->EnsureFace(e);
+						if (!face) return 0.0f;
+						return scene->SetFaceGaze(e, static_cast<Action>(action) == Action::GazeYaw ? value : face->gazeYaw,
+							static_cast<Action>(action) == Action::GazePitch ? value : face->gazePitch) ? 1.0f : 0.0f;
+					}
 					default: break;
 					}
 					auto& registry = Graph().GetRegistry();

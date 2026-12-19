@@ -158,7 +158,8 @@ namespace Fox {
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FaceComponent::Pose, name, weights)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FaceComponent, enabled, inEditor, expressions, expression, expressionWeight,
 			blendTime, visemes, speechRate, mouthIntensity, mouthSmoothing, autoBlink, blinkTargets, blinkInterval, blinkDuration,
-			blinkJitter, defaultsMade)
+			blinkJitter, eyesMove, eyeLeft, eyeRight, eyeUp, eyeDown, eyeYawRange, eyeUpRange, eyeDownRange, gazeYaw, gazePitch,
+			lookAt, eyeSpeed, eyeDarts, dartAmount, dartInterval, defaultsMade)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FoliageComponent, enabled, walkThrough, strength, maxAngle, frequency, damping, margin,
 			height, maxChain)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DecalComponent, enabled, image, normalMap, color, opacity, size, roughness,
@@ -416,7 +417,8 @@ namespace Fox {
 			{ CutsceneEvent::Type::Morph, "morph" }, { CutsceneEvent::Type::Sound, "sound" },
 			{ CutsceneEvent::Type::StopSound, "stopSound" }, { CutsceneEvent::Type::Subtitle, "subtitle" },
 			{ CutsceneEvent::Type::Show, "show" }, { CutsceneEvent::Type::Hide, "hide" },
-			{ CutsceneEvent::Type::Expression, "expression" }, { CutsceneEvent::Type::Talk, "talk" } })
+			{ CutsceneEvent::Type::Expression, "expression" }, { CutsceneEvent::Type::Talk, "talk" },
+			{ CutsceneEvent::Type::Eyes, "eyes" } })
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CutsceneEvent, time, type, entity, target, name, position, rotation, value,
 			duration, fade, loop)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cutscene, name, duration, playOnStart, skippable, letterbox, letterboxSize, hideUI,

@@ -2162,8 +2162,9 @@ namespace Fox {
 					"visemes as sets of target weights, blinking; the defaults for its model's targets are made when it gets one). "
 					"expression: shows one by name (empty: Neutral), at weight, blended over blend seconds. say: a line of text its "
 					"mouth moves through (lip sync from the letters), over duration seconds (0: its speech rate), at intensity. "
-					"stop: stops talking. Works in edit mode too (the face's inEditor). The answer: its expressions, visemes, what it "
-					"shows and whether it talks.",
+					"stop: stops talking. look_at: the eyes follow an entity (\"Camera\": the view; empty: the gaze); gaze: [yaw, pitch] "
+					"degrees the eyes turn to (+ yaw to its left, + pitch up). Works in edit mode too (the face's inEditor). The answer: "
+					"its expressions, visemes, what it shows, where its eyes look and whether it talks.",
 					Schema({ { "entity", ENTITY_REF },
 						{ "expression", Prop("string", "An expression's name (Neutral, Happy, Laughing, Sad, Angry, Surprised, Scared, Sleepy, Suspicious, or its own)") },
 						{ "weight", Prop("number", "How much of the expression (default 1)") },
@@ -2171,7 +2172,10 @@ namespace Fox {
 						{ "say", Prop("string", "A line to say") },
 						{ "duration", Prop("number", "Seconds the line takes (0: its speech rate)") },
 						{ "intensity", Prop("number", "How far the mouth moves (default 1)") },
-						{ "stop", Prop("boolean", "Stop talking") } }, { "entity" }),
+						{ "stop", Prop("boolean", "Stop talking") },
+						{ "look_at", Prop("string", "An entity the eyes follow, \"Camera\" for the view, empty for the gaze") },
+						{ "gaze", { { "type", "array" }, { "description", "[yaw, pitch] degrees the eyes turn to" }, { "items", { { "type", "number" } } } } } },
+						{ "entity" }),
 					false, [this, resolve](const json& args, Mcp::Reply reply) {
 						Entity e;
 						if (!resolve(args, "entity", e, reply)) return;
@@ -2190,6 +2194,10 @@ namespace Fox {
 							}
 						}
 						if (args.value("stop", false)) scene.FaceStopTalking(e);
+						if (args.contains("gaze") && args["gaze"].is_array() && args["gaze"].size() >= 2) {
+							scene.SetFaceGaze(e, args["gaze"][0].get<float>(), args["gaze"][1].get<float>());
+						}
+						if (args.contains("look_at")) scene.SetFaceLookAt(e, args["look_at"].get<std::string>());
 						if (args.contains("say")) scene.FaceSay(e, args["say"].get<std::string>(), args.value("duration", 0.0f), args.value("intensity", 1.0f));
 						json expressions = json::array(), visemes = json::array();
 						for (const auto& pose : face->expressions) expressions.push_back(pose.name);
@@ -2197,7 +2205,10 @@ namespace Fox {
 						const json result = { { "id", IdOf(e) }, { "expressions", expressions }, { "visemes", visemes },
 							{ "expression", face->expression }, { "weight", face->expressionWeight }, { "talking", face->state.talking },
 							{ "line", face->state.talking ? json(face->state.line) : json(nullptr) },
-							{ "speech_seconds", face->state.speechLength }, { "blink_targets", face->blinkTargets } };
+							{ "speech_seconds", face->state.speechLength }, { "blink_targets", face->blinkTargets },
+							{ "look_at", face->lookAt }, { "gaze", { face->gazeYaw, face->gazePitch } },
+							{ "eyes_now", { face->state.eyeYaw, face->state.eyePitch } },
+							{ "eye_targets", { { "left", face->eyeLeft }, { "right", face->eyeRight }, { "up", face->eyeUp }, { "down", face->eyeDown } } } };
 						reply(Mcp::Result::Text(result.dump(1, '\t')));
 					});
 

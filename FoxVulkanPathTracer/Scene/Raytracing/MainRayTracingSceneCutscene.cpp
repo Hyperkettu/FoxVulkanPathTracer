@@ -199,6 +199,11 @@ namespace Fox {
 				case Type::Expression:
 					if (valid) SetFaceExpression(entity, event.name, event.value, skipping ? 0.0f : event.fade);
 					break;
+				case Type::Eyes:
+					if (!valid) break;
+					if (event.target.empty()) SetFaceGaze(entity, event.rotation.y, event.rotation.x);
+					else SetFaceLookAt(entity, event.target);
+					break;
 				case Type::Talk: {
 					if (!valid || skipping) {
 						if (valid) FaceStopTalking(entity);

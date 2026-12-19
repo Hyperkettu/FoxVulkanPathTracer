@@ -363,9 +363,11 @@ namespace Fox {
 		//   talking      a line of text becomes visemes (mouth shapes: A, E, O, U, M, F, L) from its letters, timed at
 		//                speechRate or stretched over a given duration; the jaw and lips follow them while it talks
 		//   blinking     the blink targets close now and then by themselves (and stay as closed as the expression has them)
+		//   eyes         the eyeballs turn to a gaze (yaw, pitch) or follow an entity (or the camera), with small darts
 		// Its weights go on top of the MorphComponent's (it needs none). The defaults (made for the model's targets when
 		// there are none) find targets by name: this engine's fox (JawOpen, MouthWide, MouthRound, Smile, Frown, BrowsUp,
-		// BrowsAngry, BlinkL, BlinkR) or ARKit's (jawOpen, mouthSmileLeft, mouthPucker, browInnerUp, eyeBlinkLeft ...).
+		// BrowsAngry, BlinkL, BlinkR, EyesLeft, EyesRight, EyesUp, EyesDown) or ARKit's (jawOpen, mouthSmileLeft,
+		// mouthPucker, browInnerUp, eyeBlinkLeft, eyeLookOutLeft ...).
 		struct FaceComponent {
 			bool enabled = true;
 			bool inEditor = true;              // Also in edit mode (expressions, a test line, blinking)
@@ -386,6 +388,17 @@ namespace Fox {
 			float blinkInterval = 3.5f;        // Seconds between blinks, on average
 			float blinkDuration = 0.16f;       // Seconds one takes (closing and opening)
 			float blinkJitter = 0.6f;          // Intervals vary by up to this fraction
+			// Eyes: the targets turning both eyeballs each way (at 1: as far as its range, degrees)
+			bool eyesMove = true;
+			std::vector<std::string> eyeLeft, eyeRight, eyeUp, eyeDown; // Left: to its own left
+			float eyeYawRange = 22.0f, eyeUpRange = 13.0f, eyeDownRange = 15.0f;
+			float gazeYaw = 0.0f, gazePitch = 0.0f; // Degrees from straight ahead: + to its left, + up
+			std::string lookAt;                // An entity the eyes follow (its face's eyes if it has one), "Camera": the
+			                                   // view; empty: the gaze
+			float eyeSpeed = 0.05f;            // Seconds the eyes take to turn
+			bool eyeDarts = true;              // Small quick glances around where they look, now and then
+			float dartAmount = 2.5f;           // Degrees
+			float dartInterval = 1.3f;         // Seconds between them, on average
 			bool defaultsMade = false;         // The expressions and visemes were made for the model's targets
 
 			// Kept by the scene
@@ -404,6 +417,15 @@ namespace Fox {
 				std::vector<float> expressionNow, mouthNow;
 				float blinkClock = 0.0f, nextBlink = 1.5f, blinkStart = -10.0f;
 				uint32_t blinkSeed = 1;
+				float eyeYaw = 0.0f, eyePitch = 0.0f;       // Where the eyes look now (degrees)
+				float dartYaw = 0.0f, dartPitch = 0.0f, nextDart = 0.8f;
+				bool eyesFound = false;                     // eyeCentre and eyeJoint were found (from the eye targets)
+				glm::vec3 eyeCentre{ 0.0f };                // Between the eyes, bind pose (model space)
+				int eyeJoint = -1;                          // The joint the eyes follow
+				glm::vec3 eyeWorld{ 0.0f };                 // Between the eyes, last frame (world)
+				bool eyeWorldSet = false;
+				Fox::ECS::Entity lookFound{};
+				std::string lookFoundName;
 			} state;
 		};
 

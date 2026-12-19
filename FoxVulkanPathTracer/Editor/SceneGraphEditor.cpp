@@ -2576,6 +2576,47 @@ namespace Fox {
 				for (const auto& t : face.blinkTargets) blinkers += (blinkers.empty() ? "" : ", ") + t;
 				ImGui::TextDisabled("Blink targets: %s", blinkers.empty() ? "(none)" : blinkers.c_str());
 
+				ImGui::SeparatorText("Eyes");
+				ImGui::Checkbox("Eyes move", &face.eyesMove);
+				if (face.eyeLeft.empty() && face.eyeRight.empty() && face.eyeUp.empty() && face.eyeDown.empty()) {
+					ImGui::TextDisabled("No eye targets (EyesLeft, eyeLookOutLeft ...): Defaults for its targets finds them");
+				}
+				else if (face.eyesMove) {
+					char look[128];
+					std::snprintf(look, sizeof(look), "%s", face.lookAt.c_str());
+					if (ImGui::InputText("Look at", look, sizeof(look))) {
+						face.lookAt = look;
+						face.state.lookFoundName.clear();
+					}
+					ImGui::SetItemTooltip("An entity's name (its face's eyes if it has one), Camera: the view; empty: the gaze below");
+					ImGui::SameLine();
+					if (ImGui::SmallButton("Camera")) face.lookAt = "Camera";
+					float gaze[2] = { face.gazeYaw, face.gazePitch };
+					if (ImGui::SliderFloat2("Gaze", gaze, -30.0f, 30.0f, "%.1f deg")) {
+						face.gazeYaw = gaze[0];
+						face.gazePitch = gaze[1];
+					}
+					ImGui::SetItemTooltip("Yaw (+: to its left), pitch (+: up), from straight ahead");
+					ImGui::DragFloat("Eye speed", &face.eyeSpeed, 0.005f, 0.0f, 1.0f, "%.3f s");
+					ImGui::Checkbox("Darts", &face.eyeDarts);
+					ImGui::SetItemTooltip("Small quick glances around where they look, now and then");
+					if (face.eyeDarts) {
+						ImGui::SameLine();
+						ImGui::SetNextItemWidth(90.0f);
+						ImGui::DragFloat("##dartAmount", &face.dartAmount, 0.05f, 0.0f, 15.0f, "%.1f deg");
+						ImGui::SameLine();
+						ImGui::SetNextItemWidth(90.0f);
+						ImGui::DragFloat("##dartInterval", &face.dartInterval, 0.01f, 0.1f, 10.0f, "every %.2f s");
+					}
+					if (ImGui::TreeNode("Eye ranges")) {
+						ImGui::DragFloat("Sideways", &face.eyeYawRange, 0.1f, 1.0f, 60.0f, "%.1f deg");
+						ImGui::DragFloat("Up", &face.eyeUpRange, 0.1f, 1.0f, 60.0f, "%.1f deg");
+						ImGui::DragFloat("Down", &face.eyeDownRange, 0.1f, 1.0f, 60.0f, "%.1f deg");
+						ImGui::TextDisabled("How far the eye targets turn the eyes at 1");
+						ImGui::TreePop();
+					}
+				}
+
 				if (ImGui::CollapsingHeader("Expressions")) DrawFacePoses("expression", face.expressions, targets);
 				if (ImGui::CollapsingHeader("Visemes (mouth shapes)")) {
 					ImGui::TextDisabled("A ah, E ee, O oh, U oo, M m b p (closed), F f v, L l t d n s");

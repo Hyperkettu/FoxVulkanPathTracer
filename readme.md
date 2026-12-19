@@ -1646,7 +1646,7 @@ Demo: `Scenes/hyperfox-run.json`. HyperFox has a state machine: **Idle**, and **
 by speed. Click the ground and it walks there; double click and it runs (`Scripts/ClickToRun.cs` sets the Nav
 Agent's target and eases its speed up and down). The animation follows the speed it actually moves at.
 
-### Faces: expressions, talking and blinking
+### Faces: expressions, talking, blinking and eyes
 
 A **Face** component (Add component > Face) moves a model's morph targets (shape keys) as a face. Its weights go on top
 of the Morph component's, and the model needs no clips for it.
@@ -1660,24 +1660,32 @@ of the Morph component's, and the model needs no clips for it.
   form. There is no audio analysis: the mouth follows the text, so give a voice line's duration for it to keep in step.
 - **Blinking:** the blink targets close now and then by themselves (**Interval**, **Blink length**, **Jitter**). An
   expression that half closes the eyes (Sleepy) keeps them that closed between blinks.
+- **Eyes:** the eyeballs turn to a **Gaze** (yaw to its left, pitch up, in degrees), or follow what they **Look at**: an
+  entity (another face's eyes if it has one) or `Camera`, the view. They follow the head as it moves, turn at
+  **Eye speed**, and make small quick **Darts** around where they look. The eye targets (one per direction, at 1 as
+  far as the **Eye ranges**) are found by name: EyesLeft, EyesRight, EyesUp and EyesDown, or ARKit's eyeLook ones.
 - **Defaults:** when the face is added, its expressions, visemes and blink targets are made from the model's targets
   by name. It knows the names of this engine's fox (JawOpen, MouthWide, MouthRound, Smile, Frown, BrowsUp, BrowsAngry,
-  BlinkL, BlinkR) and ARKit's (jawOpen, mouthStretchLeft, mouthPucker, mouthSmileLeft, mouthFrownLeft, browInnerUp,
-  browDownLeft, eyeBlinkLeft, ...). Every pose can be edited in the inspector, and **Defaults for its targets** makes
+  BlinkL, BlinkR, EyesLeft, EyesRight, EyesUp, EyesDown) and ARKit's (jawOpen, mouthStretchLeft, mouthPucker,
+  mouthSmileLeft, mouthFrownLeft, browInnerUp, browDownLeft, eyeBlinkLeft, eyeLookOutLeft, ...). Every pose can be edited in the inspector, and **Defaults for its targets** makes
   them again. With **In editor** on, the inspector's **Say** button tries a line in edit mode.
 - **Cutscenes:** an **Expression** event shows an expression (Weight, Fade: the blend time). A **Talk** event says its
   line (Duration 0: at the speech rate; Intensity), and with a **Subtitle speaker** the line also shows as a subtitle
-  while it is said. Skipping a cutscene shows its last expression at once and stops the talking.
-- **Scripts:** `Entity.Face` has `SetExpression(name, weight)`, `Say(line, seconds)`, `StopTalking()` and
-  `IsTalking`. A face is added, with the defaults, if the entity has none.
-- **MCP:** the `face` tool shows an expression, says a line or stops talking, and lists the face's expressions.
+  while it is said. An **Eyes** event makes the eyes follow its **Look at** (an entity or Camera), or, with none, turn
+  to its **Gaze**. Skipping a cutscene shows its last expression at once and stops the talking.
+- **Scripts:** `Entity.Face` has `SetExpression(name, weight)`, `Say(line, seconds)`, `StopTalking()`, `IsTalking`,
+  `LookAt(entityName)`, `StopLooking()` and `Gaze(yaw, pitch)`. A face is added, with the defaults, if the entity has none.
+- **MCP:** the `face` tool shows an expression, says a line or stops talking, turns or points the eyes (`gaze`,
+  `look_at`), and lists the face's expressions.
 
 The model `Models/Hyperfox_character_enhanced_face.glb` is the rigged enhanced HyperFox with a mouth that opens: lips,
-a mouth cavity, teeth and a tongue, eyelids, and the nine fox targets above. Morph targets are stored only for the
+a mouth cavity, teeth and a tongue, eyelids, and the thirteen fox targets above. Its eye targets turn the middle of
+each eyeball (the iris) over the eye's sphere while its rim stays still, 22 degrees sideways, 13 up and 15 down. Morph targets are stored only for the
 vertices they move, which keeps its 2.5 million vertex mesh (fur included) small on the GPU.
 
 Demo: `Scenes/face_cutscene.json`. Press Play: the "The fox talks" cutscene plays close-ups of Repyh saying five lines
-with subtitles. He turns suspicious, happy, surprised, angry and laughing between the lines, and blinks on his own.
+with subtitles. He turns suspicious, happy, surprised, angry and laughing between the lines, and blinks on his own. He
+looks you in the eye while he talks, glances away to think, and in a close-up his eyes dart about at a sound.
 
 ### Navigation
 

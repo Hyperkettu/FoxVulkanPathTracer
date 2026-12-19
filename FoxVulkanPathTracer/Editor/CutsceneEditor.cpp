@@ -299,7 +299,7 @@ namespace Fox {
 					if (open) {
 						ImGui::DragFloat("Time", &event.time, 0.01f, 0.0f, cutscene.duration, "%.2f s");
 						if (ImGui::BeginCombo("Type", Fox::Scene::CutsceneEventTypeName(event.type))) {
-							for (int t = 0; t <= static_cast<int>(CutsceneEvent::Type::Talk); t++) {
+							for (int t = 0; t <= static_cast<int>(CutsceneEvent::Type::Eyes); t++) {
 								const auto type = static_cast<CutsceneEvent::Type>(t);
 								if (ImGui::Selectable(Fox::Scene::CutsceneEventTypeName(type), type == event.type)) event.type = type;
 							}
@@ -358,6 +358,13 @@ namespace Fox {
 						}
 						if (fields.target) {
 							if (event.type == CutsceneEvent::Type::Subtitle || event.type == CutsceneEvent::Type::Talk) Text(fields.targetLabel, event.target);
+							else if (event.type == CutsceneEvent::Type::Eyes) {
+								// The view too, and nothing (the gaze below)
+								std::vector<std::string> lookable = { "Camera" };
+								lookable.insert(lookable.end(), names.begin(), names.end());
+								EntityField(fields.targetLabel, event.target, lookable);
+								ImGui::SetItemTooltip("Empty: the eyes turn to the gaze below");
+							}
 							else EntityField(fields.targetLabel, event.target, names);
 						}
 						if (fields.position) {
@@ -368,7 +375,17 @@ namespace Fox {
 							}
 							ImGui::SetItemTooltip("The ground point in the middle of the view");
 						}
-						if (fields.rotation) ImGui::DragFloat3("Rotation", &event.rotation.x, 0.5f, -360.0f, 360.0f, "%.1f deg");
+						if (fields.rotation && event.type == CutsceneEvent::Type::Eyes) {
+							if (event.target.empty()) {
+								float gaze[2] = { event.rotation.y, event.rotation.x };
+								if (ImGui::DragFloat2("Gaze", gaze, 0.25f, -40.0f, 40.0f, "%.1f deg")) {
+									event.rotation.y = gaze[0];
+									event.rotation.x = gaze[1];
+								}
+								ImGui::SetItemTooltip("Yaw (+: to its left), pitch (+: up), from straight ahead");
+							}
+						}
+						else if (fields.rotation) ImGui::DragFloat3("Rotation", &event.rotation.x, 0.5f, -360.0f, 360.0f, "%.1f deg");
 						if (fields.value) ImGui::SliderFloat(event.type == CutsceneEvent::Type::Talk ? "Intensity" : "Weight", &event.value, -1.0f, 2.0f, "%.2f");
 						if (fields.duration) {
 							ImGui::DragFloat("Duration", &event.duration, 0.01f, 0.0f, 60.0f, "%.2f s");
