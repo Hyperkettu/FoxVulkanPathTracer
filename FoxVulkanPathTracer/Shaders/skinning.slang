@@ -13,23 +13,47 @@ struct Vertex
     float4 tangent;
 };
 
-// Mirrors RayTracingScene::SkinVertex
+// Mirrors RayTracingScene::SkinVertex (64 bytes)
 struct SkinVertex
 {
-    float4 position;
-    float4 normal;
-    float4 tangent;   // xyz + handedness
-    uint4 joints;
-    float4 weights;
-    float4 growth;    // A leaf: xyz its stem, w 1 + its distance along the tree; w 0: grows with its bones only
+    float4 position;  // xyz; w: a leaf's 1 + its distance along the tree (0: grows with its bones only)
+    uint normal;      // Octahedral, 2 x snorm16
+    uint tangent;     // Octahedral, 2 x snorm16
+    uint2 joints;     // 4 x uint16
+    uint2 weights;    // 4 x unorm16
+    uint flags;       // Bit 0: tangent handedness negative; bit 1: no tangent (written as zero)
+    uint padding0;
+    float3 growth;    // A leaf's stem (offset 48: a float3 aligns to 16)
+    uint padding1;
 };
 
-// Mirrors RayTracingScene::MorphDelta: one vertex's offset by one morph target (bind pose)
+// Mirrors RayTracingScene::MorphDelta: one vertex's offset by one morph target (bind pose). Half floats:
+// x position.xy, y position.z normal.x, z normal.yz; w the target, bit 31 set on the vertex's last.
 struct MorphDelta
 {
-    float4 position;
-    float4 normal;
+    uint4 data;
 };
+
+float2 UnpackSnorm2(uint v)
+{
+    int2 s = int2(int(v << 16) >> 16, int(v) >> 16);
+    return max(float2(s) / 32767.0f, -1.0f);
+}
+
+float3 UnpackOctahedral(uint v)
+{
+    float2 p = UnpackSnorm2(v);
+    float3 n = float3(p, 1.0f - abs(p.x) - abs(p.y));
+    float t = saturate(-n.z);
+    n.x += n.x >= 0.0f ? -t : t;
+    n.y += n.y >= 0.0f ? -t : t;
+    return normalize(n);
+}
+
+float2 UnpackHalf2(uint v)
+{
+    return float2(f16tof32(v & 0xFFFFu), f16tof32(v >> 16));
+}
 
 // Mirrors RayTracingScene::JointMatrix: pose * inverse(bind), 3x4 row major
 struct JointMatrix
@@ -47,10 +71,10 @@ struct SkinningConstants
     float leafSpan;   // ...over this distance (metres)
     float buildInput; // 1: also write the acceleration structure's input (refitted meshes; not cluster traced ones)
     uint morphTargets;     // 0: no morph targets
-    uint firstMorphDelta;  // Target t's offset of slot s at firstMorphDelta + t * morphVertexCount + s
+    uint firstMorphDelta;  // A vertex's first offset at firstMorphDelta + its slot, the rest after it
     uint firstMorphWeight;
     uint firstMorphSlot;   // Vertex v's slot at firstMorphSlot + v (0xFFFFFFFF: no target moves it)
-    uint morphVertexCount;
+    uint padding;
 };
 
 [[vk::binding(0, 0)]] StructuredBuffer<SkinVertex> gBindPose;
@@ -79,43 +103,63 @@ void main(uint3 id : SV_DispatchThreadID)
 
     SkinVertex bind = gBindPose[constants.firstSkinVertex + id.x];
 
-    float3x4 skin = JointTransform(bind.joints.x) * bind.weights.x
-                  + JointTransform(bind.joints.y) * bind.weights.y
-                  + JointTransform(bind.joints.z) * bind.weights.z
-                  + JointTransform(bind.joints.w) * bind.weights.w;
+    uint4 joints = uint4(bind.joints.x & 0xFFFFu, bind.joints.x >> 16, bind.joints.y & 0xFFFFu, bind.joints.y >> 16);
+    float4 weights = float4(bind.weights.x & 0xFFFFu, bind.weights.x >> 16, bind.weights.y & 0xFFFFu, bind.weights.y >> 16) / 65535.0f;
+    float3x4 skin = JointTransform(joints.x) * weights.x;
+    if (weights.y > 0.0f) skin += JointTransform(joints.y) * weights.y;
+    if (weights.z > 0.0f) skin += JointTransform(joints.z) * weights.z;
+    if (weights.w > 0.0f) skin += JointTransform(joints.w) * weights.w;
 
     // A growing leaf unfolds from its stem: its card scaled about it (all of it at the stem until its turn)
     float3 bindPosition = bind.position.xyz;
-    if (bind.growth.w > 0.0f)
+    if (bind.position.w > 0.0f)
     {
-        float grown = saturate((constants.leafFront - (bind.growth.w - 1.0f)) / constants.leafSpan);
+        float grown = saturate((constants.leafFront - (bind.position.w - 1.0f)) / constants.leafSpan);
         grown = grown * grown * (3.0f - 2.0f * grown);
         bindPosition = bind.growth.xyz + (bindPosition - bind.growth.xyz) * grown;
     }
 
     // Morph targets (blend shapes): the bind pose moved by each target as far as its weight, before the skinning
-    float3 bindNormal = bind.normal.xyz;
+    const float3 restNormal = UnpackOctahedral(bind.normal);
+    float3 bindNormal = restNormal;
     const uint slot = constants.morphTargets > 0 ? gMorphSlots[constants.firstMorphSlot + id.x] : 0xFFFFFFFFu;
-    for (uint t = 0; t < constants.morphTargets && slot != 0xFFFFFFFFu; t++)
-    {
-        float weight = gMorphWeights[constants.firstMorphWeight + t];
-        if (weight != 0.0f)
-        {
-            MorphDelta delta = gMorphDeltas[constants.firstMorphDelta + t * constants.morphVertexCount + slot];
-            bindPosition += delta.position.xyz * weight;
-            bindNormal += delta.normal.xyz * weight;
-        }
-    }
     if (slot != 0xFFFFFFFFu)
-        bindNormal = dot(bindNormal, bindNormal) > 1e-24f ? normalize(bindNormal) : bind.normal.xyz;
+    {
+        // The targets that move this vertex, one after the other up to the one marked last
+        bool moved = false;
+        for (uint e = constants.firstMorphDelta + slot; ; e++)
+        {
+            uint4 delta = gMorphDeltas[e].data;
+            float weight = gMorphWeights[constants.firstMorphWeight + (delta.w & 0x7FFFFFFFu)];
+            if (weight != 0.0f)
+            {
+                float2 a = UnpackHalf2(delta.x);
+                float2 b = UnpackHalf2(delta.y);
+                float2 c = UnpackHalf2(delta.z);
+                bindPosition += float3(a, b.x) * weight;
+                bindNormal += float3(b.y, c) * weight;
+                moved = true;
+            }
+            if ((delta.w & 0x80000000u) != 0u)
+                break;
+        }
+        if (moved)
+            bindNormal = dot(bindNormal, bindNormal) > 1e-24f ? normalize(bindNormal) : restNormal;
+    }
 
     // Joints rotate, translate and (growing trees) scale uniformly, so normals transform like directions. A bone
     // not grown yet has scale 0: its vertices collapse and keep their bind normal.
     float3 position = mul(skin, float4(bindPosition, 1.0f));
     float3 skinnedNormal = mul(skin, float4(bindNormal, 0.0f));
     float3 normal = dot(skinnedNormal, skinnedNormal) > 1e-24f ? normalize(skinnedNormal) : bindNormal;
-    float3 tangent = mul(skin, float4(bind.tangent.xyz, 0.0f));
-    tangent = dot(tangent, tangent) > 1e-12f ? normalize(tangent) : tangent;
+    float3 tangent = float3(0.0f, 0.0f, 0.0f);
+    float handedness = 0.0f;
+    if ((bind.flags & 2u) == 0u)
+    {
+        tangent = mul(skin, float4(UnpackOctahedral(bind.tangent), 0.0f));
+        tangent = dot(tangent, tangent) > 1e-12f ? normalize(tangent) : tangent;
+        handedness = (bind.flags & 1u) != 0u ? -1.0f : 1.0f;
+    }
 
     uint index = constants.firstVertex + id.x;
 
@@ -125,7 +169,7 @@ void main(uint3 id : SV_DispatchThreadID)
     // Only the fields that change (the texture coordinates and the rest stay): much less memory traffic
     gVertices[index].position = float4(position, 1.0f);
     gVertices[index].normal = float4(normal, 0.0f);
-    gVertices[index].tangent = float4(tangent, bind.tangent.w);
+    gVertices[index].tangent = float4(tangent, handedness);
     if (constants.buildInput > 0.5f)
         gBuildVertices[index].position = float4(position, 1.0f); // A refit reads positions only
 }

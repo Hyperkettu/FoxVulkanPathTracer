@@ -1644,7 +1644,9 @@ if (!gbuffer) {
 				// Objects moved since the last frame: acceleration structure, lights, motion (timed as "scene": skinning,
 				// the trees' cluster structures and the top level build)
 				profiler->BeginFrame(commandList, currentFrame);
-				raytracingScene->RecordFrameUpdate(commandList.Get(), currentFrame, [&](const char* name) { profiler->Mark(commandList, name); });
+				raytracingScene->RecordFrameUpdate(commandList.Get(), currentFrame, [&](const char* name) {
+					profiler->Mark(commandList, name, std::strcmp(name, Fox::Scene::RayTracing::RayTracingScene::PREVIOUS_FRAME_MARK) == 0);
+				});
 				profiler->Mark(commandList, "scene");
 
 				// The hybrid path tracer: the first hits rasterized (cluster culling, visibility buffer, depth pyramid)

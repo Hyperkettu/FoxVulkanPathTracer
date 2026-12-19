@@ -1,4 +1,5 @@
 #include "FoxRenderer.h"
+#include <glm/gtc/packing.hpp>
 
 namespace Fox {
 
@@ -292,6 +293,26 @@ namespace Fox {
             }
 
             namespace {
+                // Skin vertex packing (SkinVertex, MorphDelta; unpacked in skinning.slang)
+                uint32_t PackOctahedral(glm::vec3 n, const glm::vec3& fallback) {
+                    const float length = std::abs(n.x) + std::abs(n.y) + std::abs(n.z);
+                    if (!(length > 1e-20f)) {
+                        n = fallback;
+                    }
+                    else {
+                        n /= length;
+                    }
+                    glm::vec2 p(n.x, n.y);
+                    if (n.z < 0.0f) {
+                        p = (1.0f - glm::abs(glm::vec2(n.y, n.x))) * glm::vec2(n.x >= 0.0f ? 1.0f : -1.0f, n.y >= 0.0f ? 1.0f : -1.0f);
+                    }
+                    return glm::packSnorm2x16(p);
+                }
+
+                uint32_t PackHalf2(float a, float b) {
+                    return static_cast<uint32_t>(glm::packHalf1x16(a)) | (static_cast<uint32_t>(glm::packHalf1x16(b)) << 16);
+                }
+
                 // Deforming geometry is refitted every frame instead of rebuilt
                 VkBuildAccelerationStructureFlagsKHR BlasBuildFlags(const BottomLevelAccelerationStructure& blas) {
                     return VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR
@@ -995,46 +1016,77 @@ namespace Fox {
                 skinned.joints.assign(std::max<size_t>(mesh.bones.size(), 1), identity);
                 jointCount += static_cast<uint32_t>(skinned.joints.size());
 
-                // Morph targets: each vertex's slot among the vertices they move (MORPH_NONE: unmoved), then every
-                // target's offsets for those, one target after the other
+                // Morph targets: for each vertex they move, the offsets of the targets that move it (one after the
+                // other, the last marked), and where its first is (MORPH_NONE: unmoved). Most targets move few of
+                // the vertices any target moves (a blink, the eyes), so this is a fraction of every target's offset
+                // for every such vertex.
                 skinned.firstMorphDelta = static_cast<uint32_t>(morphDeltas.size());
                 skinned.firstMorphWeight = morphWeightCount;
                 skinned.firstMorphSlot = static_cast<uint32_t>(morphSlots.size());
-                skinned.morphVertexCount = mesh.morphs.empty() ? 0u : static_cast<uint32_t>(mesh.morphVertices.size());
                 if (!mesh.morphs.empty()) {
                     morphSlots.resize(morphSlots.size() + mesh.vertices.size(), MORPH_NONE);
+                    const glm::vec3 zero(0.0f);
                     for (size_t s = 0; s < mesh.morphVertices.size(); s++) {
-                        if (mesh.morphVertices[s] < mesh.vertices.size()) {
-                            morphSlots[skinned.firstMorphSlot + mesh.morphVertices[s]] = static_cast<uint32_t>(s);
+                        if (mesh.morphVertices[s] >= mesh.vertices.size()) {
+                            continue;
+                        }
+                        const size_t first = morphDeltas.size();
+                        for (size_t t = 0; t < mesh.morphs.size(); t++) {
+                            const auto& target = mesh.morphs[t];
+                            const glm::vec3 position = s < target.positions.size() ? target.positions[s] : zero;
+                            const glm::vec3 normal = s < target.normals.size() ? target.normals[s] : zero;
+                            if (glm::all(glm::lessThanEqual(glm::abs(position), glm::vec3(1e-7f))) &&
+                                glm::all(glm::lessThanEqual(glm::abs(normal), glm::vec3(1e-6f)))) {
+                                continue; // This target leaves it
+                            }
+                            MorphDelta delta{};
+                            delta.data[0] = PackHalf2(position.x, position.y);
+                            delta.data[1] = PackHalf2(position.z, normal.x);
+                            delta.data[2] = PackHalf2(normal.y, normal.z);
+                            delta.data[3] = static_cast<uint32_t>(t);
+                            morphDeltas.push_back(delta);
+                        }
+                        if (morphDeltas.size() > first) {
+                            morphDeltas.back().data[3] |= 0x80000000u;
+                            morphSlots[skinned.firstMorphSlot + mesh.morphVertices[s]] = static_cast<uint32_t>(first - skinned.firstMorphDelta);
                         }
                     }
                 }
                 for (const auto& target : mesh.morphs) {
                     skinned.morphWeights.push_back(target.weight);
-                    for (size_t s = 0; s < mesh.morphVertices.size(); s++) {
-                        MorphDelta delta{};
-                        if (s < target.positions.size()) std::memcpy(delta.position, &target.positions[s].x, sizeof(float) * 3);
-                        if (s < target.normals.size()) std::memcpy(delta.normal, &target.normals[s].x, sizeof(float) * 3);
-                        morphDeltas.push_back(delta);
-                    }
                 }
                 morphWeightCount += static_cast<uint32_t>(skinned.morphWeights.size());
 
                 for (size_t i = 0; i < mesh.vertices.size(); i++) {
                     const Fox::Graphics::Vulkan::Vertex& vertex = mesh.vertices[i];
                     SkinVertex skinVertex{};
-                    std::memcpy(skinVertex.position, vertex.position, sizeof(skinVertex.position));
-                    std::memcpy(skinVertex.normal, vertex.normal, sizeof(skinVertex.normal));
-                    std::memcpy(skinVertex.tangent, vertex.tangent, sizeof(skinVertex.tangent));
+                    skinVertex.position[0] = vertex.position[0];
+                    skinVertex.position[1] = vertex.position[1];
+                    skinVertex.position[2] = vertex.position[2];
+                    skinVertex.normal = PackOctahedral(glm::vec3(vertex.normal[0], vertex.normal[1], vertex.normal[2]), glm::vec3(0.0f, 0.0f, 1.0f));
+                    skinVertex.tangent = PackOctahedral(glm::vec3(vertex.tangent[0], vertex.tangent[1], vertex.tangent[2]), glm::vec3(1.0f, 0.0f, 0.0f));
+                    skinVertex.flags = vertex.tangent[3] < 0.0f ? 1u : 0u;
+                    const float tangentLength = std::abs(vertex.tangent[0]) + std::abs(vertex.tangent[1]) + std::abs(vertex.tangent[2]);
+                    if (!(tangentLength > 1e-12f)) {
+                        skinVertex.flags |= 2u; // None: the shaders derive one from the triangle
+                    }
+                    uint32_t joints[4] = { 0, 0, 0, 0 };
+                    float weights[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
                     if (i < mesh.skin.size()) {
-                        std::memcpy(skinVertex.joints, mesh.skin[i].joints, sizeof(skinVertex.joints));
-                        std::memcpy(skinVertex.weights, mesh.skin[i].weights, sizeof(skinVertex.weights));
+                        for (int k = 0; k < 4; k++) {
+                            joints[k] = std::min<uint32_t>(mesh.skin[i].joints[k], 0xFFFFu);
+                            weights[k] = mesh.skin[i].weights[k];
+                        }
                     }
-                    else {
-                        skinVertex.weights[0] = 1.0f;
-                    }
+                    skinVertex.joints[0] = joints[0] | (joints[1] << 16);
+                    skinVertex.joints[1] = joints[2] | (joints[3] << 16);
+                    skinVertex.weights[0] = glm::packUnorm2x16(glm::vec2(weights[0], weights[1]));
+                    skinVertex.weights[1] = glm::packUnorm2x16(glm::vec2(weights[2], weights[3]));
                     if (i < mesh.growth.size()) {
-                        std::memcpy(skinVertex.growth, &mesh.growth[i].x, sizeof(skinVertex.growth));
+                        skinVertex.growth[0] = mesh.growth[i].x;
+                        skinVertex.growth[1] = mesh.growth[i].y;
+                        skinVertex.growth[2] = mesh.growth[i].z;
+                        skinVertex.position[3] = mesh.growth[i].w;
                     }
                     bindPose.push_back(skinVertex);
                 }
@@ -1347,11 +1399,17 @@ namespace Fox {
                 skinned.update = update;
             }
 
-            void RayTracingScene::RecordSkinning(VkCommandBuffer cmd) {
+            void RayTracingScene::RecordSkinning(VkCommandBuffer cmd, const std::function<void(const char*)>& mark) {
                 // Which deform this frame (wind level of detail: distant trees less often, the farthest not at all)
+                // A mesh skinned twice with its pose is where it was (and so are its previous positions):
+                // neither skinned nor refitted until the pose changes
                 auto deforms = [](const SkinnedRecord& skinned) {
+                    if (skinned.stillFrames >= 2) {
+                        return false;
+                    }
                     return skinned.update == SkinUpdate::Deform || (skinned.update == SkinUpdate::Freeze && !skinned.settled);
                 };
+                bool anyDeformed = false;
 
                 // The previous frame may still be tracing against these vertices and structures
                 VkMemoryBarrier beforeSkinning{ VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr,
@@ -1360,6 +1418,9 @@ namespace Fox {
                 vkCmdPipelineBarrier(cmd,
                     VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR | VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_TRANSFER_BIT,
                     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &beforeSkinning, 0, nullptr, 0, nullptr);
+                // Timed apart (idle): the barrier waits for the previous frame's tracing where frames overlap, which
+                // is not skinning
+                if (mark) mark(PREVIOUS_FRAME_MARK);
 
                 for (const SkinnedRecord& skinned : skinnedMeshes) {
                     if (!deforms(skinned)) {
@@ -1368,7 +1429,8 @@ namespace Fox {
                     const bool refitted = meshRecords[skinned.record].clusterMesh < 0;
                     skinningPass->Dispatch(cmd, { skinned.firstVertex, skinned.vertexCount, skinned.firstSkinVertex, skinned.firstJoint,
                         skinned.leafFront, skinned.leafSpan, refitted ? 1.0f : 0.0f, static_cast<uint32_t>(skinned.morphWeights.size()),
-                        skinned.firstMorphDelta, skinned.firstMorphWeight, skinned.firstMorphSlot, skinned.morphVertexCount });
+                        skinned.firstMorphDelta, skinned.firstMorphWeight, skinned.firstMorphSlot, 0u });
+                    anyDeformed = true;
                 }
 
                 // The refits read the new vertices, and so do the ray tracing shaders
@@ -1386,6 +1448,7 @@ namespace Fox {
                     if (skinned.update == SkinUpdate::Freeze) {
                         skinned.settled = true; // Caught up with this dispatch
                     }
+                    skinned.stillFrames++; // Skinned with this pose once more
                     for (int blasIndex : meshRecords[skinned.record].blas) {
                         if (blasIndex < 0) {
                             continue;
@@ -1417,7 +1480,9 @@ namespace Fox {
                 }
 
                 // The top level structure stores bounds of the bottom level ones: rebuild it too
-                tlasDirty = true;
+                if (anyDeformed) {
+                    tlasDirty = true;
+                }
             }
 
             void RayTracingScene::SetObjectTransform(size_t object, const ObjectTransform& transform) {
@@ -1634,9 +1699,29 @@ namespace Fox {
                     decalsDirty = false;
                 }
 
+                // Has each skinned mesh's pose changed (joints, morph weights, growth)? A still one is uploaded,
+                // skinned and refitted no more once its previous positions caught up (RecordSkinning).
+                for (SkinnedRecord& skinned : skinnedMeshes) {
+                    const bool same = skinned.uploadedJoints.size() == skinned.joints.size() &&
+                        std::memcmp(skinned.uploadedJoints.data(), skinned.joints.data(), sizeof(JointMatrix) * skinned.joints.size()) == 0 &&
+                        skinned.uploadedWeights == skinned.morphWeights &&
+                        skinned.uploadedLeafFront == skinned.leafFront && skinned.uploadedLeafSpan == skinned.leafSpan;
+                    skinned.poseChanged = !same;
+                    if (!same) {
+                        skinned.stillFrames = 0;
+                        skinned.uploadedJoints = skinned.joints;
+                        skinned.uploadedWeights = skinned.morphWeights;
+                        skinned.uploadedLeafFront = skinned.leafFront;
+                        skinned.uploadedLeafSpan = skinned.leafSpan;
+                    }
+                }
+
                 // Joint matrices of the skinned meshes (in pieces: vkCmdUpdateBuffer takes up to 64 KiB)
                 if (jointsSSBO) {
                     for (const SkinnedRecord& skinned : skinnedMeshes) {
+                        if (!skinned.poseChanged) {
+                            continue; // On the GPU already
+                        }
                         const uint8_t* data = reinterpret_cast<const uint8_t*>(skinned.joints.data());
                         const VkDeviceSize size = sizeof(JointMatrix) * skinned.joints.size();
                         const VkDeviceSize offset = sizeof(JointMatrix) * skinned.firstJoint;
@@ -1648,7 +1733,7 @@ namespace Fox {
                 // Their morph target weights
                 if (morphWeightsSSBO) {
                     for (const SkinnedRecord& skinned : skinnedMeshes) {
-                        if (!skinned.morphWeights.empty()) {
+                        if (!skinned.morphWeights.empty() && skinned.poseChanged) {
                             vkCmdUpdateBuffer(cmd, morphWeightsSSBO->GetBuffer().Get(), sizeof(float) * skinned.firstMorphWeight,
                                 sizeof(float) * skinned.morphWeights.size(), skinned.morphWeights.data());
                         }
@@ -1669,7 +1754,7 @@ namespace Fox {
                 // Deform the skinned meshes every frame (also when their joints did not change: the previous
                 // positions must catch up, or a mesh that stopped would keep its last motion vectors)
                 if (skinningPass) {
-                    RecordSkinning(cmd);
+                    RecordSkinning(cmd, mark);
                     if (mark) mark("skin");
                 }
 
@@ -2195,6 +2280,11 @@ namespace Fox {
                 if (skinnedMeshes.empty()) {
                     return;
                 }
+                for (SkinnedRecord& skinned : skinnedMeshes) {
+                    skinned.stillFrames = 0; // New buffers: skin them all again
+                    skinned.uploadedJoints.clear();
+                    skinned.poseChanged = true;
+                }
 
                 std::vector<JointMatrix> joints;
                 std::vector<float> weights;
@@ -2616,8 +2706,8 @@ namespace Fox {
                 const uint32_t firstPrevious = static_cast<uint32_t>(bindPose.size());
                 for (const Fox::Graphics::Vulkan::Vertex& vertex : surfaceVertices) {
                     SkinVertex placeholder{};
-                    std::memcpy(placeholder.position, vertex.position, sizeof(placeholder.position));
-                    placeholder.weights[0] = 1.0f;
+                    std::memcpy(placeholder.position, vertex.position, sizeof(float) * 3);
+                    placeholder.weights[0] = 0xFFFFu; // Weight 1 on joint 0
                     bindPose.push_back(placeholder);
                 }
 

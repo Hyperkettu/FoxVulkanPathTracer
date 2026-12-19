@@ -144,25 +144,31 @@ namespace Fox {
                 // The object a skinned mesh is placed as (for GetObjectTransform)
                 size_t GetObjectOfSkinnedMesh(size_t skinnedMesh) const { return skinnedMeshes[skinnedMesh].object; }
 
-                // Bind pose of a skinned vertex, mirrors SkinVertex in Shaders/skinning.slang
+                // Bind pose of a skinned vertex, mirrors SkinVertex in Shaders/skinning.slang. Packed to 64 bytes (the
+                // skinning reads every one each frame): directions octahedral, joints 16 bit, weights 16 bit unorm.
                 struct SkinVertex {
-                    float position[4];
-                    float normal[4];
-                    float tangent[4];
-                    uint32_t joints[4];
-                    float weights[4];
-                    float growth[4]; // SkinnedMesh::growth: a leaf's stem and 1 + its distance along the tree (0: none)
+                    float position[4];  // xyz; w: SkinnedMesh::growth.w, 1 + a leaf's distance along the tree (0: none)
+                    uint32_t normal;    // Octahedral, 2 x snorm16
+                    uint32_t tangent;   // Octahedral, 2 x snorm16
+                    uint32_t joints[2]; // 4 x uint16
+                    uint32_t weights[2]; // 4 x unorm16
+                    uint32_t flags;     // Bit 0: tangent handedness negative; bit 1: no tangent (zero)
+                    uint32_t padding0;
+                    float growth[3];    // A leaf's stem (SkinnedMesh::growth.xyz); at 48, where std430 puts a float3
+                    uint32_t padding1;
                 };
+                static_assert(sizeof(SkinVertex) == 64 && offsetof(SkinVertex, growth) == 48, "SkinVertex must match skinning.slang (std430)");
 
                 // 3x4 row major, mirrors JointMatrix in Shaders/skinning.slang
                 struct JointMatrix {
                     glm::vec4 rows[3];
                 };
 
-                // One vertex's offset by one morph target, mirrors MorphDelta in Shaders/skinning.slang
+                // One vertex's offset by one morph target, mirrors MorphDelta in Shaders/skinning.slang. Only the targets
+                // that move a vertex have one, one after the other: half floats, position xyz and normal xyz in
+                // data[0..2], data[3] the target (bit 31: the vertex's last)
                 struct MorphDelta {
-                    float position[4];
-                    float normal[4];
+                    uint32_t data[4];
                 };
 
                 // Where skinned vertices were in the previous frame (mesh space), for motion vectors
@@ -341,6 +347,8 @@ namespace Fox {
                 // previous frame (instanceMotionSSBO, for motion vectors). frameSlot: the frame in flight.
                 // mark: optional GPU profiler marks between its steps
                 void RecordFrameUpdate(VkCommandBuffer cmd, uint32_t frameSlot, const std::function<void(const char*)>& mark = {});
+                // The mark RecordFrameUpdate gives the GPU waiting for the previous frame before the skinning (idle time)
+                static constexpr const char* PREVIOUS_FRAME_MARK = "previous frame";
 
                 // Per acceleration structure instance: world space now -> world space in the previous frame
                 struct InstanceMotion {
@@ -608,15 +616,21 @@ namespace Fox {
                     uint32_t firstJoint = 0;
                     float leafFront = 1e30f, leafSpan = 1.0f;
                     std::vector<JointMatrix> joints;
-                    // Morph targets: vertex v's slot s at firstMorphSlot + v (MORPH_NONE: unmoved), target t's offsets
-                    // of it at firstMorphDelta + t * morphVertexCount + s
+                    // Morph targets: vertex v's first offset at firstMorphDelta + morphSlots[firstMorphSlot + v]
+                    // (MORPH_NONE: unmoved), the rest after it up to the one marked last
                     uint32_t firstMorphDelta = 0;
                     uint32_t firstMorphWeight = 0;
                     uint32_t firstMorphSlot = 0;
-                    uint32_t morphVertexCount = 0;
                     std::vector<float> morphWeights;
                     SkinUpdate update = SkinUpdate::Deform;
                     bool settled = false; // Frozen and caught up: nothing to do
+                    // The pose last uploaded, and times skinned since it changed: a still mesh is skinned once more
+                    // (its previous positions catch up), then neither skinned nor refitted until it moves again
+                    std::vector<JointMatrix> uploadedJoints;
+                    std::vector<float> uploadedWeights;
+                    float uploadedLeafFront = -1.0f, uploadedLeafSpan = -1.0f;
+                    bool poseChanged = true;   // This frame
+                    uint32_t stillFrames = 0;  // Skinned with this pose
                 };
                 std::vector<SkinnedRecord> skinnedMeshes;
                 std::vector<SkinVertex> bindPose;
@@ -634,7 +648,7 @@ namespace Fox {
                 std::unique_ptr<Fox::Graphics::Vulkan::RayTracing::SkinningPass> skinningPass;
                 VkDeviceAddress blasScratchAddress = 0; // Also used to refit deforming structures
 
-                void RecordSkinning(VkCommandBuffer cmd);
+                void RecordSkinning(VkCommandBuffer cmd, const std::function<void(const char*)>& mark);
 
                 // Opacity micromaps of alpha tested submeshes, attached to their geometries in AddBLAS. One set for
                 // the static geometry, one replaced with the dynamic meshes.

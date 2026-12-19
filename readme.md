@@ -692,6 +692,20 @@ weights, and `SetJointMatrices` gives each joint's `pose * inverse(bind)` matrix
 rebuilt. The shader also keeps where each vertex was in the previous frame, so the motion vectors follow the
 deformation and the denoisers do not smear moving branches.
 
+* **Still meshes cost nothing:** a mesh whose joints, morph weights and leaf growth have not changed is skinned once more
+  (its previous positions catch up), then neither skinned nor refitted until it moves again. A paused game or a model
+  with no animation playing drops out of the "skin" timing.
+* **Packed bind pose:** each vertex's bind pose is 64 bytes, not 112: octahedral normal and tangent, 16-bit joints and
+  weights. The skinning reads every one each frame, so this is less memory and less traffic.
+* **Sparse morph targets:** each moved vertex lists only the targets that move it, in half floats (16 bytes each), instead of
+  every target's offset for every vertex any target moves. For the 2.5 million vertex fox with 13 shape keys this is about
+  20 MB instead of about 370 MB.
+* **Timing:** before the skinning, the GPU waits for the previous frame's tracing where frames overlap. That wait is timed
+  apart (idle, "previous frame") and no longer counted as skinning.
+* **On an 8 GB GPU:** when the scene and other programs (Blender with a big model open, for example) fill the video memory,
+  the driver moves buffers to system memory, and the skinning, which reads and writes every vertex each frame, can slow
+  down tenfold or more. Close other GPU-heavy programs if "skin" jumps far above a few milliseconds.
+
 The tree (`Graphics/Geometry/TreeGenerator`) grows as chains of tapered cylinders batched into one mesh: the trunk,
 branches out of it, and smaller branches out of those. Each cylinder gets a bone as it is built, parented to the
 previous cylinder (or, for a branch's first cylinder, to the one it grows from). The ring where two cylinders meet is
@@ -1680,8 +1694,12 @@ of the Morph component's, and the model needs no clips for it.
 
 The model `Models/Hyperfox_character_enhanced_face.glb` is the rigged enhanced HyperFox with a mouth that opens: lips,
 a mouth cavity, teeth and a tongue, eyelids, and the thirteen fox targets above. Its eye targets turn the middle of
-each eyeball (the iris) over the eye's sphere while its rim stays still, 22 degrees sideways, 13 up and 15 down. Morph targets are stored only for the
-vertices they move, which keeps its 2.5 million vertex mesh (fur included) small on the GPU.
+each eyeball (the iris) over the eye's sphere while its rim stays still, 22 degrees sideways, 13 up and 15 down. Its
+face is calmer than the original's (upper lids opened, inner brows lifted, a slimmer muzzle and smaller nose, a thin eye
+liner), and its leather and cloth carry finer detail: grain and creases on the leather, a weave on the shirt and
+trousers, in the colour, normal and roughness maps. Morph targets are stored only for the
+vertices and targets that move them (see Skinning and the tree in the wind), which keeps its 2.5 million vertex mesh (fur
+included) small on the GPU.
 
 Demo: `Scenes/face_cutscene.json`. Press Play: the "The fox talks" cutscene plays close-ups of Repyh saying five lines
 with subtitles. He turns suspicious, happy, surprised, angry and laughing between the lines, and blinks on his own. He
