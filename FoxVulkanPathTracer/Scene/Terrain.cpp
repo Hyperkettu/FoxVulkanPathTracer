@@ -1271,6 +1271,300 @@ namespace Fox {
 		}
 
 		namespace {
+			// Smooth noise in 0..1 (value noise on a lattice, smoothstep between)
+			float PathNoise(glm::vec2 p, uint32_t seed) {
+				auto hash = [seed](int x, int y) {
+					uint32_t h = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u + seed * 2246822519u;
+					h = (h ^ (h >> 13)) * 1274126177u;
+					return static_cast<float>((h ^ (h >> 16)) & 0xFFFFu) / 65535.0f;
+				};
+				const glm::vec2 cell = glm::floor(p);
+				const glm::vec2 f = p - cell;
+				const glm::vec2 u = f * f * (3.0f - 2.0f * f);
+				const int x = static_cast<int>(cell.x), y = static_cast<int>(cell.y);
+				return glm::mix(glm::mix(hash(x, y), hash(x + 1, y), u.x), glm::mix(hash(x, y + 1), hash(x + 1, y + 1), u.x), u.y);
+			}
+
+			// The nearest point of a path's centre line to points on the ground, its segments in buckets of a grid
+			class PathNearest {
+			public:
+				PathNearest(const TerrainPathShape& path, float reach) : centre(path.centre) {
+					const size_t n = centre.size();
+					segments = path.closed && n > 2 ? n : n - 1;
+					along.assign(n + 1, 0.0f);
+					for (size_t i = 0; i < segments; i++) {
+						along[i + 1] = along[i] + glm::length(Xz(Next(i)) - Xz(centre[i]));
+					}
+					lo = hi = Xz(centre[0]);
+					for (const glm::vec3& c : centre) {
+						lo = glm::min(lo, Xz(c));
+						hi = glm::max(hi, Xz(c));
+					}
+					lo -= reach;
+					hi += reach;
+					cell = std::max(reach, 1.0f);
+					columns = std::max(static_cast<int>(std::ceil((hi.x - lo.x) / cell)), 1);
+					rows = std::max(static_cast<int>(std::ceil((hi.y - lo.y) / cell)), 1);
+					buckets.assign(static_cast<size_t>(columns) * rows, {});
+					for (size_t i = 0; i < segments; i++) {
+						const glm::vec2 a = Xz(centre[i]), b = Xz(Next(i));
+						const glm::ivec2 c0 = CellOf(glm::min(a, b) - reach), c1 = CellOf(glm::max(a, b) + reach);
+						for (int r = c0.y; r <= c1.y; r++) {
+							for (int c = c0.x; c <= c1.x; c++) {
+								buckets[static_cast<size_t>(r) * columns + c].push_back(static_cast<uint32_t>(i));
+							}
+						}
+					}
+				}
+
+				// The rectangle (min x, min z, max x, max z) it reaches
+				glm::vec4 Bounds() const { return glm::vec4(lo.x, lo.y, hi.x, hi.y); }
+
+				// Distance to the centre line, its height there and how far along it
+				bool Find(glm::vec2 p, float& distance, float& height, float& at, float* side = nullptr) const {
+					if (p.x < lo.x || p.y < lo.y || p.x > hi.x || p.y > hi.y) {
+						return false;
+					}
+					const glm::ivec2 c = CellOf(p);
+					const std::vector<uint32_t>& bucket = buckets[static_cast<size_t>(c.y) * columns + c.x];
+					float best = 1e30f;
+					for (uint32_t i : bucket) {
+						const glm::vec2 a = Xz(centre[i]), b = Xz(Next(i));
+						const glm::vec2 ab = b - a;
+						const float t = glm::clamp(glm::dot(p - a, ab) / std::max(glm::dot(ab, ab), 1e-8f), 0.0f, 1.0f);
+						const float d2 = glm::dot(p - a - ab * t, p - a - ab * t);
+						if (d2 < best) {
+							best = d2;
+							height = glm::mix(centre[i].y, Next(i).y, t);
+							at = glm::mix(along[i], along[i + 1], t);
+							if (side) *side = ab.x * (p.y - a.y) - ab.y * (p.x - a.x) >= 0.0f ? 1.0f : -1.0f;
+						}
+					}
+					distance = std::sqrt(best);
+					return !bucket.empty();
+				}
+
+			private:
+				const std::vector<glm::vec3>& centre;
+				size_t segments = 0;
+				std::vector<float> along;
+				glm::vec2 lo{ 0.0f }, hi{ 0.0f };
+				float cell = 1.0f;
+				int columns = 1, rows = 1;
+				std::vector<std::vector<uint32_t>> buckets;
+
+				static glm::vec2 Xz(const glm::vec3& p) { return glm::vec2(p.x, p.z); }
+				const glm::vec3& Next(size_t i) const { return centre[(i + 1) % centre.size()]; }
+				glm::ivec2 CellOf(glm::vec2 p) const {
+					return glm::ivec2(std::clamp(static_cast<int>((p.x - lo.x) / cell), 0, columns - 1), std::clamp(static_cast<int>((p.y - lo.y) / cell), 0, rows - 1));
+				}
+			};
+		}
+
+		void Terrain::ApplyPath(const TerrainPathShape& path) {
+			if (!IsCreated() || path.centre.size() < 2 || path.halfWidth <= 0.0f) {
+				return;
+			}
+			edits++;
+			const float half = settings.size * 0.5f;
+			const float shoulder = std::max(path.shoulder, 0.0f);
+			const float softness = std::max(path.edgeSoftness, 0.01f);
+			const float raggedness = glm::clamp(path.edgeNoise, 0.0f, 1.0f) * 0.4f;
+			// The paint's edge wanders out to this far
+			const float paintReach = path.halfWidth * (1.0f + raggedness) + softness;
+			const float reach = std::max(path.halfWidth + shoulder, paintReach) + 0.01f;
+			const PathNearest nearest(path, reach);
+			const glm::vec4 bounds = nearest.Bounds();
+			const float flatten = glm::clamp(path.flatten, 0.0f, 1.0f);
+
+			// How much of the path's level a point at this distance gets (1 on it, easing to 0 past the shoulder), and
+			// how deep it is sunk there
+			auto shapeWeight = [&](float d) {
+				if (d <= path.halfWidth) return 1.0f;
+				if (shoulder <= 0.0f) return 0.0f;
+				const float t = glm::clamp((d - path.halfWidth) / shoulder, 0.0f, 1.0f);
+				return 1.0f - t * t * (3.0f - 2.0f * t);
+			};
+			auto targetAt = [&](float height, float d) {
+				const float inside = glm::clamp(1.0f - (d - path.halfWidth) / std::max(shoulder * 0.5f, 0.01f), 0.0f, 1.0f);
+				return height - path.depth * inside;
+			};
+
+			// Where it is painted (and its relief goes): 1 inside, fading over the soft edge, which wanders with the noise
+			auto coverage = [&](glm::vec2 p, float d) {
+				const float wave = (PathNoise(p / 5.0f, path.seed) - 0.5f) * 2.0f;
+				const float bite = (PathNoise(p / 0.9f, path.seed + 7u) - 0.5f) * 2.0f;
+				const float edge = path.halfWidth * (1.0f + raggedness * (0.6f * wave + 0.4f * bite));
+				const float t = glm::clamp((d - edge) / softness + 0.5f, 0.0f, 1.0f);
+				return 1.0f - t * t * (3.0f - 2.0f * t);
+			};
+			// Its relief at a point: the map along the path (or in terrain space), times the coverage
+			const GrayImage* map = path.displacement && path.displacement->width > 0 && path.displacementStrength != 0.0f ? path.displacement : nullptr;
+			const float tiling = std::max(path.displacementTiling, 0.01f);
+			auto relief = [&](glm::vec2 p, float d, float at, float side) {
+				if (!map) return 0.0f;
+				const float c = coverage(p, d);
+				if (c <= 0.0f) return 0.0f;
+				const glm::vec2 uv = path.displacementAlongPath ? glm::vec2(at, side * d + path.halfWidth) / tiling : p / tiling;
+				return (map->Sample(uv.x, uv.y) - 0.5f) * path.displacementStrength * c;
+			};
+
+			// Heights: the main grid and every refined patch it crosses (with the relief when no detail patch takes it)
+			auto shapeView = [&](const HeightView& view, bool withRelief, int& row0, int& row1) {
+				const float s = view.spacing;
+				const int c0 = std::max(static_cast<int>(std::floor((bounds.x - view.origin.x) / s)), 0);
+				const int c1 = std::min(static_cast<int>(std::ceil((bounds.z - view.origin.x) / s)), view.columns - 1);
+				const int r0 = std::max(static_cast<int>(std::floor((bounds.y - view.origin.y) / s)), 0);
+				const int r1 = std::min(static_cast<int>(std::ceil((bounds.w - view.origin.y) / s)), view.rows - 1);
+				row0 = INT32_MAX;
+				row1 = -1;
+				withRelief = withRelief && map;
+				if (flatten <= 0.0f && path.depth == 0.0f && !withRelief) {
+					return false;
+				}
+				for (int r = r0; r <= r1; r++) {
+					for (int c = c0; c <= c1; c++) {
+						const glm::vec2 p = view.origin + glm::vec2(c, r) * s;
+						float d, height, at, side = 1.0f;
+						if (!nearest.Find(p, d, height, at, &side) || d >= reach) {
+							continue;
+						}
+						const float w = d < path.halfWidth + shoulder ? flatten * shapeWeight(d) : 0.0f;
+						const float bump = withRelief ? relief(p, d, at, side) : 0.0f;
+						if (w <= 0.0f && bump == 0.0f) continue;
+						const size_t index = static_cast<size_t>(r) * view.columns + c;
+						RecordView(view, index);
+						view.data[index] = glm::mix(view.data[index], targetAt(height, d), w) + bump;
+						row0 = std::min(row0, r);
+						row1 = std::max(row1, r);
+					}
+				}
+				return row1 >= 0;
+			};
+			for (int f = 0; f < static_cast<int>(fine.size()); f++) {
+				const glm::vec4 r = PatchRect(fine[f].patch);
+				if (r.z < bounds.x || r.x > bounds.z || r.w < bounds.y || r.y > bounds.w) continue;
+				int row0, row1;
+				if (shapeView(FineView(f), true, row0, row1)) {
+					FinePatch& patch = fine[f];
+					patch.dirtyRow0 = std::min(patch.dirtyRow0, std::max(row0 - 1, 0));
+					patch.dirtyRow1 = std::max(patch.dirtyRow1, std::min(row1 + 1, patch.rows - 1));
+					boundsValid = false;
+				}
+			}
+			{
+				int row0, row1;
+				if (shapeView(GridView(), !HasDetail(), row0, row1)) {
+					const int n = settings.resolution;
+					const float s = Spacing();
+					dirtyRow0 = std::min(dirtyRow0, std::max(row0 - 1, 0));
+					dirtyRow1 = std::max(dirtyRow1, std::min(row1 + 1, n - 1));
+					boundsValid = false;
+					const int c0 = std::max(static_cast<int>(std::floor((bounds.x + half) / s)), 0);
+					const int c1 = std::min(static_cast<int>(std::ceil((bounds.z + half) / s)), n - 1);
+					MarkDetailOver(c0, row0, c1, row1);
+				}
+			}
+			// Baked detail rides on the grid: flattened where the path is (its stones would stick through), and the path's
+			// relief goes there, finer than the grid: patches are made where it has none yet (not over refined patches)
+			const float chunkSize = TERRAIN_DETAIL_CHUNK_CELLS * Spacing();
+			if (map && HasDetail()) {
+				const int chunks = DetailChunksPerSide();
+				const int k0x = std::clamp(static_cast<int>(std::floor((bounds.x + half) / chunkSize)), 0, chunks - 1);
+				const int k1x = std::clamp(static_cast<int>(std::floor((bounds.z + half) / chunkSize)), 0, chunks - 1);
+				const int k0z = std::clamp(static_cast<int>(std::floor((bounds.y + half) / chunkSize)), 0, chunks - 1);
+				const int k1z = std::clamp(static_cast<int>(std::floor((bounds.w + half) / chunkSize)), 0, chunks - 1);
+				const float ds = DetailSpacing();
+				for (int kz = k0z; kz <= k1z; kz++) {
+					for (int kx = k0x; kx <= k1x; kx++) {
+						if (PatchAt(kx, kz) >= 0) continue;
+						const glm::vec2 lo(-half + kx * chunkSize, -half + kz * chunkSize);
+						if (!fine.empty() && FineOf(MeshPatchAt(lo.x + chunkSize * 0.5f, lo.y + chunkSize * 0.5f)) >= 0) continue;
+						// Only where the painted part reaches into it (a coarse look over its points)
+						bool reached = false;
+						for (float z = 0.0f; z <= chunkSize && !reached; z += ds * 4.0f) {
+							for (float x = 0.0f; x <= chunkSize && !reached; x += ds * 4.0f) {
+								float d, height, at;
+								reached = nearest.Find(lo + glm::vec2(x, z), d, height, at) && d < paintReach;
+							}
+						}
+						if (reached) AddPatch(kx, kz);
+					}
+				}
+			}
+			if (!patches.empty() && (flatten > 0.0f || map)) {
+				const int factor = std::max(settings.detailFactor, 1);
+				const int v = DetailVerticesPerSide();
+				const float ds = DetailSpacing();
+				for (size_t index = 0; index < patches.size(); index++) {
+					DetailPatch& patch = patches[index];
+					const glm::vec2 origin(-half + patch.chunkX * chunkSize, -half + patch.chunkZ * chunkSize);
+					if (origin.x > bounds.z || origin.y > bounds.w || origin.x + chunkSize < bounds.x || origin.y + chunkSize < bounds.y) continue;
+					int j0 = v, j1 = -1;
+					for (int j = 0; j <= patch.cellsZ * factor; j++) {
+						for (int i = 0; i <= patch.cellsX * factor; i++) {
+							const glm::vec2 p = origin + glm::vec2(i, j) * ds;
+							float d, height, at, side = 1.0f;
+							if (!nearest.Find(p, d, height, at, &side) || d >= reach) continue;
+							const float w = d < path.halfWidth + shoulder ? flatten * shapeWeight(d) : 0.0f;
+							const float bump = relief(p, d, at, side);
+							if (w <= 0.0f && bump == 0.0f) continue;
+							const size_t point = static_cast<size_t>(j) * v + i;
+							RecordDetail(index, point);
+							patch.offsets[point] = patch.offsets[point] * (1.0f - w) + bump;
+							j0 = std::min(j0, j);
+							j1 = std::max(j1, j);
+						}
+					}
+					if (j1 >= 0) {
+						patch.dirtyRow0 = std::min(patch.dirtyRow0, std::max(j0 - 1, 0));
+						patch.dirtyRow1 = std::max(patch.dirtyRow1, std::min(j1 + 1, v - 1));
+						boundsValid = false;
+					}
+				}
+			}
+
+			// Paint: the layer along it, its edges wandering with the noise
+			if (path.layer < 0 || path.layer >= settings.LayerCount() || path.paint <= 0.0f || blend.empty()) {
+				return;
+			}
+			const int m = settings.blendResolution;
+			const float texelSize = settings.size / m;
+			const int x0 = std::max(static_cast<int>(std::floor((bounds.x + half) / texelSize)), 0);
+			const int x1 = std::min(static_cast<int>(std::ceil((bounds.z + half) / texelSize)), m - 1);
+			const int y0 = std::max(static_cast<int>(std::floor((bounds.y + half) / texelSize)), 0);
+			const int y1 = std::min(static_cast<int>(std::ceil((bounds.w + half) / texelSize)), m - 1);
+			const int targetMap = path.layer / TERRAIN_LAYERS_PER_MAP;
+			glm::vec4 target(0.0f);
+			target[path.layer % TERRAIN_LAYERS_PER_MAP] = 1.0f;
+			const float paint = glm::clamp(path.paint, 0.0f, 1.0f);
+			bool changed = false;
+			for (int y = y0; y <= y1; y++) {
+				for (int x = x0; x <= x1; x++) {
+					const glm::vec2 p(-half + (x + 0.5f) * texelSize, -half + (y + 0.5f) * texelSize);
+					float d, height, at;
+					if (!nearest.Find(p, d, height, at) || d >= paintReach) continue;
+					// The edge: in and out along the way (large waves and small bites)
+					const float amount = paint * coverage(p, d);
+					if (amount <= 0.0f) continue;
+					const size_t texel = static_cast<size_t>(y) * m + x;
+					RecordBlend(texel);
+					for (size_t map = 0; map < blend.size(); map++) {
+						glm::vec4& weights = blend[map][texel];
+						weights = glm::mix(weights, static_cast<int>(map) == targetMap ? target : glm::vec4(0.0f), amount);
+					}
+					changed = true;
+				}
+			}
+			if (changed) {
+				dirtyX0 = std::min(dirtyX0, x0);
+				dirtyY0 = std::min(dirtyY0, y0);
+				dirtyX1 = std::max(dirtyX1, x1 + 1);
+				dirtyY1 = std::max(dirtyY1, y1 + 1);
+			}
+		}
+
+		namespace {
 			// A height map as the terrain shader lays it on ground facing up: repeating, bilinear
 			float SampleRepeating(const GrayImage& map, float u, float v) {
 				const float x = (u - std::floor(u)) * map.width - 0.5f;

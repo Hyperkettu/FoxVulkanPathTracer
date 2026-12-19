@@ -300,6 +300,8 @@
     <ClCompile Include="Scene\CameraManager.cpp" />
     <ClCompile Include="Scene\Cutscene.cpp" />
     <ClCompile Include="Scene\Terrain.cpp" />
+    <ClCompile Include="Scene\TerrainPath.cpp" />
+    <ClCompile Include="Editor\PathEditor.cpp" />
     <ClCompile Include="Scene\Shapes.cpp" />
     <ClCompile Include="Editor\TerrainEditor.cpp" />
     <ClCompile Include="Scene\SceneFile.cpp">
@@ -485,6 +487,8 @@
     <ClInclude Include="Scene\Terrain.h" />
     <ClInclude Include="Scene\Shapes.h" />
     <ClInclude Include="Editor\TerrainEditor.h" />
+    <ClInclude Include="Editor\PathEditor.h" />
+    <ClInclude Include="Scene\TerrainPath.h" />
     <ClInclude Include="Graphics\Geometry\SkinnedMesh.h" />
     <ClInclude Include="Graphics\Geometry\TreeGenerator.h" />
     <ClInclude Include="Graphics\Geometry\Spline.h" />

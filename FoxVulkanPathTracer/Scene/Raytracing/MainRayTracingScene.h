@@ -255,6 +255,10 @@ namespace Fox {
                 // about half the height grid's spacing, so the relief a grid can hold is kept and the finer detail (which
                 // would only alias) is left to the shading. nullptr: the layer has no height map (or it cannot be read).
                 std::shared_ptr<const Fox::Scene::GrayImage> GetTerrainLayerHeight(int layer);
+                // Any height map the same way, repeating every tiling metres (a terrain path's relief)
+                std::shared_ptr<const Fox::Scene::GrayImage> GetTerrainHeightMap(const std::string& file, float tiling);
+                // A terrain path's relief map when it is displaced: its own image or else its layer's height map (nullptr: none)
+                std::shared_ptr<const Fox::Scene::GrayImage> GetTerrainPathDisplacement(const Fox::Scene::TerrainPathComponent& path);
                 // The terrain's detail patches and the surfaces showing them (spares included), for the Terrain window
                 int GetTerrainDetailSurfaceCount() const { return static_cast<int>(detailSurfaces.size()); }
                 // Whether a terrain grid of this many heights along a side fits in the GPU memory free now: built, each

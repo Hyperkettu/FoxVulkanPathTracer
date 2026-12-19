@@ -1733,6 +1733,13 @@ namespace Fox {
 				if (path.lengths.size() > 1) ImGui::TextDisabled("%.1f m long, %.1f s around", path.lengths.back(), path.speed > 0.0f ? path.lengths.back() / path.speed : 0.0f);
 			}
 
+			void DrawTerrainPath(Scene& scene, Entity entity, State&) {
+				Fox::Scene::TerrainPathComponent& path = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::TerrainPathComponent>(entity);
+				ImGui::TextDisabled("%zu points, %.0f m: draw, generate and apply it in Window > Paths", path.points.size(),
+					Fox::Scene::TerrainPaths::Length(path.points, path.closed));
+				Fox::Editor::PathEditor::DrawSettings(scene, path);
+			}
+
 			void DrawFlock(Scene& scene, Entity entity, State&) {
 				using Fox::Scene::FlockComponent;
 				FlockComponent& flock = scene.GetSceneGraph().GetRegistry().Get<FlockComponent>(entity);
@@ -3718,6 +3725,19 @@ namespace Fox {
 						scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::PathFollowerComponent>(entity);
 					},
 					DrawPathFollower,
+				},
+				{
+					"Terrain path", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::TerrainPathComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Terrain path (a road or trail in the ground)")) {
+							scene.GetSceneGraph().GetRegistry().Add<Fox::Scene::TerrainPathComponent>(entity);
+						}
+					},
+					[](Scene& scene, Entity entity) {
+						scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::TerrainPathComponent>(entity);
+					},
+					DrawTerrainPath,
 				},
 				{
 					"Flock", true,

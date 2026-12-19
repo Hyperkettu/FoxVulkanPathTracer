@@ -309,6 +309,9 @@ namespace Fox {
 		})
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(PathFollowerComponent, enabled, points, closed, end, speed, startOffset, faceDirection,
 			forward, bank, followGround, height)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TerrainPathComponent, enabled, points, waypoints, closed, width, shoulder, flatten, depth,
+			smoothing, layer, paint, edgeSoftness, edgeNoise, displace, displacementMap, displacementStrength, displacementTiling,
+			displacementAlongPath, slopeCost, maxSlope, meander, pointSpacing, seed)
 		NLOHMANN_JSON_SERIALIZE_ENUM(BehaviorNode::Type, {
 			{ BehaviorNode::Type::Sequence, "sequence" }, { BehaviorNode::Type::Selector, "selector" },
 			{ BehaviorNode::Type::Parallel, "parallel" }, { BehaviorNode::Type::RandomSelector, "randomSelector" },
@@ -1061,6 +1064,20 @@ namespace Fox {
 						},
 						[](SceneGraph& graph, Entity entity, const json& j) {
 							graph.GetRegistry().Add<Fox::Scene::PathFollowerComponent>(entity, j.get<Fox::Scene::PathFollowerComponent>());
+						},
+					},
+					{
+						"terrainPath",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::TerrainPathComponent* path = graph.GetRegistry().TryGet<Fox::Scene::TerrainPathComponent>(entity);
+							if (!path) {
+								return false;
+							}
+							j = *path;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::TerrainPathComponent>(entity, j.get<Fox::Scene::TerrainPathComponent>());
 						},
 					},
 					{
@@ -2514,6 +2531,7 @@ namespace Fox {
 					else if (key == "cloth") r.Remove<ClothComponent>(entity);
 					else if (key == "clutter") r.Remove<ClutterComponent>(entity);
 					else if (key == "pathFollower") r.Remove<PathFollowerComponent>(entity);
+					else if (key == "terrainPath") r.Remove<TerrainPathComponent>(entity);
 					else if (key == "flock") r.Remove<FlockComponent>(entity);
 					else if (key == "behaviorTree") r.Remove<BehaviorTreeComponent>(entity);
 					else if (key == "sound") r.Remove<SoundComponent>(entity);

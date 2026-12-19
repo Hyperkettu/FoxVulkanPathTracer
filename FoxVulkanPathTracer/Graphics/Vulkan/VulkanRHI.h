@@ -310,6 +310,8 @@ namespace Fox {
 				Fox::Editor::MaterialEditor materialEditor;
 				Fox::Editor::ParticleEditor particleEditor;
 				Fox::Editor::TerrainEditor terrainEditor;
+				Fox::Editor::PathEditor pathEditor;
+				bool pathToolWasActive = false;
 
 				// The MCP server for AI agents (Editor/McpServer.h; its tools and window in VulkanRHIMcp.cpp)
 				Fox::Editor::McpServer mcp;

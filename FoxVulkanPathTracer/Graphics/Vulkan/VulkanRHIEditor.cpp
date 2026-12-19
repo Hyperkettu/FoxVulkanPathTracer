@@ -151,6 +151,13 @@ namespace Fox {
 				else {
 					terrainEditor.SetBrushActive(false); // The brush shows in its window: no painting without it
 				}
+				if (shell.IsOpen(Window::Paths)) {
+					shell.Place(Window::Paths, uiScale);
+					pathEditor.Draw(scene, gizmo, spawn, shell.OpenFlag(Window::Paths), uiScale);
+				}
+				else {
+					pathEditor.SetActive(false); // The tool shows in its window: no clicks without it
+				}
 				if (shell.IsOpen(Window::MeshPaint)) {
 					shell.Place(Window::MeshPaint, uiScale);
 					meshPainter.Draw(scene, GizmoView(), shell.OpenFlag(Window::MeshPaint), uiScale);
@@ -159,15 +166,23 @@ namespace Fox {
 					meshPainter.SetActive(false); // The brush shows in its window: no painting without it
 				}
 
-				// One brush at a time: turning one on turns the other off
+				// One brush at a time: turning one on turns the others off
 				if (meshPainter.IsActive() && !painterWasActive) {
 					terrainEditor.SetBrushActive(false);
+					pathEditor.SetActive(false);
 				}
 				else if (terrainEditor.IsBrushActive() && !terrainBrushWasActive) {
 					meshPainter.SetActive(false);
+					pathEditor.SetActive(false);
+				}
+				else if (pathEditor.IsActive() && !pathToolWasActive) {
+					meshPainter.SetActive(false);
+					terrainEditor.SetBrushActive(false);
 				}
 				painterWasActive = meshPainter.IsActive();
 				terrainBrushWasActive = terrainEditor.IsBrushActive();
+				pathToolWasActive = pathEditor.IsActive();
+				pathEditor.DrawOverlay(scene, gizmo, GizmoView(), uiScale);
 
 				if (showAgentPaths) {
 					DrawAgentPaths();
@@ -840,6 +855,19 @@ namespace Fox {
 					"terrain undo sculpt paint bake back");
 				shell.Add("Edit/Terrain Brush/Bigger Brush", [&] { RunKeyCommand(SDL_SCANCODE_RIGHTBRACKET); }, "]", true, -1, "terrain radius");
 				shell.Add("Edit/Terrain Brush/Smaller Brush", [&] { RunKeyCommand(SDL_SCANCODE_LEFTBRACKET); }, "[", true, -1, "terrain radius");
+				shell.Add("Edit/Paths/Edit Points", [&] {
+					shell.SetOpen(Window::Paths, true);
+					pathEditor.SetActive(!pathEditor.IsActive());
+				}, "", scene.IsTerrainPlaced(), pathEditor.IsActive() ? 1 : 0, "road trail path draw points spline terrain");
+				shell.Add("Edit/Paths/New Path", [&] {
+					shell.SetOpen(Window::Paths, true);
+					gizmo.Select(Fox::Editor::PathEditor::NewPath(scene, spawn));
+					pathEditor.SetActive(true);
+				}, "", scene.IsTerrainPlaced(), -1, "road trail path create");
+				shell.Add("Edit/Paths/Generate Route", [&] { pathEditor.Generate(scene, gizmo); }, "",
+					Fox::Editor::PathEditor::Selected(scene, gizmo) != nullptr, -1, "road trail path route a* pathfinding terrain");
+				shell.Add("Edit/Paths/Apply to Terrain", [&] { pathEditor.Apply(scene, gizmo); }, "",
+					Fox::Editor::PathEditor::Selected(scene, gizmo) != nullptr, -1, "road trail path flatten paint carve terrain");
 				shell.Separator("Edit");
 				shell.Add("Edit/Leave Edit Mode", [&] { SetEditMode(false); }, "E", true, -1, "play exit");
 
@@ -1066,6 +1094,7 @@ namespace Fox {
 				windowItem(Window::Trees, "Trees", "", "tree editor");
 				windowItem(Window::Terrain, "Terrain", "", "sculpt paint");
 				windowItem(Window::MeshPaint, "Mesh Paint", "", "scatter paint trees models density foliage");
+				windowItem(Window::Paths, "Paths", "", "road trail path riverbed route generate terrain spline");
 				windowItem(Window::Camera, "Camera Paths", "", "flight keys");
 				windowItem(Window::Cutscenes, "Cutscenes", "", "cinematic timeline sequence camera shots subtitles events");
 				windowItem(Window::Materials, "Material Editor", "", "node material graph shader pbr glass water metal textures unreal");

@@ -52,6 +52,7 @@ namespace Fox {
 			case Window::Particles: return "Particle Editor";
 			case Window::Plugins: return "Plugins";
 			case Window::Trellis: return "Generate 3D Model";
+			case Window::Paths: return "Paths";
 			default: return "";
 			}
 		}

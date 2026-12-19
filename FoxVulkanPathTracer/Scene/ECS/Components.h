@@ -781,6 +781,44 @@ namespace Fox {
 			std::vector<float> lengths;        // Distance to each sample
 		};
 
+		// A path laid into the terrain: a road, a trail, a riverbed. A Catmull-Rom spline through its points (world space,
+		// on the ground), width metres across, blending into the ground over its shoulders. Generated as a route over the
+		// terrain through waypoints (gentle slopes preferred, Scene/TerrainPath.h) or drawn point by point (Window > Paths),
+		// then applied: the ground under it levelled along its length and a terrain layer painted on it, as one terrain
+		// stroke (undoable). The heights and paint are the terrain's; the path itself stays to be edited and applied again.
+		struct TerrainPathComponent {
+			bool enabled = true;
+			std::vector<glm::vec3> points;     // The spline's control points (world)
+			std::vector<glm::vec3> waypoints;  // Where a generated route goes through (empty: drawn by hand)
+			bool closed = false;               // From the last point back to the first
+
+			// Its shape in the ground
+			float width = 3.0f;                // Metres across its surface
+			float shoulder = 2.5f;             // Metres on each side over which it blends into the ground
+			float flatten = 0.85f;             // 0..1: how far the ground goes to the path's level (1: level across, a road)
+			float depth = 0.08f;               // Metres it is sunk below the ground around it (worn in)
+			float smoothing = 12.0f;           // Metres along it over which its level is averaged (fewer bumps, gentler grades)
+			// Its surface: a terrain layer painted along it (-1: none)
+			int layer = -1;
+			float paint = 1.0f;                // 0..1: how much of the layer
+			float edgeSoftness = 0.8f;         // Metres over which the paint fades at its edges
+			float edgeNoise = 0.5f;            // 0..1: ragged edges (a trail) or straight ones (a road)
+			// Relief on its surface: a height map (mid grey stays, white up, black down) baked into the ground where it is
+			// painted, into the terrain's detail patches (finer than its grid) when it has them
+			bool displace = false;
+			std::string displacementMap;       // An image; empty: the layer's own height map
+			float displacementStrength = 0.12f; // Metres from black to white
+			float displacementTiling = 2.0f;   // Metres one repeat of the map covers
+			bool displacementAlongPath = true; // Laid along the path (its stones follow its turns); off: in world space
+
+			// The route generator: the cheapest way over the terrain from each waypoint to the next
+			float slopeCost = 8.0f;            // How much steepness costs against distance (0: straight lines)
+			float maxSlope = 25.0f;            // Degrees: steeper climbs and sidehills are avoided unless nothing else goes
+			float meander = 0.25f;             // 0..1: wandering (natural trails) instead of the shortest way
+			float pointSpacing = 10.0f;        // Metres between the control points it makes
+			uint32_t seed = 1;                 // The meander's and the ragged edges' pattern
+		};
+
 		// A flock: many copies of a mesh (a generated bird or any model) flying, swimming or walking together, steered
 		// as boids (Reynolds): apart from their nearest neighbours, along with them, towards them; and after a
 		// leader. The leader is this entity (moved by anything: a PathFollowerComponent, a script, physics, an agent,

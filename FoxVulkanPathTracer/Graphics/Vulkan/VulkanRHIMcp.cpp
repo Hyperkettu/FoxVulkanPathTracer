@@ -486,6 +486,7 @@ namespace Fox {
 						settle(reply, result);
 					});
 
+
 				add("time_of_day", "Time of day",
 					"Reads and sets the time of day: the hour moves the sun (golden when low, a blue moon at night) and the sky darkens "
 					"after sunset. Fields given change; the answer is the state now: hour, sun elevation and azimuth, daylight (0 night .. 1 day). "
@@ -2081,6 +2082,79 @@ namespace Fox {
 							particleEditor.Open(e);
 						}
 						reply(Mcp::Result::Text("Particle Editor open"));
+					});
+
+				add("terrain_path", "Terrain path",
+					"Roads, trails and riverbeds laid into the terrain (the component terrainPath: width, shoulder, flatten, depth, layer, "
+					"slopeCost, maxSlope, meander, ...; set it with set_component). waypoints: where its route goes through, [x, z] or "
+					"[x, y, z] world (put on the ground). generate: the route over the terrain through them (gentle slopes preferred) "
+					"becomes its points. apply: the ground levelled along it and its layer painted, in place of its last application "
+					"while the terrain was not edited since. The entity gets the component if it has none. The answer: its points, "
+					"length and what happened.",
+					Schema({ { "entity", ENTITY_REF },
+						{ "waypoints", { { "type", "array" }, { "description", "Waypoints, each [x, z] or [x, y, z]" },
+							{ "items", { { "type", "array" }, { "items", { { "type", "number" } } } } } } },
+						{ "points", { { "type", "array" }, { "description", "Its spline's points by hand instead, each [x, z] or [x, y, z] (waypoints forgotten)" },
+							{ "items", { { "type", "array" }, { "items", { { "type", "number" } } } } } } },
+						{ "layer", { { "description", "The terrain layer painted along it: its name (or part of it, any case) or index; -1 none" } } },
+						{ "generate", Prop("boolean", "Generate the route through the waypoints") },
+						{ "apply", Prop("boolean", "Lay it into the terrain") } }, { "entity" }),
+					false, [this, resolve](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						auto& scene = *raytracingScene;
+						if (!scene.GetEnvironment().terrain || !scene.IsTerrainPlaced()) {
+							return reply(Mcp::Result::Error("No terrain: turn on the environment's terrain first"));
+						}
+						auto& registry = scene.GetSceneGraph().GetRegistry();
+						if (!registry.Has<Fox::Scene::TerrainPathComponent>(e)) registry.Add<Fox::Scene::TerrainPathComponent>(e);
+						auto& path = registry.Get<Fox::Scene::TerrainPathComponent>(e);
+						auto& terrain = scene.GetTerrain();
+						auto readPoints = [&](const json& list, std::vector<glm::vec3>& out) -> bool {
+							out.clear();
+							for (const json& p : list) {
+								if (!p.is_array() || p.size() < 2) return false;
+								glm::vec3 v = p.size() >= 3 ? glm::vec3(p[0].get<float>(), p[1].get<float>(), p[2].get<float>())
+									: glm::vec3(p[0].get<float>(), 0.0f, p[1].get<float>());
+								if (!terrain.HeightAt(v.x, v.z, v.y)) return false;
+								out.push_back(v);
+							}
+							return true;
+						};
+						if (args.contains("waypoints") && !readPoints(args["waypoints"], path.waypoints)) {
+							return reply(Mcp::Result::Error("waypoints: each [x, z] or [x, y, z], on the terrain"));
+						}
+						if (args.contains("points")) {
+							if (!readPoints(args["points"], path.points)) return reply(Mcp::Result::Error("points: each [x, z] or [x, y, z], on the terrain"));
+							path.waypoints.clear();
+						}
+						if (args.contains("layer")) {
+							const json& layer = args["layer"];
+							if (layer.is_number_integer()) {
+								path.layer = std::clamp(layer.get<int>(), -1, terrain.settings.LayerCount() - 1);
+							}
+							else if (layer.is_string()) {
+								const std::string wanted = Lower(layer.get<std::string>());
+								path.layer = -1;
+								for (int i = 0; i < terrain.settings.LayerCount() && path.layer < 0; i++) {
+									if (Lower(terrain.settings.layers[i].name).find(wanted) != std::string::npos) path.layer = i;
+								}
+								if (path.layer < 0) {
+									std::string names;
+									for (const auto& l : terrain.settings.layers) names += (names.empty() ? "" : ", ") + l.name;
+									return reply(Mcp::Result::Error("No terrain layer named \"" + layer.get<std::string>() + "\". Layers: " + names));
+								}
+							}
+						}
+						gizmo.Select(e);
+						bool ok = true;
+						if (args.value("generate", false)) ok = pathEditor.Generate(scene, gizmo);
+						if (ok && args.value("apply", false)) ok = pathEditor.Apply(scene, gizmo);
+						const json result = { { "id", IdOf(e) }, { "points", path.points.size() }, { "waypoints", path.waypoints.size() },
+							{ "length", Fox::Scene::TerrainPaths::Length(path.points, path.closed) }, { "status", pathEditor.GetStatus() },
+							{ "layer", path.layer >= 0 && path.layer < terrain.settings.LayerCount() ? json(terrain.settings.layers[path.layer].name) : json(nullptr) } };
+						if (!ok) return reply(Mcp::Result::Error(result.dump(1, '\t')));
+						reply(Mcp::Result::Text(result.dump(1, '\t')));
 					});
 
 				mcp.SetTools(std::move(tools));

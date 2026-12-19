@@ -2925,24 +2925,42 @@ namespace Fox {
 					return nullptr;
 				}
 				const Fox::Scene::TerrainLayer& settings = terrain.settings.layers[layer];
+				return GetTerrainHeightMap(settings.height, settings.tiling);
+			}
+
+			std::shared_ptr<const Fox::Scene::GrayImage> MainRayTracingScene::GetTerrainHeightMap(const std::string& file, float tiling) {
+				if (file.empty()) {
+					return nullptr;
+				}
 				try {
 					// Its full size first (loaded once), for how many of its texels fall between two heights
-					const auto full = textureLibrary->Height(settings.height, 1, false, "", 0.5f);
+					const auto full = textureLibrary->Height(file, 1, false, "", 0.5f);
 					if (!full || full->width == 0) {
 						return nullptr;
 					}
 					// Baked at the spacing it goes to: a selected refined patch's, the detail patches' or the grid's
 					const float spacing = terrain.BakeSpacing();
-					const float texelsPerSpacing = full->width * spacing / std::max(settings.tiling, 0.01f);
+					const float texelsPerSpacing = full->width * spacing / std::max(tiling, 0.01f);
 					int factor = 1;
 					while (factor * 2 <= texelsPerSpacing * 0.5f && full->width / (factor * 2) >= 4) {
 						factor *= 2;
 					}
-					return factor == 1 ? full : textureLibrary->Height(settings.height, factor, false, "", 0.5f);
+					return factor == 1 ? full : textureLibrary->Height(file, factor, false, "", 0.5f);
 				}
 				catch (const std::exception&) {
 					return nullptr;
 				}
+			}
+
+			std::shared_ptr<const Fox::Scene::GrayImage> MainRayTracingScene::GetTerrainPathDisplacement(const Fox::Scene::TerrainPathComponent& path) {
+				if (!path.displace) {
+					return nullptr;
+				}
+				std::string file = path.displacementMap;
+				if (file.empty() && path.layer >= 0 && path.layer < terrain.settings.LayerCount()) {
+					file = terrain.settings.layers[path.layer].height;
+				}
+				return GetTerrainHeightMap(file, path.displacementTiling);
 			}
 
 			void MainRayTracingScene::ApplyTerrainEdits(bool strokeEnded) {

@@ -98,6 +98,29 @@ namespace Fox {
 			float bakeDepth = 0.3f;
 		};
 
+		// A path laid into the ground (Terrain::ApplyPath; TerrainPathComponent makes one, Scene/TerrainPath.h)
+		struct TerrainPathShape {
+			// Its centre line, points close together (a metre or less): terrain space x and z (around the terrain's
+			// centre) and as y the height its surface should have (above settings.position.y)
+			std::vector<glm::vec3> centre;
+			bool closed = false;
+			float halfWidth = 1.5f;     // Metres from the centre line to its edge
+			float shoulder = 2.5f;      // Metres past the edge over which it blends into the ground
+			float flatten = 0.85f;      // 0..1: how far the ground goes to its height
+			float depth = 0.0f;         // Metres below it the surface is sunk (fading out over the shoulder)
+			int layer = -1;             // Painted along it (-1: none)
+			float paint = 1.0f;
+			float edgeSoftness = 0.8f;  // Metres the paint fades over at its edges
+			float edgeNoise = 0.5f;     // 0..1: how ragged its edges are
+			uint32_t seed = 1;
+			// Relief baked where it is painted (nullptr: none): the map's value - 0.5 times strength, the map repeating
+			// every tiling metres, along the path (u along it, v across) or in terrain space
+			const GrayImage* displacement = nullptr;
+			float displacementStrength = 0.12f;
+			float displacementTiling = 2.0f;
+			bool displacementAlongPath = true;
+		};
+
 		// A height field with a blend map: heights on a square grid around settings.position, and per blend map
 		// texel the weights of the layers (summing to 1). Edits mark what changed (TakeDirtyRows / TakeDirtyBlend)
 		// so the renderer updates only that.
@@ -207,6 +230,10 @@ namespace Fox {
 			void BeginStroke(const glm::vec3& point);
 			void ApplyBrush(const TerrainBrush& brush, const glm::vec3& point, float deltaTime, const GrayImage* bakeHeight = nullptr);
 			void EndStroke();
+			// A path into the ground in one go, inside a stroke (BeginStroke before, EndStroke after, then it can be undone):
+			// the heights near it move to its level (the grid's, refined patches' and the baked detail's, which is flattened),
+			// its layer is painted on it. The selected patch does not limit it.
+			void ApplyPath(const TerrainPathShape& path);
 
 			// Undo: the strokes' changes, the last first (heights and paint as they were before the stroke). Up to
 			// UNDO_STROKES strokes; Create, Resize, loading and a change in the number of blend maps forget them.

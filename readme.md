@@ -1980,6 +1980,54 @@ image editor too), `<scene>.terrain-blend-2.png` (layers 5-8) and so on, one per
              "heights": "Scenes/terrain.terrain-heights.bin", "blend": "Scenes/terrain.terrain-blend.png" }
 ```
 
+### Terrain paths: roads, trails and riverbeds
+
+A path is an entity with a **Terrain path** component (`terrainPath`): a Catmull-Rom spline through its points, `width`
+metres across, blending into the ground over its `shoulder` on each side. It is laid into the terrain as one terrain
+stroke: the ground near it moves towards the path's level (`flatten`: 1 is level across, a road; lower follows the
+ground, a trail), sunk `depth` metres below the ground around it, with baked detail flattened under it, and a terrain
+`layer` painted along it with soft (`edgeSoftness`) and ragged (`edgeNoise`) edges. Its level is the ground's, averaged
+over `smoothing` metres along it, so it has fewer bumps and gentler grades than the ground. Grass and other clutter
+limited to another layer thin out on it by themselves.
+
+**Relief** (`displace`): a height map baked into the ground where the path is painted (mid grey stays, white up, black
+down). The map is the layer's own height map, or any image (`displacementMap`). `displacementStrength` is metres from
+black to white (negative inverts), and `displacementTiling` is metres per repeat. With `displacementAlongPath` the map
+is laid along the path, u along it and v across it, so cobbles follow its turns; off, it is laid in world space. The
+relief goes into the terrain's detail patches (about 10 cm with the default grid), which are made along the path where
+there are none yet. Without detail patches it goes into the height grid, and over refined patches into their own grid.
+Applying again replaces it, like the rest of the path.
+
+**Window > Paths** (or **Edit > Paths**):
+
+* **New path**, then with **Edit points in the view** on: a click on the terrain adds a point at the end, dragging a point
+  moves it, Shift + click on the path puts one in between, Ctrl + click takes one away. The selected path shows on the
+  ground: its centre line, its edges and its points.
+* **Generate route**: the cheapest way over the terrain from each waypoint to the next (A* on a grid of the ground about
+  the height grid's spacing, 16 directions). Distance costs, and so does steepness, both climbing and sidehills
+  (`slopeCost`, against `maxSlope`; ground steeper than that is avoided unless there is no other way). `meander` adds
+  wandering for natural trails. The route is smoothed and becomes the path's points, `pointSpacing` apart, every waypoint
+  among them. The first time, the path's points become its waypoints (blue diamonds). After that, clicks place and move
+  waypoints and the route follows them.
+* **Apply to terrain**: levels and paints. Applied again, it replaces its last application, as long as the terrain was
+  not edited in between. With **Apply as I edit** on, every change (points, settings) does that once the mouse is
+  released. Ctrl+Z with the terrain brush on takes it back like any stroke. Applied in a later session, it lays on top of
+  what is there.
+* Presets: **Trail** (1.6 m, worn in, ragged, meandering, mud, 5 cm of relief), **Road** (5 m, level across, gentle
+  grades, cobblestone, 10 cm of relief along the road), **Riverbed** (sunk 0.9 m, winding along the low ground, sand: put
+  water in it).
+
+For agents, the MCP tool `terrain_path` sets waypoints (or points), the layer by name, generates and applies. In
+`Scenes/terrain_paths.json`, on hilly ground, a 496 m trail climbs 15.8° at its steepest where the straight line
+climbs 54.5°, and a road with three waypoints keeps under 10.4°.
+
+```json
+"terrainPath": { "points": [[x, y, z], ...], "waypoints": [[-170, 2.1, 60], [0, -1.4, -150], [170, 0.5, -40]], "closed": false,
+                 "width": 5, "shoulder": 4, "flatten": 1, "depth": 0, "smoothing": 24, "layer": 13, "paint": 1,
+                 "edgeSoftness": 0.35, "edgeNoise": 0.1, "displace": true, "displacementMap": "", "displacementStrength": 0.1,
+                 "displacementTiling": 2, "displacementAlongPath": true, "slopeCost": 14, "maxSlope": 12, "meander": 0.05, "pointSpacing": 10, "seed": 1 }
+```
+
 ### Camera paths
 
 A scene can hold camera paths: keys (where the camera is and what it looks at) joined by a centripetal Catmull-Rom

@@ -1409,6 +1409,11 @@ if (!gbuffer) {
 				// Terrain brush strokes, and what they changed on its way to the GPU
 				const bool ctrl = inputManager && (inputManager->IsKeyDown(SDL_SCANCODE_LCTRL) || inputManager->IsKeyDown(SDL_SCANCODE_RCTRL));
 				terrainEditor.Update(*raytracingScene, GizmoView(), MouseInDisplayPixels(), deltaTime, ctrl);
+				// Paths: points dragged, routes and the ground made anew once the mouse is let go
+				if (editMode) {
+					pathEditor.Update(*raytracingScene, gizmo, GizmoView(), MouseInDisplayPixels(),
+						(inputManager && inputManager->IsMouseDown(SDL_BUTTON_LEFT)) || (userInterface && ImGui::GetIO().MouseDown[0]));
+				}
 				// Mesh paint: Ctrl erases
 				meshPainter.Update(*raytracingScene, GizmoView(), MouseInDisplayPixels(), ctrl);
 
@@ -2257,6 +2262,7 @@ if (!gbuffer) {
 				editMode = enabled;
 				gizmo.MouseUp();
 				terrainEditor.MouseUp();
+				pathEditor.MouseUp();
 
 				// Edit mode frees the mouse pointer for clicking; otherwise the mouse looks around
 				if (inputManager) {
@@ -2531,6 +2537,13 @@ if (!gbuffer) {
 					if (terrainEditor.MouseDown(*raytracingScene, GizmoView(), mouse)) {
 						return; // Sculpting or painting
 					}
+					{
+						const bool shiftDown = inputManager->IsKeyDown(SDL_SCANCODE_LSHIFT) || inputManager->IsKeyDown(SDL_SCANCODE_RSHIFT);
+						const bool ctrlDown = inputManager->IsKeyDown(SDL_SCANCODE_LCTRL) || inputManager->IsKeyDown(SDL_SCANCODE_RCTRL);
+						if (pathEditor.MouseDown(*raytracingScene, gizmo, GizmoView(), mouse, shiftDown, ctrlDown)) {
+							return; // Editing a path's points
+						}
+					}
 					if (pressUI()) {
 						return;
 					}
@@ -2570,6 +2583,7 @@ if (!gbuffer) {
 						clothCutting = false;
 						gizmo.MouseUp();
 						terrainEditor.MouseUp();
+						pathEditor.MouseUp();
 						meshPainter.MouseUp(*raytracingScene);
 					}
 				});
