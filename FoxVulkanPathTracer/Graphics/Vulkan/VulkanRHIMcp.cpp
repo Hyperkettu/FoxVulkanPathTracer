@@ -2157,6 +2157,50 @@ namespace Fox {
 						reply(Mcp::Result::Text(result.dump(1, '\t')));
 					});
 
+				add("face", "Face",
+					"Facial expressions and talking on an entity whose model has morph targets (the component face: expressions and "
+					"visemes as sets of target weights, blinking; the defaults for its model's targets are made when it gets one). "
+					"expression: shows one by name (empty: Neutral), at weight, blended over blend seconds. say: a line of text its "
+					"mouth moves through (lip sync from the letters), over duration seconds (0: its speech rate), at intensity. "
+					"stop: stops talking. Works in edit mode too (the face's inEditor). The answer: its expressions, visemes, what it "
+					"shows and whether it talks.",
+					Schema({ { "entity", ENTITY_REF },
+						{ "expression", Prop("string", "An expression's name (Neutral, Happy, Laughing, Sad, Angry, Surprised, Scared, Sleepy, Suspicious, or its own)") },
+						{ "weight", Prop("number", "How much of the expression (default 1)") },
+						{ "blend", Prop("number", "Seconds to blend into it (default: the face's blend time)") },
+						{ "say", Prop("string", "A line to say") },
+						{ "duration", Prop("number", "Seconds the line takes (0: its speech rate)") },
+						{ "intensity", Prop("number", "How far the mouth moves (default 1)") },
+						{ "stop", Prop("boolean", "Stop talking") } }, { "entity" }),
+					false, [this, resolve](const json& args, Mcp::Reply reply) {
+						Entity e;
+						if (!resolve(args, "entity", e, reply)) return;
+						auto& scene = *raytracingScene;
+						if (scene.GetMorphTargetNames(e).empty()) {
+							return reply(Mcp::Result::Error("Its model has no morph targets (shape keys) for a face to move"));
+						}
+						Fox::Scene::FaceComponent* face = scene.EnsureFace(e);
+						if (!face) return reply(Mcp::Result::Error("No such entity"));
+						if (args.contains("expression")) {
+							const std::string name = args["expression"].get<std::string>();
+							if (!scene.SetFaceExpression(e, name, args.value("weight", 1.0f), args.value("blend", -1.0f))) {
+								std::string names;
+								for (const auto& pose : face->expressions) names += (names.empty() ? "" : ", ") + pose.name;
+								return reply(Mcp::Result::Error("No expression named \"" + name + "\". Expressions: " + names));
+							}
+						}
+						if (args.value("stop", false)) scene.FaceStopTalking(e);
+						if (args.contains("say")) scene.FaceSay(e, args["say"].get<std::string>(), args.value("duration", 0.0f), args.value("intensity", 1.0f));
+						json expressions = json::array(), visemes = json::array();
+						for (const auto& pose : face->expressions) expressions.push_back(pose.name);
+						for (const auto& pose : face->visemes) visemes.push_back(pose.name);
+						const json result = { { "id", IdOf(e) }, { "expressions", expressions }, { "visemes", visemes },
+							{ "expression", face->expression }, { "weight", face->expressionWeight }, { "talking", face->state.talking },
+							{ "line", face->state.talking ? json(face->state.line) : json(nullptr) },
+							{ "speech_seconds", face->state.speechLength }, { "blink_targets", face->blinkTargets } };
+						reply(Mcp::Result::Text(result.dump(1, '\t')));
+					});
+
 				mcp.SetTools(std::move(tools));
 			}
 

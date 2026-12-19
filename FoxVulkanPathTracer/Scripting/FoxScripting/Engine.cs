@@ -76,6 +76,7 @@ namespace Fox
         Animator = 10,
         IK = 11,
         Morph = 12,
+        Face = 13,
     }
 
     /// <summary>SDL scancodes: where the key is on a US layout</summary>
@@ -263,6 +264,8 @@ namespace Fox
         public IK IK => new IK(this);
         /// <summary>Its Morph: the weights of its model's morph targets (blend shapes)</summary>
         public Morph Morph => new Morph(this);
+        /// <summary>Its Face: expressions, talking (the mouth follows a line's text) and blinking, on its morph targets</summary>
+        public Face Face => new Face(this);
         /// <summary>Its Material: node materials (Materials/*.foxmat) over its model's own, and their parameters</summary>
         public EntityMaterial Material => new EntityMaterial(this);
         /// <summary>Its Particles: the effect it (and its children) give off: play, pause, restart, burst, and every setting</summary>
@@ -486,6 +489,30 @@ namespace Fox
         /// <summary>Turns the waves animating a target on or off</summary>
         public void SetWaves(string target, bool on) => Control(5, target, on ? 1.0f : 0.0f);
         public bool Enabled { get => Control(6) != 0.0f; set => Control(7, value: value ? 1.0f : 0.0f); }
+    }
+
+    /// <summary>
+    /// Its face: named expressions (Neutral, Happy, Laughing, Sad, Angry, Surprised, Scared, Sleepy, Suspicious, or its
+    /// own) blend in over the face's blend time, a line of text moves the mouth through its visemes, and the eyes blink
+    /// by themselves. Added with the defaults for its model's morph targets when it has none.
+    /// </summary>
+    public sealed unsafe class Face
+    {
+        private readonly Entity entity;
+        internal Face(Entity entity) { this.entity = entity; }
+        public bool Exists => entity.Has(ComponentType.Face);
+
+        private float Control(int action, string name = null, float value = 0.0f)
+        {
+            fixed (byte* n = Native.Utf8(name ?? "")) return Native.Api->MorphControl(entity.Id, action, n, value);
+        }
+
+        /// <summary>Shows an expression (by name, any case; empty: Neutral) at a weight. False: it has no such expression.</summary>
+        public bool SetExpression(string expression, float weight = 1.0f) => Control(8, expression, weight) != 0.0f;
+        /// <summary>Says a line: the mouth moves through the shapes of its letters, over seconds (0: at its speech rate)</summary>
+        public bool Say(string line, float seconds = 0.0f) => Control(9, line, seconds) != 0.0f;
+        public void StopTalking() => Control(10);
+        public bool IsTalking => Control(11) != 0.0f;
     }
 
     public sealed unsafe class IK

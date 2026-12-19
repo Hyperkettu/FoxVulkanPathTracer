@@ -92,6 +92,8 @@ namespace Fox {
 			case T::Show: return "Show";
 			case T::Hide: return "Hide";
 			case T::Script: return "Script event";
+			case T::Expression: return "Expression";
+			case T::Talk: return "Talk";
 			default: return "?";
 			}
 		}
@@ -113,6 +115,8 @@ namespace Fox {
 			case T::Subtitle: f.entity = false; f.name = true; f.nameLabel = "Text"; f.target = true; f.targetLabel = "Speaker"; f.duration = true; break;
 			case T::Show: case T::Hide: break;
 			case T::Script: f.name = true; f.nameLabel = "Event"; break;
+			case T::Expression: f.name = true; f.nameLabel = "Expression"; f.value = true; f.fade = true; break;
+			case T::Talk: f.name = true; f.nameLabel = "Line"; f.target = true; f.targetLabel = "Subtitle speaker"; f.duration = true; f.value = true; break;
 			}
 			return f;
 		}

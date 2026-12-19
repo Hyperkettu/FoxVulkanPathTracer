@@ -10,8 +10,8 @@ namespace Fox {
 
 		// A cutscene: a timeline the game plays while the player watches. Its camera keys move the view (free shots,
 		// shots that follow or frame entities, flights along the scene's camera paths, hard cuts) and its events make
-		// things happen at their times: characters play clips, walk or glide somewhere, look at things, change
-		// expression (morph targets), sounds play, subtitles show, entities appear and vanish, scripts hear named
+		// things happen at their times: characters play clips, walk or glide somewhere, look at things, show an
+		// expression and talk (FaceComponent: lip sync from the line's text), set morph targets, sounds play, subtitles show, entities appear and vanish, scripts hear named
 		// events. Letterbox bars and fades frame it; the player can skip it (Space or Enter) when it allows that, which
 		// puts everything where the cutscene would have left it. Played by MainRayTracingScene (MainRayTracingSceneCutscene.cpp),
 		// from scripts (Fox.Cutscenes) or on start; kept in the scene file ("cutscenes").
@@ -44,6 +44,9 @@ namespace Fox {
 				Show,           // entity becomes active
 				Hide,           // entity becomes inactive
 				Script,         // scripts of entity (none: every script) hear event name (OnCutsceneEvent)
+				Expression,     // entity's face shows expression name at weight value, blended over fade seconds
+				Talk,           // entity says line name (its mouth moves) over duration (0: at its speech rate) with intensity
+				                // value; target: the speaker's name for a subtitle of the line (empty: none)
 			};
 			float time = 0.0f;
 			Type type = Type::Script;

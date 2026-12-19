@@ -1,0 +1,579 @@
+{
+ "version": 4,
+ "camera": {
+  "position": [
+   0.32,
+   1.66,
+   1.25
+  ],
+  "target": [
+   0.0,
+   1.56,
+   0.12
+  ]
+ },
+ "cameraPaths": [],
+ "activeCameraPath": -1,
+ "cutscenes": [
+  {
+   "name": "The fox talks",
+   "duration": 19.5,
+   "playOnStart": true,
+   "skippable": true,
+   "letterbox": true,
+   "letterboxSize": 0.1,
+   "hideUI": true,
+   "blockInput": true,
+   "fadeIn": 0.8,
+   "fadeOut": 0.8,
+   "camera": [
+    {
+     "time": 0.0,
+     "cut": true,
+     "ease": "smooth",
+     "position": [
+      0.32,
+      1.66,
+      1.25
+     ],
+     "target": [
+      0.0,
+      1.56,
+      0.12
+     ],
+     "fov": 32,
+     "positionEntity": "",
+     "lookAt": "Repyh",
+     "path": ""
+    },
+    {
+     "time": 8.4,
+     "cut": true,
+     "ease": "smooth",
+     "position": [
+      -0.45,
+      1.62,
+      0.95
+     ],
+     "target": [
+      0.0,
+      1.55,
+      0.12
+     ],
+     "fov": 30,
+     "positionEntity": "",
+     "lookAt": "Repyh",
+     "path": ""
+    },
+    {
+     "time": 14.8,
+     "cut": true,
+     "ease": "smooth",
+     "position": [
+      0.05,
+      1.62,
+      1.05
+     ],
+     "target": [
+      0.0,
+      1.55,
+      0.12
+     ],
+     "fov": 28,
+     "positionEntity": "",
+     "lookAt": "Repyh",
+     "path": ""
+    }
+   ],
+   "events": [
+    {
+     "time": 0.2,
+     "type": "expression",
+     "entity": "Repyh",
+     "target": "",
+     "name": "Suspicious",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.0,
+     "loop": -1
+    },
+    {
+     "time": 0.9,
+     "type": "talk",
+     "entity": "Repyh",
+     "target": "Repyh",
+     "name": "Well, well. Look who finally found the old fox.",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 3.9,
+     "type": "expression",
+     "entity": "Repyh",
+     "target": "",
+     "name": "Happy",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.5,
+     "loop": -1
+    },
+    {
+     "time": 4.2,
+     "type": "talk",
+     "entity": "Repyh",
+     "target": "Repyh",
+     "name": "I have waited a long time for someone brave enough to come this far!",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 8.6,
+     "type": "expression",
+     "entity": "Repyh",
+     "target": "",
+     "name": "Surprised",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.15,
+     "loop": -1
+    },
+    {
+     "time": 8.8,
+     "type": "talk",
+     "entity": "Repyh",
+     "target": "Repyh",
+     "name": "Wait... did you hear that?",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 10.9,
+     "type": "expression",
+     "entity": "Repyh",
+     "target": "",
+     "name": "Angry",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.3,
+     "loop": -1
+    },
+    {
+     "time": 11.2,
+     "type": "talk",
+     "entity": "Repyh",
+     "target": "Repyh",
+     "name": "Stay behind me. Something is coming through the trees.",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 15.0,
+     "type": "expression",
+     "entity": "Repyh",
+     "target": "",
+     "name": "Laughing",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.25,
+     "loop": -1
+    },
+    {
+     "time": 15.2,
+     "type": "talk",
+     "entity": "Repyh",
+     "target": "Repyh",
+     "name": "Ha! Just the wind. Come on, let us go.",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.35,
+     "loop": -1
+    },
+    {
+     "time": 18.4,
+     "type": "expression",
+     "entity": "Repyh",
+     "target": "",
+     "name": "Neutral",
+     "position": [
+      0,
+      0,
+      0
+     ],
+     "rotation": [
+      0,
+      0,
+      0
+     ],
+     "value": 1.0,
+     "duration": 0.0,
+     "fade": 0.6,
+     "loop": -1
+    }
+   ]
+  }
+ ],
+ "entities": [
+  {
+   "active": true,
+   "components": {
+    "light": {
+     "angularRadius": 1.2,
+     "color": [
+      1.0,
+      0.86,
+      0.72
+     ],
+     "enabled": true,
+     "intensity": 9.0,
+     "type": "directional"
+    },
+    "transform": {
+     "position": [
+      0.0,
+      20.0,
+      0.0
+     ],
+     "rotation": [
+      -38.0,
+      35.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    }
+   },
+   "name": "Sun",
+   "parent": -1
+  },
+  {
+   "active": true,
+   "name": "Repyh",
+   "parent": -1,
+   "components": {
+    "animator": {
+     "clips": [
+      "Animations/HyperfoxEnhanced/Idle.foxanim",
+      "Animations/HyperfoxEnhanced/Yelling.foxanim"
+     ],
+     "enabled": true,
+     "fade": 0.25,
+     "playOnStart": true,
+     "previewInEditor": true,
+     "speed": 1.0,
+     "startClip": "Idle"
+    },
+    "mesh": {
+     "displacement": false,
+     "enabled": true,
+     "file": "Models/Hyperfox_character_enhanced_face.glb",
+     "type": "model"
+    },
+    "face": {},
+    "transform": {
+     "position": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "rotation": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "scale": [
+      1.0,
+      1.0,
+      1.0
+     ]
+    }
+   }
+  }
+ ],
+ "environment": {
+  "clouds": {
+   "albedo": 0.98,
+   "anisotropy": 0.7,
+   "bottom": 250.0,
+   "coverage": 0.5,
+   "density": 0.05,
+   "enabled": false,
+   "shadows": true,
+   "size": 700.0,
+   "top": 700.0,
+   "wind": [
+    8.0,
+    0.0,
+    3.0
+   ]
+  },
+  "cullingGrid": {
+   "cellSizeX": 32.0,
+   "cellSizeZ": 32.0,
+   "columns": 16,
+   "enabled": false,
+   "keepOutside": true,
+   "margin": 1,
+   "mode": 0,
+   "originX": -256.0,
+   "originZ": -256.0,
+   "player": "Player",
+   "rows": 16,
+   "show": true,
+   "viewDistance": 300.0
+  },
+  "cursor": {
+   "hotspotX": 0,
+   "hotspotY": 0,
+   "image": "",
+   "scaleWithUI": true,
+   "size": 32.0
+  },
+  "environmentIntensity": 1.0,
+  "environmentMap": "Textures/environment_map.hdr",
+  "fog": {
+   "anisotropy": 0.6,
+   "baseHeight": -3.73,
+   "color": [
+    0.92,
+    0.92,
+    0.92
+   ],
+   "density": 0.02,
+   "enabled": false,
+   "falloff": 0.08
+  },
+  "ground": true,
+  "groundHeight": 0.0,
+  "groundMaterial": {
+   "attenuationColor": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "attenuationDistance": 0.0,
+   "color": [
+    0.16,
+    0.15,
+    0.12
+   ],
+   "emission": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "emissionMap": "",
+   "emissionStrength": 0.0,
+   "ior": 1.5,
+   "metallic": 0.0,
+   "roughness": 0.85,
+   "transmission": 0.0
+  },
+  "image": {
+   "bloom": 0.0,
+   "brightness": 0.0,
+   "contrast": 1.0,
+   "exposure": 0.0,
+   "saturation": 1.0,
+   "toneMapper": "agx",
+   "wireframeColor": [
+    1.0,
+    0.55,
+    0.1
+   ],
+   "zoomBlur": 0.0,
+   "zoomBlurCenterX": 0.5,
+   "zoomBlurCenterY": 0.5
+  },
+  "layers": {
+   "collides": [
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535,
+    65535
+   ],
+   "names": [
+    "Default",
+    "Ground",
+    "Player",
+    "Enemy",
+    "Projectile",
+    "Trigger",
+    "Debris",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    ""
+   ]
+  },
+  "terrain": false,
+  "timeOfDay": {
+   "dayLength": 1200.0,
+   "dayOfYear": 100,
+   "enabled": false,
+   "hour": 10.0,
+   "latitude": 45.0,
+   "moonColor": [
+    0.55,
+    0.68,
+    1.0
+   ],
+   "moonIntensity": 0.35,
+   "nightExposure": 1.5,
+   "nightSky": 0.03,
+   "nightTint": [
+    0.35,
+    0.48,
+    1.0
+   ],
+   "north": 0.0,
+   "runInEditor": false,
+   "sun": "Sun",
+   "sunColor": [
+    1.0,
+    0.95,
+    0.88
+   ],
+   "sunIntensity": 18.0,
+   "twilightTint": [
+    1.0,
+    0.62,
+    0.42
+   ]
+  },
+  "ui": {
+   "match": 0.5,
+   "referenceHeight": 1080.0,
+   "referenceWidth": 1920.0
+  },
+  "windDirection": 19.3
+ },
+ "treeAssets": []
+}

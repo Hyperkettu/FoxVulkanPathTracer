@@ -509,6 +509,18 @@ namespace Fox {
                 // Morph targets of the entity's model (empty: none) and their weights as they are now
                 std::vector<std::string> GetMorphTargetNames(Entity entity) const;
                 float GetMorphWeight(Entity entity, const std::string& target) const;
+
+                // --- Faces (FaceComponent, MainRayTracingSceneFace.cpp) ---
+                // The entity's face, added (with the defaults for its model's targets) if it has none; nullptr: no such entity
+                Fox::Scene::FaceComponent* EnsureFace(Entity entity);
+                // Shows an expression (by name, any case; empty: Neutral) at weight, blended over blendTime seconds
+                // (< 0: the face's). False: no such expression
+                bool SetFaceExpression(Entity entity, const std::string& expression, float weight = 1.0f, float blendTime = -1.0f);
+                // Says a line: the mouth moves through its visemes, over duration seconds (0: at the face's speech rate).
+                // False: nothing to say
+                bool FaceSay(Entity entity, const std::string& text, float duration = 0.0f, float intensity = 1.0f);
+                void FaceStopTalking(Entity entity);
+                bool FaceIsTalking(Entity entity) const;
                 // New entity: a rigged model with an Animator playing the given clips
                 Entity AddAnimatedModel(const std::string& file, const std::vector<std::string>& clips, const glm::vec3& position);
 
@@ -855,6 +867,8 @@ namespace Fox {
                     std::vector<float> morphCycleStart, morphCycleLength;
                 };
                 void UpdateMorphs(float dt);
+                // A face's weights on top of wanted (parallel to targets); false: it has none on
+                bool ApplyFace(Entity entity, const std::vector<std::string>& targets, std::vector<float>& wanted, float dt);
                 std::unordered_map<Entity, RiggedPlacement> rigged;
                 bool animatorsPlaying = false;
                 std::shared_ptr<Rig> RigOf(const std::string& file, const Fox::Graphics::Geometry::Vulkan::Mesh& model);

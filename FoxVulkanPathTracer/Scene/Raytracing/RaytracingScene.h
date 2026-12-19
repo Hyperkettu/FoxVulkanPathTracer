@@ -608,9 +608,12 @@ namespace Fox {
                     uint32_t firstJoint = 0;
                     float leafFront = 1e30f, leafSpan = 1.0f;
                     std::vector<JointMatrix> joints;
-                    // Morph targets: target t's offsets of vertex v at firstMorphDelta + t * vertexCount + v
+                    // Morph targets: vertex v's slot s at firstMorphSlot + v (MORPH_NONE: unmoved), target t's offsets
+                    // of it at firstMorphDelta + t * morphVertexCount + s
                     uint32_t firstMorphDelta = 0;
                     uint32_t firstMorphWeight = 0;
+                    uint32_t firstMorphSlot = 0;
+                    uint32_t morphVertexCount = 0;
                     std::vector<float> morphWeights;
                     SkinUpdate update = SkinUpdate::Deform;
                     bool settled = false; // Frozen and caught up: nothing to do
@@ -619,6 +622,9 @@ namespace Fox {
                 std::vector<SkinVertex> bindPose;
                 uint32_t jointCount = 0;
                 std::vector<MorphDelta> morphDeltas;
+                static constexpr uint32_t MORPH_NONE = 0xFFFFFFFFu;
+                std::vector<uint32_t> morphSlots;
+                std::unique_ptr<Fox::Graphics::Vulkan::ShaderStorageBuffer<uint32_t>> morphSlotsSSBO;
                 uint32_t morphWeightCount = 0;
                 std::unique_ptr<Fox::Graphics::Vulkan::ShaderStorageBuffer<MorphDelta>> morphDeltasSSBO;
                 std::unique_ptr<Fox::Graphics::Vulkan::ShaderStorageBuffer<float>> morphWeightsSSBO;
@@ -651,7 +657,7 @@ namespace Fox {
                 struct StaticCounts {
                     uint32_t vertices = 0, indices = 0, submeshes = 0, materials = 0;
                     size_t records = 0, placements = 0, blas = 0, instances = 0;
-                    size_t skinnedMeshes = 0, bindPose = 0, morphDeltas = 0;
+                    size_t skinnedMeshes = 0, bindPose = 0, morphDeltas = 0, morphSlots = 0;
                     uint32_t joints = 0, morphWeights = 0;
                 };
                 StaticCounts staticCounts;

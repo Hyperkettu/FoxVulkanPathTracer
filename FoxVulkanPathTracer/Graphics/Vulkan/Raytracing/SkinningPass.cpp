@@ -19,11 +19,12 @@ namespace Fox {
 					std::unique_ptr<VertexBuffer>& buildVertices,
 					std::unique_ptr<Buffer>& previousPositions,
 					std::unique_ptr<Buffer>& morphDeltas,
-					std::unique_ptr<Buffer>& morphWeights)
+					std::unique_ptr<Buffer>& morphWeights,
+					std::unique_ptr<Buffer>& morphSlots)
 					: device(device)
 				{
 					descriptors = std::make_unique<DescriptorSetBuilder>(device);
-					for (uint32_t binding = 0; binding < 7; binding++) {
+					for (uint32_t binding = 0; binding < 8; binding++) {
 						descriptors->AddBinding(binding, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_SHADER_STAGE_COMPUTE_BIT);
 					}
 					descriptors->SetMaxSets(1).Build();
@@ -32,7 +33,7 @@ namespace Fox {
 						std::vector<VkPushConstantRange>{ { VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(Constants) } });
 
 					set = std::make_unique<DescriptorSet>(descriptors->AllocateSet());
-					set->Reserve(7);
+					set->Reserve(8);
 					set->SetStorageBuffer(0, bindPose);
 					set->SetStorageBuffer(1, joints);
 					set->SetStorageBuffer(2, vertices);
@@ -40,6 +41,7 @@ namespace Fox {
 					set->SetStorageBuffer(4, previousPositions);
 					set->SetStorageBuffer(5, morphDeltas);
 					set->SetStorageBuffer(6, morphWeights);
+					set->SetStorageBuffer(7, morphSlots);
 					set->Update();
 
 					const std::vector<char> code = Fox::Core::FileSystem::ReadBinaryFile("Shaders/skinning.spv");

@@ -65,15 +65,18 @@ namespace Fox {
 				mesh.indices.assign(model.GetIndices().begin(), model.GetIndices().end());
 				mesh.skin.resize(mesh.vertices.size());
 				mesh.bones.resize(jointCount + 1);
-				// Morph targets: offsets in the vertices' own space (moved with them below where they are moved)
+				// Morph targets: offsets in the vertices' own space (moved with them below where they are moved), for the
+				// vertices they move
+				mesh.morphVertices = skin->morphVertices;
+				while (!mesh.morphVertices.empty() && mesh.morphVertices.back() >= mesh.vertices.size()) mesh.morphVertices.pop_back();
 				for (const SkinData::MorphTarget& source : skin->morphs) {
 					Fox::Graphics::Geometry::SkinnedMesh::MorphTarget target;
 					target.name = source.name;
 					target.weight = source.weight;
 					target.positions = source.positions;
 					target.normals = source.normals;
-					target.positions.resize(mesh.vertices.size(), glm::vec3(0.0f));
-					target.normals.resize(mesh.vertices.size(), glm::vec3(0.0f));
+					target.positions.resize(mesh.morphVertices.size(), glm::vec3(0.0f));
+					target.normals.resize(mesh.morphVertices.size(), glm::vec3(0.0f));
 					mesh.morphs.push_back(std::move(target));
 				}
 
@@ -114,10 +117,13 @@ namespace Fox {
 						TransformRange(mesh.vertices, submesh.vertexOffset, submesh.vertexCount, toBind);
 						const glm::mat3 linear(toBind);
 						const glm::mat3 normalMatrix = glm::transpose(glm::inverse(linear));
+						const auto firstSlot = std::lower_bound(mesh.morphVertices.begin(), mesh.morphVertices.end(), submesh.vertexOffset);
+						const auto endSlot = std::lower_bound(mesh.morphVertices.begin(), mesh.morphVertices.end(), submesh.vertexOffset + submesh.vertexCount);
 						for (auto& target : mesh.morphs) {
-							for (uint32_t v = submesh.vertexOffset; v < submesh.vertexOffset + submesh.vertexCount && v < target.positions.size(); v++) {
-								target.positions[v] = linear * target.positions[v];
-								target.normals[v] = normalMatrix * target.normals[v];
+							for (auto s = firstSlot; s != endSlot; ++s) {
+								const size_t slot = static_cast<size_t>(s - mesh.morphVertices.begin());
+								target.positions[slot] = linear * target.positions[slot];
+								target.normals[slot] = normalMatrix * target.normals[slot];
 							}
 						}
 						for (uint32_t v = submesh.vertexOffset; v < submesh.vertexOffset + submesh.vertexCount && v < mesh.skin.size(); v++) {
@@ -425,8 +431,13 @@ namespace Fox {
 						}
 					}
 
+					// A face's expression, talking and blinking on top (smoothed by the face itself)
+					std::vector<std::string> names(targets.size());
+					for (size_t t = 0; t < targets.size(); t++) names[t] = targets[t].name;
+					const bool faced = ApplyFace(entity, names, wanted, dt);
+
 					// Towards it (smoothly), and to the GPU when it moved
-					const float follow = on && morph->smoothing > 0.0f ? 1.0f - std::exp(-dt / morph->smoothing) : 1.0f;
+					const float follow = on && !faced && morph->smoothing > 0.0f ? 1.0f - std::exp(-dt / morph->smoothing) : 1.0f;
 					bool changed = false;
 					for (size_t t = 0; t < targets.size(); t++) {
 						float next = placement.morphWeights[t] + (wanted[t] - placement.morphWeights[t]) * follow;

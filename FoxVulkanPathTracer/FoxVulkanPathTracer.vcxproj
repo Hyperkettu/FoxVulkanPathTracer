@@ -301,6 +301,8 @@
     <ClCompile Include="Scene\Cutscene.cpp" />
     <ClCompile Include="Scene\Terrain.cpp" />
     <ClCompile Include="Scene\TerrainPath.cpp" />
+    <ClCompile Include="Scene\Face.cpp" />
+    <ClCompile Include="Scene\Raytracing\MainRayTracingSceneFace.cpp" />
     <ClCompile Include="Editor\PathEditor.cpp" />
     <ClCompile Include="Scene\Shapes.cpp" />
     <ClCompile Include="Editor\TerrainEditor.cpp" />
@@ -489,6 +491,7 @@
     <ClInclude Include="Editor\TerrainEditor.h" />
     <ClInclude Include="Editor\PathEditor.h" />
     <ClInclude Include="Scene\TerrainPath.h" />
+    <ClInclude Include="Scene\Face.h" />
     <ClInclude Include="Graphics\Geometry\SkinnedMesh.h" />
     <ClInclude Include="Graphics\Geometry\TreeGenerator.h" />
     <ClInclude Include="Graphics\Geometry\Spline.h" />

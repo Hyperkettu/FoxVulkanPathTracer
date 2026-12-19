@@ -122,12 +122,15 @@ namespace Fox {
                     struct MorphTarget {
                         std::string name;
                         float weight = 0.0f;               // The file's default (the mesh's weights)
-                        // Per vertex (parallel to the loader's vertices, zero where it does not move): offsets in the
-                        // vertex's own space, as its position and normal are
+                        // Parallel to morphVertices: offsets in the vertex's own space, as its position and normal are
                         std::vector<glm::vec3> positions;
                         std::vector<glm::vec3> normals;
+                        // While loading: the vertices it moves, with their offsets
+                        std::vector<uint32_t> loadingVertices;
+                        std::vector<glm::vec3> loadingPositions, loadingNormals;
                     };
                     std::vector<MorphTarget> morphs;
+                    std::vector<uint32_t> morphVertices;   // Ascending: the loader's vertices any target moves
                 };
 
                 enum class LightType { Directional, Point, Spot, QuadAreaLight, EmissiveTriangle };

@@ -155,6 +155,10 @@ namespace Fox {
 			{ MorphComponent::Wave::Shape::Sine, "sine" }, { MorphComponent::Wave::Shape::Pulse, "pulse" } })
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MorphComponent::Wave, target, enabled, shape, period, low, high, pulse, phase, jitter)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(MorphComponent, enabled, inEditor, smoothing, weights, waves)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FaceComponent::Pose, name, weights)
+		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FaceComponent, enabled, inEditor, expressions, expression, expressionWeight,
+			blendTime, visemes, speechRate, mouthIntensity, mouthSmoothing, autoBlink, blinkTargets, blinkInterval, blinkDuration,
+			blinkJitter, defaultsMade)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(FoliageComponent, enabled, walkThrough, strength, maxAngle, frequency, damping, margin,
 			height, maxChain)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DecalComponent, enabled, image, normalMap, color, opacity, size, roughness,
@@ -411,7 +415,8 @@ namespace Fox {
 			{ CutsceneEvent::Type::LookAt, "lookAt" }, { CutsceneEvent::Type::StopLooking, "stopLooking" },
 			{ CutsceneEvent::Type::Morph, "morph" }, { CutsceneEvent::Type::Sound, "sound" },
 			{ CutsceneEvent::Type::StopSound, "stopSound" }, { CutsceneEvent::Type::Subtitle, "subtitle" },
-			{ CutsceneEvent::Type::Show, "show" }, { CutsceneEvent::Type::Hide, "hide" } })
+			{ CutsceneEvent::Type::Show, "show" }, { CutsceneEvent::Type::Hide, "hide" },
+			{ CutsceneEvent::Type::Expression, "expression" }, { CutsceneEvent::Type::Talk, "talk" } })
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(CutsceneEvent, time, type, entity, target, name, position, rotation, value,
 			duration, fade, loop)
 		NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Cutscene, name, duration, playOnStart, skippable, letterbox, letterboxSize, hideUI,
@@ -1184,6 +1189,18 @@ namespace Fox {
 						},
 					},
 					{
+						"face",
+						[](const SceneGraph& graph, Entity entity, json& j) {
+							const Fox::Scene::FaceComponent* face = graph.GetRegistry().TryGet<Fox::Scene::FaceComponent>(entity);
+							if (!face) return false;
+							j = *face;
+							return true;
+						},
+						[](SceneGraph& graph, Entity entity, const json& j) {
+							graph.GetRegistry().Add<Fox::Scene::FaceComponent>(entity, j.get<Fox::Scene::FaceComponent>());
+						},
+					},
+					{
 						"foliage",
 						[](const SceneGraph& graph, Entity entity, json& j) {
 							const Fox::Scene::FoliageComponent* foliage = graph.GetRegistry().TryGet<Fox::Scene::FoliageComponent>(entity);
@@ -1714,6 +1731,10 @@ namespace Fox {
 					[](const Fox::Scene::IKComponent&, const Fox::Scene::IKComponent&) { return true; },
 					[](const Fox::Scene::IKComponent&, Fox::Scene::IKComponent& value) { value.state = Fox::Scene::IKComponent::State{}; }));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::MorphComponent>(graph));
+				// Faces: as they were (the game changed expressions and made them talk), started over
+				snapshot->restores.push_back(SnapshotOf<Fox::Scene::FaceComponent>(graph,
+					[](const Fox::Scene::FaceComponent&, const Fox::Scene::FaceComponent&) { return true; },
+					[](const Fox::Scene::FaceComponent&, Fox::Scene::FaceComponent& value) { value.state = Fox::Scene::FaceComponent::State{}; }));
 				snapshot->restores.push_back(SnapshotOf<Fox::Scene::FoliageComponent>(graph,
 					[](const Fox::Scene::FoliageComponent&, const Fox::Scene::FoliageComponent&) { return true; },
 					[](const Fox::Scene::FoliageComponent&, Fox::Scene::FoliageComponent& value) {
@@ -2540,6 +2561,7 @@ namespace Fox {
 					else if (key == "animator") r.Remove<AnimatorComponent>(entity);
 					else if (key == "ik") r.Remove<IKComponent>(entity);
 					else if (key == "morph") r.Remove<MorphComponent>(entity);
+					else if (key == "face") r.Remove<FaceComponent>(entity);
 					else if (key == "foliage") r.Remove<FoliageComponent>(entity);
 					else if (key == "destructible") r.Remove<DestructibleComponent>(entity);
 					else if (key == "camera") r.Remove<CameraComponent>(entity);

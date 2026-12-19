@@ -196,6 +196,23 @@ namespace Fox {
 						host->Event(valid ? ScriptId(entity) : 0, EVENT_CUTSCENE, event.name.c_str(), cutscene.name.c_str());
 					}
 					break;
+				case Type::Expression:
+					if (valid) SetFaceExpression(entity, event.name, event.value, skipping ? 0.0f : event.fade);
+					break;
+				case Type::Talk: {
+					if (!valid || skipping) {
+						if (valid) FaceStopTalking(entity);
+						break;
+					}
+					FaceSay(entity, event.name, event.duration, event.value);
+					// The line as a subtitle too, while it is said
+					if (!event.target.empty()) {
+						float length = event.duration;
+						if (const auto* face = registry.TryGet<Fox::Scene::FaceComponent>(entity); face && length <= 0.0f) length = face->state.speechLength;
+						cutscenePlayer.subtitle = { event.target, event.name, event.time + std::max(length, 0.1f) + 0.3f };
+					}
+					break;
+				}
 				}
 			}
 

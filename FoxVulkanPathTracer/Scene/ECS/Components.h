@@ -39,6 +39,7 @@
 //   AnimatorComponent   its rigged model (a skinned .glb) plays animation clips (.foxanim), cross fading between them
 //   IKComponent         inverse kinematics on that pose: feet on the ground, look at, aim with a held weapon, goals
 //   MorphComponent      morph target (blend shape) weights of its model, set or played by waves
+//   FaceComponent       facial expressions, talking (lip sync from text) and blinking, on morph targets
 //   FoliageComponent    plants that give way: physics colliders walking into it bend its branches (rigged: IK chains
 //                       on springs), its clutter copies or its tree instances aside, and they spring back
 //
@@ -354,6 +355,56 @@ namespace Fox {
 				float jitter = 0.0f;       // Pulse: cycles longer by up to this fraction at random (blinks)
 			};
 			std::vector<Wave> waves;
+		};
+
+		// Facial expressions and talking on a model with morph targets (MainRayTracingSceneFace.cpp, Scene/Face.h):
+		//   expressions  named sets of target weights (Happy: the smile at 1, the brows up a little); the face blends
+		//                into the one shown over blendTime
+		//   talking      a line of text becomes visemes (mouth shapes: A, E, O, U, M, F, L) from its letters, timed at
+		//                speechRate or stretched over a given duration; the jaw and lips follow them while it talks
+		//   blinking     the blink targets close now and then by themselves (and stay as closed as the expression has them)
+		// Its weights go on top of the MorphComponent's (it needs none). The defaults (made for the model's targets when
+		// there are none) find targets by name: this engine's fox (JawOpen, MouthWide, MouthRound, Smile, Frown, BrowsUp,
+		// BrowsAngry, BlinkL, BlinkR) or ARKit's (jawOpen, mouthSmileLeft, mouthPucker, browInnerUp, eyeBlinkLeft ...).
+		struct FaceComponent {
+			bool enabled = true;
+			bool inEditor = true;              // Also in edit mode (expressions, a test line, blinking)
+			struct Pose {
+				std::string name;
+				std::vector<MorphComponent::Weight> weights;
+			};
+			std::vector<Pose> expressions;     // Neutral, Happy, Sad, Angry, Surprised ...
+			std::string expression = "Neutral"; // The one shown
+			float expressionWeight = 1.0f;     // How much of it
+			float blendTime = 0.35f;           // Seconds from one expression to the next
+			std::vector<Pose> visemes;         // Mouth shapes by name: A (ah), E (ee), O (oh), U (oo), M (m b p), F (f v), L (l t d n s)
+			float speechRate = 14.0f;          // Letters a second
+			float mouthIntensity = 1.0f;       // How far the mouth moves talking
+			float mouthSmoothing = 0.05f;      // Seconds a mouth shape takes to form
+			bool autoBlink = true;
+			std::vector<std::string> blinkTargets; // Closed (at 1) in a blink
+			float blinkInterval = 3.5f;        // Seconds between blinks, on average
+			float blinkDuration = 0.16f;       // Seconds one takes (closing and opening)
+			float blinkJitter = 0.6f;          // Intervals vary by up to this fraction
+			bool defaultsMade = false;         // The expressions and visemes were made for the model's targets
+
+			// Kept by the scene
+			struct SpeechKey {
+				float time = 0.0f;
+				int viseme = -1;               // Into visemes; -1: the mouth at rest
+				float strength = 1.0f;
+			};
+			struct State {
+				std::vector<SpeechKey> speech; // The line being said
+				std::string line;
+				float speechTime = 0.0f, speechLength = 0.0f, intensity = 1.0f;
+				bool talking = false;
+				float blend = -1.0f;           // Blend time of the expression asked for last (< 0: blendTime)
+				std::vector<std::string> targets; // The model's; the weights below are parallel to them
+				std::vector<float> expressionNow, mouthNow;
+				float blinkClock = 0.0f, nextBlink = 1.5f, blinkStart = -10.0f;
+				uint32_t blinkSeed = 1;
+			} state;
 		};
 
 		// Foliage that gives way to what moves through it: bodies with a physics collider (dynamic or kinematic: a

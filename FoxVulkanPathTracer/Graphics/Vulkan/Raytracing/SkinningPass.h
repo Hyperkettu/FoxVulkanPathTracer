@@ -24,10 +24,10 @@ namespace Fox {
 						float leafSpan;
 						float buildInput; // 1: also write the acceleration structure input (refitted, not cluster traced)
 						uint32_t morphTargets;     // Morph targets of the mesh (0: none)
-						uint32_t firstMorphDelta;  // In the morph deltas: target t's of vertex v at + t * vertexCount + v
+						uint32_t firstMorphDelta;  // In the morph deltas: target t's of slot s at + t * morphVertexCount + s
 						uint32_t firstMorphWeight; // In the morph weights
-						uint32_t pad0;
-						uint32_t pad1;
+						uint32_t firstMorphSlot;   // In the morph slots: vertex v's at + v (0xFFFFFFFF: no target moves it)
+						uint32_t morphVertexCount; // Vertices some target moves
 					};
 
 					SkinningPass(VkDevice device,
@@ -37,7 +37,8 @@ namespace Fox {
 						std::unique_ptr<VertexBuffer>& buildVertices,
 						std::unique_ptr<Buffer>& previousPositions,
 						std::unique_ptr<Buffer>& morphDeltas,
-						std::unique_ptr<Buffer>& morphWeights);
+						std::unique_ptr<Buffer>& morphWeights,
+						std::unique_ptr<Buffer>& morphSlots);
 					~SkinningPass();
 
 					SkinningPass(const SkinningPass&) = delete;

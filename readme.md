@@ -1646,6 +1646,39 @@ Demo: `Scenes/hyperfox-run.json`. HyperFox has a state machine: **Idle**, and **
 by speed. Click the ground and it walks there; double click and it runs (`Scripts/ClickToRun.cs` sets the Nav
 Agent's target and eases its speed up and down). The animation follows the speed it actually moves at.
 
+### Faces: expressions, talking and blinking
+
+A **Face** component (Add component > Face) moves a model's morph targets (shape keys) as a face. Its weights go on top
+of the Morph component's, and the model needs no clips for it.
+
+- **Expressions:** named sets of target weights: Neutral, Happy, Laughing, Sad, Angry, Surprised, Scared, Sleepy and
+  Suspicious, or your own. The face blends into the one shown over its **Blend time**, at its **Weight**.
+- **Talking:** a line of text becomes visemes, mouth shapes from its letters: A (ah), E (ee), O (oh), U (oo), M (m b p,
+  lips closed), F (f v) and L (l t d n s). Vowels are held longer and stressed a little unevenly, and spaces, commas
+  and full stops pause. The line takes its letters at the **Speech rate** (letters a second), or is stretched over a
+  given duration. **Mouth** scales how far the jaw and lips move, and **Mouth smoothing** is how long a shape takes to
+  form. There is no audio analysis: the mouth follows the text, so give a voice line's duration for it to keep in step.
+- **Blinking:** the blink targets close now and then by themselves (**Interval**, **Blink length**, **Jitter**). An
+  expression that half closes the eyes (Sleepy) keeps them that closed between blinks.
+- **Defaults:** when the face is added, its expressions, visemes and blink targets are made from the model's targets
+  by name. It knows the names of this engine's fox (JawOpen, MouthWide, MouthRound, Smile, Frown, BrowsUp, BrowsAngry,
+  BlinkL, BlinkR) and ARKit's (jawOpen, mouthStretchLeft, mouthPucker, mouthSmileLeft, mouthFrownLeft, browInnerUp,
+  browDownLeft, eyeBlinkLeft, ...). Every pose can be edited in the inspector, and **Defaults for its targets** makes
+  them again. With **In editor** on, the inspector's **Say** button tries a line in edit mode.
+- **Cutscenes:** an **Expression** event shows an expression (Weight, Fade: the blend time). A **Talk** event says its
+  line (Duration 0: at the speech rate; Intensity), and with a **Subtitle speaker** the line also shows as a subtitle
+  while it is said. Skipping a cutscene shows its last expression at once and stops the talking.
+- **Scripts:** `Entity.Face` has `SetExpression(name, weight)`, `Say(line, seconds)`, `StopTalking()` and
+  `IsTalking`. A face is added, with the defaults, if the entity has none.
+- **MCP:** the `face` tool shows an expression, says a line or stops talking, and lists the face's expressions.
+
+The model `Models/Hyperfox_character_enhanced_face.glb` is the rigged enhanced HyperFox with a mouth that opens: lips,
+a mouth cavity, teeth and a tongue, eyelids, and the nine fox targets above. Morph targets are stored only for the
+vertices they move, which keeps its 2.5 million vertex mesh (fur included) small on the GPU.
+
+Demo: `Scenes/face_cutscene.json`. Press Play: the "The fox talks" cutscene plays close-ups of Repyh saying five lines
+with subtitles. He turns suspicious, happy, surprised, angry and laughing between the lines, and blinks on his own.
+
 ### Navigation
 
 Agents walk from where they are to a target over the ground (the terrain or the ground plane), on paths found with A*.

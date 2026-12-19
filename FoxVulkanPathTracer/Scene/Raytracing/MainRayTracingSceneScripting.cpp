@@ -147,6 +147,7 @@ namespace Fox {
 					case ComponentType::Animator: return r.Has<Fox::Scene::AnimatorComponent>(e);
 					case ComponentType::IK: return r.Has<Fox::Scene::IKComponent>(e);
 					case ComponentType::Morph: return r.Has<Fox::Scene::MorphComponent>(e);
+					case ComponentType::Face: return r.Has<Fox::Scene::FaceComponent>(e);
 					}
 					return 0;
 				}
@@ -168,6 +169,7 @@ namespace Fox {
 					case ComponentType::Animator: r.Add<Fox::Scene::AnimatorComponent>(e).playOnStart = false; return 1;
 					case ComponentType::IK: r.Add<Fox::Scene::IKComponent>(e); return 1;
 					case ComponentType::Morph: r.Add<Fox::Scene::MorphComponent>(e); return 1;
+					case ComponentType::Face: scene->EnsureFace(e); return 1;
 					}
 					return 0;
 				}
@@ -196,6 +198,7 @@ namespace Fox {
 					case ComponentType::Animator: r.Remove<Fox::Scene::AnimatorComponent>(e); break; // Its model goes back to its rest pose
 					case ComponentType::IK: r.Remove<Fox::Scene::IKComponent>(e); break;
 					case ComponentType::Morph: r.Remove<Fox::Scene::MorphComponent>(e); break;
+					case ComponentType::Face: r.Remove<Fox::Scene::FaceComponent>(e); break;
 					case ComponentType::Water:
 						if (WaterComponent* water = r.TryGet<WaterComponent>(e)) water->enabled = false;
 						scene->MarkStructureChanged();
@@ -871,6 +874,10 @@ namespace Fox {
 					case Action::Get: return scene->GetMorphWeight(e, target);
 					case Action::Count: return static_cast<float>(names.size());
 					case Action::Has: return std::find(names.begin(), names.end(), target) != names.end() ? 1.0f : 0.0f;
+					case Action::SetExpression: return scene->SetFaceExpression(e, target, value) ? 1.0f : 0.0f;
+					case Action::Say: return scene->FaceSay(e, target, value) ? 1.0f : 0.0f;
+					case Action::StopTalking: scene->FaceStopTalking(e); return 1.0f;
+					case Action::IsTalking: return scene->FaceIsTalking(e) ? 1.0f : 0.0f;
 					default: break;
 					}
 					auto& registry = Graph().GetRegistry();

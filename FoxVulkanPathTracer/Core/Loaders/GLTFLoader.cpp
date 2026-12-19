@@ -106,16 +106,19 @@ namespace Fox {
                                 skin.morphs.push_back(std::move(target));
                                 found = skin.morphs.end() - 1;
                             }
-                            found->positions.resize(vertexTotal, glm::vec3(0.0f));
-                            found->normals.resize(vertexTotal, glm::vec3(0.0f));
+                            (void)vertexTotal;
                             const auto& attributes = primitive.targets[t];
-                            if (auto it = attributes.find("POSITION"); it != attributes.end()) {
-                                const std::vector<glm::vec3> offsets = ReadVec3(model, it->second);
-                                for (size_t i = 0; i < count && i < offsets.size(); i++) found->positions[first + i] = offsets[i];
-                            }
-                            if (auto it = attributes.find("NORMAL"); it != attributes.end()) {
-                                const std::vector<glm::vec3> offsets = ReadVec3(model, it->second);
-                                for (size_t i = 0; i < count && i < offsets.size(); i++) found->normals[first + i] = offsets[i];
+                            std::vector<glm::vec3> positions, normals;
+                            if (auto it = attributes.find("POSITION"); it != attributes.end()) positions = ReadVec3(model, it->second);
+                            if (auto it = attributes.find("NORMAL"); it != attributes.end()) normals = ReadVec3(model, it->second);
+                            // Only the vertices it moves (sparse accessors make most of a big mesh zero)
+                            for (size_t i = 0; i < count; i++) {
+                                const glm::vec3 p = i < positions.size() ? positions[i] : glm::vec3(0.0f);
+                                const glm::vec3 n = i < normals.size() ? normals[i] : glm::vec3(0.0f);
+                                if (p == glm::vec3(0.0f) && n == glm::vec3(0.0f)) continue;
+                                found->loadingVertices.push_back(static_cast<uint32_t>(first + i));
+                                found->loadingPositions.push_back(p);
+                                found->loadingNormals.push_back(n);
                             }
                         }
                     }
@@ -822,9 +825,27 @@ namespace Fox {
                 if (outSkin) {
                     outSkin->vertices.resize(outVertices.size());
                     outSkin->submeshNode.clear();
+                    // The vertices any target moves, and each target's offsets for them
+                    outSkin->morphVertices.clear();
+                    for (const SkinData::MorphTarget& target : outSkin->morphs) {
+                        outSkin->morphVertices.insert(outSkin->morphVertices.end(), target.loadingVertices.begin(), target.loadingVertices.end());
+                    }
+                    std::sort(outSkin->morphVertices.begin(), outSkin->morphVertices.end());
+                    outSkin->morphVertices.erase(std::unique(outSkin->morphVertices.begin(), outSkin->morphVertices.end()), outSkin->morphVertices.end());
+                    while (!outSkin->morphVertices.empty() && outSkin->morphVertices.back() >= outVertices.size()) outSkin->morphVertices.pop_back();
                     for (SkinData::MorphTarget& target : outSkin->morphs) {
-                        target.positions.resize(outVertices.size(), glm::vec3(0.0f));
-                        target.normals.resize(outVertices.size(), glm::vec3(0.0f));
+                        target.positions.assign(outSkin->morphVertices.size(), glm::vec3(0.0f));
+                        target.normals.assign(outSkin->morphVertices.size(), glm::vec3(0.0f));
+                        for (size_t k = 0; k < target.loadingVertices.size(); k++) {
+                            const auto at = std::lower_bound(outSkin->morphVertices.begin(), outSkin->morphVertices.end(), target.loadingVertices[k]);
+                            if (at == outSkin->morphVertices.end() || *at != target.loadingVertices[k]) continue;
+                            const size_t slot = static_cast<size_t>(at - outSkin->morphVertices.begin());
+                            target.positions[slot] = target.loadingPositions[k];
+                            target.normals[slot] = target.loadingNormals[k];
+                        }
+                        target.loadingVertices = {};
+                        target.loadingPositions = {};
+                        target.loadingNormals = {};
                     }
                     if (outSkin->joints.empty() && !outSkin->morphs.empty()) {
                         // Morphs without a skin: one joint that never moves (every part follows nothing: STATIC)

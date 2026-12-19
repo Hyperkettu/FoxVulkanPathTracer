@@ -11,7 +11,7 @@ namespace Fox {
 		//
 		// Entities are 64 bit ids: generation << 32 | (index + 1), so 0 is "none".
 
-		enum class ComponentType : int32_t { Mesh = 0, Light, Physics, NavAgent, Volume, Camera, Script, Water, Sound, Destructible, Animator, IK, Morph };
+		enum class ComponentType : int32_t { Mesh = 0, Light, Physics, NavAgent, Volume, Camera, Script, Water, Sound, Destructible, Animator, IK, Morph, Face };
 
 		enum class Property : int32_t {
 			PhysicsVelocity = 0,     // vec3, read / write (playing)
@@ -161,6 +161,11 @@ namespace Fox {
 			Has,        // 1: the model has the target
 			WaveOn,     // value != 0: its waves play
 			GetEnabled, SetEnabled,
+			// Its face (FaceComponent, added if it has none)
+			SetExpression, // name: an expression (empty: Neutral), value: its weight; 1 if it has it
+			Say,           // name: the line, value: seconds (0: at the face's speech rate); 1 if it says something
+			StopTalking,
+			IsTalking,
 		};
 		// Inverse kinematics from scripts (NativeApi::IKControl): the entity's IKComponent. name: a goal's name (goal
 		// actions) or a joint (target actions: the target's joint); vec3: a point (world, or offset in the target's frame);

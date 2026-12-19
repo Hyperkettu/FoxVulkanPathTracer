@@ -142,6 +142,7 @@
 #include "FoxVulkanPathTracer/Scene/ECS/Registry.h"
 #include "FoxVulkanPathTracer/Scene/ECS/Components.h"
 #include "FoxVulkanPathTracer/Scene/TerrainPath.h"
+#include "FoxVulkanPathTracer/Scene/Face.h"
 #include "FoxVulkanPathTracer/Scene/Shapes.h"
 #include "FoxVulkanPathTracer/Scene/Particles/ParticleEffects.h"
 #include "FoxVulkanPathTracer/Scene/SceneGraph.h"

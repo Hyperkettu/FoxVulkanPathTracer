@@ -2482,6 +2482,109 @@ namespace Fox {
 				}
 			}
 
+			// Poses of a face (expressions, visemes): each a name and target weights
+			void DrawFacePoses(const char* what, std::vector<Fox::Scene::FaceComponent::Pose>& poses, const std::vector<std::string>& targets) {
+				for (size_t i = 0; i < poses.size(); i++) {
+					auto& pose = poses[i];
+					ImGui::PushID(static_cast<int>(i));
+					const bool open = ImGui::TreeNode("##pose", "%s (%d)", pose.name.c_str(), static_cast<int>(pose.weights.size()));
+					ImGui::SameLine();
+					const bool remove = ImGui::SmallButton("x");
+					if (open) {
+						char name[64];
+						std::snprintf(name, sizeof(name), "%s", pose.name.c_str());
+						if (ImGui::InputText("Name", name, sizeof(name))) pose.name = name;
+						for (size_t w = 0; w < pose.weights.size(); w++) {
+							ImGui::PushID(static_cast<int>(w));
+							ImGui::SetNextItemWidth(150.0f);
+							JointCombo("##target", pose.weights[w].target, targets);
+							ImGui::SameLine();
+							ImGui::SetNextItemWidth(-30.0f);
+							ImGui::SliderFloat("##weight", &pose.weights[w].weight, -1.0f, 1.5f, "%.2f");
+							ImGui::SameLine();
+							const bool drop = ImGui::SmallButton("x");
+							ImGui::PopID();
+							if (drop) {
+								pose.weights.erase(pose.weights.begin() + w);
+								break;
+							}
+						}
+						if (ImGui::SmallButton("Add target")) pose.weights.push_back({ targets.empty() ? std::string() : targets.front(), 1.0f });
+						ImGui::TreePop();
+					}
+					ImGui::PopID();
+					if (remove) {
+						poses.erase(poses.begin() + i);
+						break;
+					}
+				}
+				char label[64];
+				std::snprintf(label, sizeof(label), "Add %s", what);
+				if (ImGui::Button(label)) poses.push_back({ "New", {} });
+			}
+
+			void DrawFace(Scene& scene, Entity entity, State&) {
+				Fox::Scene::FaceComponent& face = scene.GetSceneGraph().GetRegistry().Get<Fox::Scene::FaceComponent>(entity);
+				const std::vector<std::string> targets = scene.GetMorphTargetNames(entity);
+				ImGui::Checkbox("On", &face.enabled);
+				ImGui::SameLine();
+				ImGui::Checkbox("In editor", &face.inEditor);
+				ImGui::SetItemTooltip("Expressions, test lines and blinking also in edit mode");
+				if (targets.empty()) {
+					ImGui::TextColored(ImVec4(1.0f, 0.75f, 0.3f, 1.0f), "The model has no morph targets (shape keys) for a face");
+					return;
+				}
+				if (!face.defaultsMade && ImGui::Button("Make expressions for its targets")) Fox::Scene::Faces::MakeDefaults(face, targets);
+
+				// What it shows
+				if (ImGui::BeginCombo("Expression", face.expression.c_str())) {
+					for (const auto& pose : face.expressions) {
+						if (ImGui::Selectable(pose.name.c_str(), pose.name == face.expression)) {
+							face.expression = pose.name;
+							face.state.blend = -1.0f;
+						}
+					}
+					ImGui::EndCombo();
+				}
+				ImGui::SliderFloat("Weight", &face.expressionWeight, 0.0f, 1.5f, "%.2f");
+				ImGui::DragFloat("Blend time", &face.blendTime, 0.01f, 0.0f, 5.0f, "%.2f s");
+				ImGui::SetItemTooltip("Seconds from one expression to the next");
+
+				// A line to try
+				ImGui::SeparatorText("Talking");
+				static char line[256] = "Hello there! I am the fox who talks. Do you hear me?";
+				ImGui::InputText("Line", line, sizeof(line));
+				if (ImGui::Button("Say")) scene.FaceSay(entity, line);
+				ImGui::SameLine();
+				if (ImGui::Button("Stop")) scene.FaceStopTalking(entity);
+				ImGui::SameLine();
+				if (face.state.talking) ImGui::Text("Talking %.1f / %.1f s", face.state.speechTime, face.state.speechLength);
+				else ImGui::TextDisabled(face.inEditor || scene.IsPlaying() ? "Quiet" : "Quiet (turn on In editor to try it here)");
+				ImGui::DragFloat("Speech rate", &face.speechRate, 0.1f, 2.0f, 40.0f, "%.1f letters/s");
+				ImGui::SliderFloat("Mouth", &face.mouthIntensity, 0.0f, 2.0f, "%.2f");
+				ImGui::SetItemTooltip("How far the mouth moves talking");
+				ImGui::SliderFloat("Mouth smoothing", &face.mouthSmoothing, 0.0f, 0.3f, "%.3f s");
+
+				ImGui::SeparatorText("Blinking");
+				ImGui::Checkbox("Blinks by itself", &face.autoBlink);
+				if (face.autoBlink) {
+					ImGui::DragFloat("Interval", &face.blinkInterval, 0.05f, 0.3f, 30.0f, "%.2f s");
+					ImGui::DragFloat("Blink length", &face.blinkDuration, 0.005f, 0.04f, 1.0f, "%.2f s");
+					ImGui::SliderFloat("Jitter", &face.blinkJitter, 0.0f, 0.95f, "%.2f");
+				}
+				std::string blinkers;
+				for (const auto& t : face.blinkTargets) blinkers += (blinkers.empty() ? "" : ", ") + t;
+				ImGui::TextDisabled("Blink targets: %s", blinkers.empty() ? "(none)" : blinkers.c_str());
+
+				if (ImGui::CollapsingHeader("Expressions")) DrawFacePoses("expression", face.expressions, targets);
+				if (ImGui::CollapsingHeader("Visemes (mouth shapes)")) {
+					ImGui::TextDisabled("A ah, E ee, O oh, U oo, M m b p (closed), F f v, L l t d n s");
+					DrawFacePoses("viseme", face.visemes, targets);
+				}
+				if (ImGui::Button("Defaults for its targets")) Fox::Scene::Faces::MakeDefaults(face, targets, true);
+				ImGui::SetItemTooltip("Expressions, visemes and blink targets made again from the model's targets by name");
+			}
+
 			// Plants in the scene that can give way: clutter and trees (rigged plants are added one by one)
 			bool IsFoliage(Scene& scene, Entity entity) {
 				auto& registry = scene.GetSceneGraph().GetRegistry();
@@ -3815,6 +3918,15 @@ namespace Fox {
 					},
 					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::MorphComponent>(entity); },
 					DrawMorph,
+				},
+				{
+					"Face", true,
+					[](Scene& scene, Entity entity) { return scene.GetSceneGraph().GetRegistry().Has<Fox::Scene::FaceComponent>(entity); },
+					[](Scene& scene, Entity entity) {
+						if (ImGui::MenuItem("Face (expressions, talking, blinking)")) scene.EnsureFace(entity);
+					},
+					[](Scene& scene, Entity entity) { scene.GetSceneGraph().GetRegistry().Remove<Fox::Scene::FaceComponent>(entity); },
+					DrawFace,
 				},
 				{
 					"Foliage push", true,

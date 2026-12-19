@@ -299,7 +299,7 @@ namespace Fox {
 					if (open) {
 						ImGui::DragFloat("Time", &event.time, 0.01f, 0.0f, cutscene.duration, "%.2f s");
 						if (ImGui::BeginCombo("Type", Fox::Scene::CutsceneEventTypeName(event.type))) {
-							for (int t = 0; t <= static_cast<int>(CutsceneEvent::Type::Script); t++) {
+							for (int t = 0; t <= static_cast<int>(CutsceneEvent::Type::Talk); t++) {
 								const auto type = static_cast<CutsceneEvent::Type>(t);
 								if (ImGui::Selectable(Fox::Scene::CutsceneEventTypeName(type), type == event.type)) event.type = type;
 							}
@@ -330,12 +330,34 @@ namespace Fox {
 								}
 								EntityField(fields.nameLabel, event.name, targets);
 							}
+							else if (event.type == CutsceneEvent::Type::Expression) {
+								// The entity's face's expressions (the defaults for its model when it has no face yet)
+								std::vector<std::string> expressions;
+								for (auto entity : scene.GetSceneGraph().DepthFirst()) {
+									if (scene.GetSceneGraph().GetName(entity) != event.entity) continue;
+									if (const auto* face = scene.GetSceneGraph().GetRegistry().TryGet<Fox::Scene::FaceComponent>(entity)) {
+										for (const auto& pose : face->expressions) expressions.push_back(pose.name);
+									}
+									else {
+										Fox::Scene::FaceComponent defaults;
+										Fox::Scene::Faces::MakeDefaults(defaults, scene.GetMorphTargetNames(entity));
+										for (const auto& pose : defaults.expressions) expressions.push_back(pose.name);
+									}
+									break;
+								}
+								EntityField(fields.nameLabel, event.name, expressions);
+							}
+							else if (event.type == CutsceneEvent::Type::Talk) {
+								char line[512];
+								std::snprintf(line, sizeof(line), "%s", event.name.c_str());
+								if (ImGui::InputTextMultiline(fields.nameLabel, line, sizeof(line), ImVec2(0.0f, ImGui::GetTextLineHeight() * 3.0f))) event.name = line;
+							}
 							else {
 								Text(fields.nameLabel, event.name);
 							}
 						}
 						if (fields.target) {
-							if (event.type == CutsceneEvent::Type::Subtitle) Text(fields.targetLabel, event.target);
+							if (event.type == CutsceneEvent::Type::Subtitle || event.type == CutsceneEvent::Type::Talk) Text(fields.targetLabel, event.target);
 							else EntityField(fields.targetLabel, event.target, names);
 						}
 						if (fields.position) {
@@ -347,8 +369,11 @@ namespace Fox {
 							ImGui::SetItemTooltip("The ground point in the middle of the view");
 						}
 						if (fields.rotation) ImGui::DragFloat3("Rotation", &event.rotation.x, 0.5f, -360.0f, 360.0f, "%.1f deg");
-						if (fields.value) ImGui::SliderFloat("Weight", &event.value, -1.0f, 2.0f, "%.2f");
-						if (fields.duration) ImGui::DragFloat("Duration", &event.duration, 0.01f, 0.0f, 60.0f, "%.2f s");
+						if (fields.value) ImGui::SliderFloat(event.type == CutsceneEvent::Type::Talk ? "Intensity" : "Weight", &event.value, -1.0f, 2.0f, "%.2f");
+						if (fields.duration) {
+							ImGui::DragFloat("Duration", &event.duration, 0.01f, 0.0f, 60.0f, "%.2f s");
+							if (event.type == CutsceneEvent::Type::Talk) ImGui::SetItemTooltip("0: as long as the line takes at the face's speech rate");
+						}
 						if (fields.fade) ImGui::DragFloat("Fade", &event.fade, 0.01f, 0.0f, 5.0f, "%.2f s");
 						if (fields.loop) {
 							int loop = glm::clamp(event.loop, -1, 1) + 1;

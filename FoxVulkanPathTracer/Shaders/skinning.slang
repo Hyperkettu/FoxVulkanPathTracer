@@ -47,10 +47,10 @@ struct SkinningConstants
     float leafSpan;   // ...over this distance (metres)
     float buildInput; // 1: also write the acceleration structure's input (refitted meshes; not cluster traced ones)
     uint morphTargets;     // 0: no morph targets
-    uint firstMorphDelta;  // Target t's offset of vertex v at firstMorphDelta + t * vertexCount + v
+    uint firstMorphDelta;  // Target t's offset of slot s at firstMorphDelta + t * morphVertexCount + s
     uint firstMorphWeight;
-    uint pad0;
-    uint pad1;
+    uint firstMorphSlot;   // Vertex v's slot at firstMorphSlot + v (0xFFFFFFFF: no target moves it)
+    uint morphVertexCount;
 };
 
 [[vk::binding(0, 0)]] StructuredBuffer<SkinVertex> gBindPose;
@@ -60,6 +60,7 @@ struct SkinningConstants
 [[vk::binding(4, 0)]] RWStructuredBuffer<float4> gPreviousPositions;
 [[vk::binding(5, 0)]] StructuredBuffer<MorphDelta> gMorphDeltas;
 [[vk::binding(6, 0)]] StructuredBuffer<float> gMorphWeights;
+[[vk::binding(7, 0)]] StructuredBuffer<uint> gMorphSlots;
 
 [[vk::push_constant]] ConstantBuffer<SkinningConstants> constants;
 
@@ -94,17 +95,18 @@ void main(uint3 id : SV_DispatchThreadID)
 
     // Morph targets (blend shapes): the bind pose moved by each target as far as its weight, before the skinning
     float3 bindNormal = bind.normal.xyz;
-    for (uint t = 0; t < constants.morphTargets; t++)
+    const uint slot = constants.morphTargets > 0 ? gMorphSlots[constants.firstMorphSlot + id.x] : 0xFFFFFFFFu;
+    for (uint t = 0; t < constants.morphTargets && slot != 0xFFFFFFFFu; t++)
     {
         float weight = gMorphWeights[constants.firstMorphWeight + t];
         if (weight != 0.0f)
         {
-            MorphDelta delta = gMorphDeltas[constants.firstMorphDelta + t * constants.vertexCount + id.x];
+            MorphDelta delta = gMorphDeltas[constants.firstMorphDelta + t * constants.morphVertexCount + slot];
             bindPosition += delta.position.xyz * weight;
             bindNormal += delta.normal.xyz * weight;
         }
     }
-    if (constants.morphTargets > 0)
+    if (slot != 0xFFFFFFFFu)
         bindNormal = dot(bindNormal, bindNormal) > 1e-24f ? normalize(bindNormal) : bind.normal.xyz;
 
     // Joints rotate, translate and (growing trees) scale uniformly, so normals transform like directions. A bone
