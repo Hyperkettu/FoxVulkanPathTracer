@@ -14,7 +14,8 @@ namespace Fox {
 		// The grid is square cells over a rectangle of the ground, each with the ground's height at its centre and
 		// whether it is blocked. A step to a neighbour (eight of them) is allowed when neither is blocked, a diagonal
 		// step does not cut a blocked corner, and the climb is gentle enough: no steeper than maxSlope, or no higher
-		// than maxStep. Steps cost their length along the ground, more uphill. The path found is then straightened:
+		// than maxStep. Ground steeper than maxSlope is no place to walk in any direction, along it or slantwise either
+		// (BlockSteep). Steps cost their length along the ground, more uphill. The path found is then straightened:
 		// waypoints that can see each other along walkable ground are joined, so it turns only where it has to.
 		class NavigationGrid {
 		public:
@@ -53,6 +54,10 @@ namespace Fox {
 			// Blocks everything closer than radius to a blocked cell (an agent's width keeps it this far away)
 			void Inflate(float radius);
 
+			// Blocks the cells on ground steeper than the rules allow, whichever way it is crossed. A lone step (no
+			// higher than maxStep) is not steep ground. After Inflate: an agent may stand right beside a cliff
+			void BlockSteep(const Rules& rules);
+
 			// The path from start to goal (world positions; their heights are not used)
 			Result FindPath(const glm::vec3& start, const glm::vec3& goal, const Rules& rules) const;
 
@@ -69,7 +74,8 @@ namespace Fox {
 			bool Inside(int column, int row) const { return column >= 0 && row >= 0 && column < columns && row < rows; }
 			// Whether a step between neighbouring cells is allowed (heights only)
 			bool CanStep(float from, float to, float distance, const Rules& rules) const;
-			// The nearest unblocked cell to a cell, within a few metres; false if none
+			// The nearest unblocked cell to a cell, within a few metres (as the crow flies: from a cliff, not the one
+			// above it when there is one beside it); false if none
 			bool NearestOpen(int& column, int& row) const;
 			// Whether a straight line between two points crosses only open cells with gentle enough climbs
 			bool LineWalkable(const glm::vec2& a, const glm::vec2& b, const Rules& rules) const;

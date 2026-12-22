@@ -540,7 +540,7 @@ namespace Fox {
                 // The way for the agent from one point to another (status says how it went)
                 // grid: receives the grid it was planned on (where obstacles, slopes and water block it)
                 Fox::Scene::NavigationGrid::Result FindPath(Entity agent, const glm::vec3& from, const glm::vec3& to, std::string& status,
-                    std::shared_ptr<const Fox::Scene::NavigationGrid>* grid = nullptr);
+                    std::shared_ptr<const Fox::Scene::NavigationGrid>* grid = nullptr, bool wholeTerrain = false);
                 // Sends the agent to a point on the ground (it plans its way at once)
                 void SetNavTarget(Entity agent, const glm::vec3& target);
                 // Every agent plans again (obstacles or the ground changed)

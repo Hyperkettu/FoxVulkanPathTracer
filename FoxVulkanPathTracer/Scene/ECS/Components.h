@@ -621,6 +621,10 @@ namespace Fox {
 			uint64_t plannedGeneration = 0; // The scene's obstacle generation it was planned with
 			std::shared_ptr<const NavigationGrid> grid; // The grid it was planned on (shown for the selected agent)
 			float replanTimer = 0.0f;
+			// The last search of the whole terrain that found no way: not again for a while for nearly the same trip
+			// (an agent chasing someone it cannot get to plans several times a second)
+			float wideSearchWait = 0.0f;
+			glm::vec3 wideSearchFrom{ 0.0f }, wideSearchTo{ 0.0f };
 			std::string status;
 			// While the scene plays
 			float groundOffset = 0.0f;     // Its height above the ground when play started

@@ -3109,6 +3109,7 @@ namespace Fox {
 				replan |= ImGui::DragFloat("Height (m)", &nav.height, 0.01f, 0.1f, 50.0f, "%.2f");
 				ImGui::SetItemTooltip("Meshes higher above the ground than this do not block it (it walks under them)");
 				replan |= ImGui::SliderFloat("Steepest slope", &nav.maxSlope, 1.0f, 89.0f, "%.0f deg");
+				ImGui::SetItemTooltip("Terrain steeper than this is in its way, also along the slope or slantwise");
 				replan |= ImGui::DragFloat("Step (m)", &nav.maxStep, 0.01f, 0.0f, 5.0f, "%.2f");
 				ImGui::SetItemTooltip("Climbs this small are allowed anywhere; meshes lower than this do not block it");
 				replan |= ImGui::DragFloat("Wades to (m)", &nav.maxWaterDepth, 0.01f, 0.0f, 20.0f, "%.2f");

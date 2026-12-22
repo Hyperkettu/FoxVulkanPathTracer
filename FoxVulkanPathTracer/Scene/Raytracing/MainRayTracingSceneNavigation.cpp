@@ -151,13 +151,13 @@ namespace Fox {
 			}
 
 			Fox::Scene::NavigationGrid::Result MainRayTracingScene::FindPath(Entity agent, const glm::vec3& from, const glm::vec3& to, std::string& status,
-				std::shared_ptr<const Fox::Scene::NavigationGrid>* keep) {
+				std::shared_ptr<const Fox::Scene::NavigationGrid>* keep, bool wholeTerrain) {
 				using Grid = Fox::Scene::NavigationGrid;
 				const auto started = std::chrono::steady_clock::now();
 				Grid::Result result;
 				auto& registry = graph.GetRegistry();
-				const NavAgentComponent defaults;
-				const NavAgentComponent* settings = registry.TryGet<NavAgentComponent>(agent);
+				NavAgentComponent defaults;
+				NavAgentComponent* settings = registry.TryGet<NavAgentComponent>(agent);
 				if (!settings) {
 					settings = &defaults;
 				}
@@ -169,6 +169,7 @@ namespace Fox {
 					return result;
 				}
 				glm::vec2 corner, extent;
+				bool canWiden = false; // There is more terrain than the part searched
 				if (onTerrain) {
 					const float size = terrain.settings.size;
 					const glm::vec2 terrainLow = glm::vec2(terrain.settings.position.x, terrain.settings.position.z) - 0.5f * size;
@@ -179,9 +180,10 @@ namespace Fox {
 						return result;
 					}
 					// Around the way (room to go round what is in it), within the terrain
-					const float margin = std::max(30.0f, 0.5f * glm::distance(a, b));
+					const float margin = wholeTerrain ? size : std::max(30.0f, 0.5f * glm::distance(a, b));
 					corner = glm::max(glm::min(a, b) - margin, terrainLow);
 					extent = glm::min(glm::max(a, b) + margin, terrainHigh) - corner;
+					canWiden = !wholeTerrain && (extent.x < size || extent.y < size);
 				}
 				else {
 					const glm::vec2 a(from.x, from.z), b(to.x, to.z);
@@ -191,6 +193,12 @@ namespace Fox {
 				}
 				float cell = glm::clamp(settings->cellSize, 0.1f, 5.0f);
 				cell = std::max(cell, std::max(extent.x, extent.y) / MAX_CELLS);
+				// On whole cells, the same ones for every path: what is open ground for one is for the next too
+				const glm::vec2 origin = onTerrain
+					? glm::vec2(terrain.settings.position.x, terrain.settings.position.z) - 0.5f * terrain.settings.size : glm::vec2(0.0f);
+				const glm::vec2 snapped = origin + glm::floor((corner - origin) / cell) * cell;
+				extent += corner - snapped;
+				corner = snapped;
 				const int columns = std::max(1, static_cast<int>(std::ceil(extent.x / cell)));
 				const int rows = std::max(1, static_cast<int>(std::ceil(extent.y / cell)));
 				auto gridPointer = std::make_shared<Grid>();
@@ -400,12 +408,32 @@ namespace Fox {
 					}
 				});
 
-				grid.Inflate(std::max(settings->radius, 0.0f));
-
 				Grid::Rules rules;
 				rules.maxSlope = std::tan(glm::radians(glm::clamp(settings->maxSlope, 1.0f, 89.0f)));
 				rules.maxStep = step;
+				grid.Inflate(std::max(settings->radius, 0.0f));
+				if (onTerrain) {
+					grid.BlockSteep(rules);
+				}
 				result = grid.FindPath(from, to, rules);
+				// No way near by: perhaps a longer one, round a cliff or a lake. If not, as near as it can get from here
+				const bool justFailed = settings->wideSearchWait > 0.0f
+					&& glm::distance(from, settings->wideSearchFrom) < 3.0f && glm::distance(to, settings->wideSearchTo) < 3.0f;
+				if (canWiden && !result.reachesGoal && !justFailed) {
+					std::string wideStatus;
+					std::shared_ptr<const Grid> wideGrid;
+					Grid::Result wide = FindPath(agent, from, to, wideStatus, &wideGrid, true);
+					if (wide.reachesGoal) {
+						status = wideStatus;
+						if (keep) {
+							*keep = wideGrid;
+						}
+						return wide;
+					}
+					settings->wideSearchWait = 3.0f;
+					settings->wideSearchFrom = from;
+					settings->wideSearchTo = to;
+				}
 				if (keep) {
 					*keep = gridPointer;
 				}
@@ -687,6 +715,7 @@ namespace Fox {
 					}
 					const glm::vec3 position(graph.GetWorldMatrix(entity)[3]);
 					nav.replanTimer -= dt;
+					nav.wideSearchWait = std::max(nav.wideSearchWait - dt, 0.0f);
 
 					auto plan = [&] {
 						auto result = FindPath(entity, position, nav.target, nav.status, &nav.grid);

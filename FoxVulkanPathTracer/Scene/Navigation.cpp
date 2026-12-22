@@ -83,6 +83,27 @@ namespace Fox {
 			}
 		}
 
+		void NavigationGrid::BlockSteep(const Rules& rules) {
+			if (blocked.empty() || rules.maxSlope <= 0.0f) {
+				return;
+			}
+			// The slope over a stretch long enough that a step of maxStep in it is no steeper than allowed (2 m each way
+			// at most)
+			const int reach = glm::clamp(static_cast<int>(std::ceil(rules.maxStep / (2.0f * cellSize * rules.maxSlope))), 1,
+				std::max(1, static_cast<int>(2.0f / cellSize)));
+			for (int r = 0; r < rows; r++) {
+				const int r0 = std::max(r - reach, 0), r1 = std::min(r + reach, rows - 1);
+				for (int c = 0; c < columns; c++) {
+					const int c0 = std::max(c - reach, 0), c1 = std::min(c + reach, columns - 1);
+					const float alongX = c1 > c0 ? (Height(c1, r) - Height(c0, r)) / ((c1 - c0) * cellSize) : 0.0f;
+					const float alongZ = r1 > r0 ? (Height(c, r1) - Height(c, r0)) / ((r1 - r0) * cellSize) : 0.0f;
+					if (alongX * alongX + alongZ * alongZ > rules.maxSlope * rules.maxSlope) {
+						Block(c, r);
+					}
+				}
+			}
+		}
+
 		bool NavigationGrid::CanStep(float from, float to, float distance, const Rules& rules) const {
 			const float rise = std::abs(to - from);
 			return rise <= rules.maxStep || rise <= rules.maxSlope * distance;
@@ -93,7 +114,9 @@ namespace Fox {
 				return true;
 			}
 			const int reach = std::max(2, static_cast<int>(std::ceil(6.0f / cellSize)));
-			int best = INT32_MAX, bestColumn = 0, bestRow = 0;
+			const float height = Height(glm::clamp(column, 0, columns - 1), glm::clamp(row, 0, rows - 1));
+			float best = std::numeric_limits<float>::infinity(); // Squared distance, in cells
+			int bestColumn = 0, bestRow = 0;
 			for (int ring = 1; ring <= reach; ring++) {
 				for (int dz = -ring; dz <= ring; dz++) {
 					for (int dx = -ring; dx <= ring; dx++) {
@@ -101,19 +124,24 @@ namespace Fox {
 							continue; // Only this ring
 						}
 						const int c = column + dx, r = row + dz;
-						if (Inside(c, r) && !IsBlocked(c, r) && dx * dx + dz * dz < best) {
-							best = dx * dx + dz * dz;
+						if (!Inside(c, r) || IsBlocked(c, r)) {
+							continue;
+						}
+						const float rise = (Height(c, r) - height) / cellSize;
+						const float distance = static_cast<float>(dx * dx + dz * dz) + rise * rise;
+						if (distance < best) {
+							best = distance;
 							bestColumn = c;
 							bestRow = r;
 						}
 					}
 				}
 				// A ring further out cannot hold anything nearer than ring^2
-				if (best <= (ring + 1) * (ring + 1) - 1 && best != INT32_MAX) {
+				if (best <= static_cast<float>((ring + 1) * (ring + 1))) {
 					break;
 				}
 			}
-			if (best == INT32_MAX) {
+			if (best == std::numeric_limits<float>::infinity()) {
 				return false;
 			}
 			column = bestColumn;

@@ -1732,7 +1732,8 @@ where it walks (or tilts with the slope too). Shift + click while playing sends 
 stopping puts it back.
 
 The ground is a grid of square cells (**Grid cell**, 0.5 m; at most 1024 a side) around the way (30 m or half its
-length beyond its ends, within the terrain if there is one). A cell is blocked by:
+length beyond its ends, within the terrain if there is one; the whole terrain when there is no way through that
+part). A cell is blocked by:
 
 * meshes standing into the space it walks through: higher above the ground than its **Step** and lower than its
   **Height** (it walks under a high bridge or a roof's eaves, over a low kerb). Models block by their triangles
@@ -1740,8 +1741,9 @@ length beyond its ends, within the terrain if there is one). A cell is blocked b
   from above where it is at a height in the way, so walls block and open doors do not. Spheres block by their sphere,
   trees by their trunk, physics bodies where they are when it plans. Other agents do not block (they move).
 * water deeper than it **Wades to** (the simulated surface where there is one).
+* terrain steeper than its **Steepest slope**, whichever way it would cross it: straight up, slantwise or along it.
 
-Blocked cells grow by the agent's **Radius**. A step to one of the eight neighbours climbs no steeper than the
+Blocked cells grow by the agent's **Radius** (not steep ground: it may stand right beside a cliff). A step to one of the eight neighbours climbs no steeper than the
 **Steepest slope**, or no higher than a **Step**; steps cost their length along the ground, more uphill. The cells
 A* finds are then straightened: the path goes straight wherever the ground between two of its points is walkable,
 so it turns only at corners. An agent standing in something (or a target in something) starts from (or aims at) the
