@@ -106,6 +106,14 @@ namespace Fox {
 				return true;
 			}
 
+			bool RayTracingScene::IsObjectCulled(size_t object) const {
+				if (object >= placements.size() || placements[object].instances.empty()) {
+					return false;
+				}
+				const auto& of = placements[object].instances;
+				return std::all_of(of.begin(), of.end(), [this](uint32_t i) { return i < instanceCulled.size() && instanceCulled[i]; });
+			}
+
 			void RayTracingScene::ComputeRecordBounds() {
 				for (MeshRecord& record : meshRecords) {
 					if (record.hasBounds) {
@@ -234,6 +242,21 @@ namespace Fox {
 								uint8_t& cell = activeCells[static_cast<size_t>(dz) * columns + x];
 								if (!cell) cell = 2;
 							}
+						}
+					}
+				}
+
+				// Far cells out, seen or not: a cell's nearest point to the camera across the plane decides
+				if (settings.maxDistance > 0.0f) {
+					const glm::vec2 eye(view.position.x, view.position.z);
+					const float reach = settings.maxDistance * settings.maxDistance;
+					for (int z = 0; z < rows; z++) {
+						for (int x = 0; x < columns; x++) {
+							uint8_t& cell = activeCells[static_cast<size_t>(z) * columns + x];
+							if (!cell) continue;
+							const glm::vec2 lo = origin + glm::vec2(x, z) * cellSize;
+							const glm::vec2 away = glm::clamp(eye, lo, lo + cellSize) - eye;
+							if (glm::dot(away, away) > reach) cell = 0;
 						}
 					}
 				}

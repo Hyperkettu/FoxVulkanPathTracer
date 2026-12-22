@@ -125,6 +125,11 @@ namespace Fox {
                     float viewDistance = 300.0f; // How far along the view cells count as seen
                     int margin = 1;              // Cells around the seen ones that count too
                     bool keepOutside = true;     // Objects reaching outside the grid stay in
+                    // While editing: only cells near the camera (across the XZ plane, whatever its height) keep their
+                    // content, so a huge scene is as smooth to work in as a small one. The game is not affected.
+                    bool editorLimit = true;
+                    float editorDistance = 150.0f; // Metres from the camera to a cell's nearest point
+                    bool showTimes = false;      // The frame's times (GPU, CPU, culling) written over the editor's view
                 };
                 // The game's own mouse pointer (Environment window > Mouse cursor): an image from Textures/ in place of the
                 // system's arrow while the game plays with the pointer free (UI buttons shown, or a script frees it) and in

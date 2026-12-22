@@ -4165,6 +4165,18 @@ namespace Fox {
 			const std::vector<Entity>& children = graph.GetChildren(entity);
 			const bool leaf = children.empty();
 
+			// A row scrolled out of view: only its room (thousands of entities would take milliseconds a frame). A few
+			// rows past the edges are kept for the arrow keys, and the selected one for its menu
+			if (leaf && gizmo.GetSelected() != entity) {
+				const float height = ImGui::GetTextLineHeight(), room = ImGui::GetTextLineHeightWithSpacing() * 4.0f;
+				const float y = ImGui::GetCursorScreenPos().y;
+				const ImVec2 lo = ImGui::GetWindowDrawList()->GetClipRectMin(), hi = ImGui::GetWindowDrawList()->GetClipRectMax();
+				if (y + height < lo.y - room || y > hi.y + room) {
+					ImGui::Dummy(ImVec2(1.0f, height));
+					return;
+				}
+			}
+
 			// Double-click focuses the camera on it (the arrow opens and closes it)
 			ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth;
 			if (children.size() <= 32) {

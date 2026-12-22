@@ -1602,6 +1602,13 @@ namespace Fox
         {
             fixed (byte* p = Native.Utf8(section)) return Native.Api->GpuTime(p);
         }
+
+        /// <summary>The CPU's milliseconds in a section of the frame, averaged ("scene update", "record", "ui"...), in its
+        /// work without the waits for the GPU and the display (""), or in all of it ("frame")</summary>
+        public static float CpuMilliseconds(string section = "")
+        {
+            fixed (byte* p = Native.Utf8("cpu:" + section)) return Native.Api->GpuTime(p);
+        }
     }
 
     public static unsafe class Cursor

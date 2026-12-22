@@ -200,6 +200,7 @@ namespace Fox {
 					return free;
 				};
 				raytracingScene->gpuTime = [this](const std::string& section) {
+					if (section.rfind("cpu:", 0) == 0) return CpuTime(section.substr(4)); // Profiler.CpuMilliseconds
 					if (!profiler) return 0.0f;
 					if (section.empty()) return profiler->GetFrameMilliseconds();
 					for (const auto& [name, milliseconds] : profiler->GetSections()) {
@@ -1309,8 +1310,9 @@ if (!gbuffer) {
 			// ------------------------------------------------------------------------------------
 
 			namespace {
-				// FOX_CPU_PROFILE=1: where each frame's CPU time goes, averaged on the console every 2 seconds
+				// Where each frame's CPU time goes (CpuTime); with FOX_CPU_PROFILE=1 also on the console every 2 seconds
 				struct CpuProfile {
+					std::vector<std::pair<const char*, float>> averages; // Milliseconds, over the last 20 frames or so
 					bool enabled = SDL_getenv("FOX_CPU_PROFILE") != nullptr;
 					std::chrono::steady_clock::time_point last{};
 					std::vector<std::pair<const char*, double>> sections;
@@ -1319,22 +1321,26 @@ if (!gbuffer) {
 					double elapsed = 0.0;
 					double frameStart = 0.0, worst = 0.0; // The longest frame of the 2 seconds (a hitch)
 					void Begin() {
-						if (!enabled) return;
 						// From the last frame's end: "cap" also holds the event loop between frames
 						if (last.time_since_epoch().count() == 0) last = std::chrono::steady_clock::now();
 						next = 0;
 					}
 					void Mark(const char* name) {
-						if (!enabled) return;
 						const auto now = std::chrono::steady_clock::now();
 						const double ms = std::chrono::duration<double, std::milli>(now - last).count();
 						last = now;
-						if (next == sections.size()) sections.push_back({ name, 0.0 });
+						if (next == sections.size()) {
+							sections.push_back({ name, 0.0 });
+							averages.push_back({ name, static_cast<float>(ms) });
+						}
+						averages[next].second += (static_cast<float>(ms) - averages[next].second) * 0.05f;
 						sections[next++].second += ms;
 						elapsed += ms;
 					}
 					void End() {
-						if (!enabled) return;
+						if (!enabled) {
+							return;
+						}
 						frames++;
 						worst = std::max(worst, elapsed - frameStart);
 						frameStart = elapsed;
@@ -1352,6 +1358,18 @@ if (!gbuffer) {
 					}
 				};
 				CpuProfile cpuProfile;
+			}
+
+			float VulkanRHI::CpuTime(const std::string& section) const {
+				float sum = 0.0f;
+				for (const auto& [name, milliseconds] : cpuProfile.averages) {
+					// Waiting, not working: the frame cap, the GPU, and the swapchain's image (with vsync)
+					const bool waits = std::strcmp(name, "cap") == 0 || std::strcmp(name, "gpu wait") == 0 || std::strcmp(name, "present") == 0;
+					if (section == "frame" || (section.empty() ? !waits : section == name)) {
+						sum += milliseconds;
+					}
+				}
+				return sum;
 			}
 
 			void VulkanRHI::Render(float deltaTime) {
@@ -1954,6 +1972,11 @@ if (!gbuffer) {
 					ImDrawList* draw = ImGui::GetForegroundDrawList();
 					draw->AddRectFilled(ImVec2(at.x - 10.0f, at.y - 5.0f), ImVec2(at.x + size.x + 10.0f, at.y + size.y + 5.0f), IM_COL32(20, 24, 32, 200), 5.0f);
 					draw->AddText(at, IM_COL32(255, 210, 120, 255), label);
+				}
+
+				// The frame's times over the view, edit mode or not
+				if (raytracingScene && !screenshotHidesEditor) {
+					DrawFrameTimes();
 				}
 
 				// (Not on the frame a screenshot without the editor is taken of)

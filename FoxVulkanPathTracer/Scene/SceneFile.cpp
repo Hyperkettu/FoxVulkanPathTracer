@@ -477,7 +477,7 @@ namespace Fox {
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::PhysicsLayers, names, collides)
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::UICanvas, referenceWidth, referenceHeight, match)
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::CullingGrid, enabled, mode, player, show, originX, originZ, cellSizeX, cellSizeZ, columns, rows,
-				viewDistance, margin, keepOutside)
+				viewDistance, margin, keepOutside, editorLimit, editorDistance, showTimes)
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::MouseCursor, image, hotspotX, hotspotY, size, scaleWithUI)
 			NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(Scene::TimeOfDay, enabled, hour, dayLength, runInEditor, latitude, dayOfYear, north,
 				sun, sunIntensity, sunColor, moonIntensity, moonColor, nightSky, nightTint, twilightTint, nightExposure)

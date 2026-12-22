@@ -664,12 +664,7 @@ namespace Fox {
 						meshesMoved = meshesMoved || !IsNavAgentPart(entity);
 					}
 					mesh.shown = show;
-					SetObjectWireframe(mesh.object, mesh.wireframe);
-					if (mesh.tree) {
-						for (size_t object : mesh.tree->handle.moreObjects) {
-							if (object < GetObjectCount()) SetObjectWireframe(object, mesh.wireframe);
-						}
-					}
+					SetObjectWireframe(mesh.object, mesh.wireframe); // (Trees sharing one geometry: each entity its own object)
 				});
 				// The terrain's: every mesh patch and detail patch
 				if (terrainPlaced) {
@@ -1037,7 +1032,8 @@ namespace Fox {
 					Fox::Scene::FoliageComponent* foliage = graph.GetRegistry().TryGet<Fox::Scene::FoliageComponent>(entity);
 					if (foliage && !graph.IsActiveInHierarchy(entity)) foliage = nullptr;
 					for (size_t i = 0; i < objects.size(); i++) {
-						if (objects[i] >= GetObjectCount()) continue;
+						// (Culled by the grid: nothing sees it; its spring goes on from here when it is back)
+						if (objects[i] >= GetObjectCount() || IsObjectCulled(objects[i])) continue;
 						const ObjectTransform& placed = GetObjectTransform(objects[i]);
 						const glm::vec3 base = placed.position;
 						Fox::Animation::WindSkeleton::UpdateLean(tree->leans[i], tree->wind, base, time, step);
@@ -1068,7 +1064,7 @@ namespace Fox {
 						}
 						float pixels = 0.0f;
 						auto measure = [&](size_t object) {
-							if (object >= GetObjectCount()) return;
+							if (object >= GetObjectCount() || IsObjectCulled(object)) return; // (Culled: nothing sees it move)
 							const ObjectTransform& placed = GetObjectTransform(object);
 							const float scale = std::max({ placed.scale.x, placed.scale.y, placed.scale.z });
 							const float distance = std::max(glm::distance(placed.position, view.cameraPosition), 0.1f);
@@ -2538,6 +2534,11 @@ namespace Fox {
 				grid.margin = settings.margin;
 				grid.keepOutside = settings.keepOutside;
 				grid.aroundPoint = settings.mode == 1;
+				if (settings.editorLimit && !physicsPlaying) {
+					// Editing: what lies around the camera, in either mode (the player may stand far from what is edited)
+					grid.maxDistance = std::max(settings.editorDistance, 1.0f);
+					grid.aroundPoint = false;
+				}
 				CullView cullView;
 				cullView.position = view.position;
 				cullView.forward = view.forward;
@@ -2547,7 +2548,7 @@ namespace Fox {
 				// Mode 1: where the player stands (its entity's world position), else the camera
 				cullView.point = view.position;
 				cullingPlayerFound = false;
-				if (grid.enabled && grid.aroundPoint) {
+				if (grid.enabled && settings.mode == 1) {
 					const Entity player = FindNamedEntity(settings.player, cullingPlayer, cullingPlayerName);
 					if (graph.IsValid(player) && graph.HasTransform(player)) {
 						cullView.point = glm::vec3(graph.GetWorldMatrix(player)[3]);

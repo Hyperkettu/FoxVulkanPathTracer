@@ -269,6 +269,9 @@ namespace Fox {
 				void DrawFollowerPaths();     // The selected path follower's spline
 				void DrawBehaviorOverlay();   // NPCs' current actions, the selected one's patrol routes
 				void DrawVolumeBounds();
+				// The CPU's milliseconds in a section of the frame, averaged ("": its work, without the waits; "frame": all of it)
+				float CpuTime(const std::string& section) const;
+				void DrawFrameTimes(); // Environment > Culling grid > Show frame times: GPU, CPU and culling over the view
 				void DrawCullingGrid(); // Environment > Culling grid > Show cells: the cells over the ground, those in use filled
 				std::vector<std::function<void()>> deferredCommands; // Menu commands run between frames
 

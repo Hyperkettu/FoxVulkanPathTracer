@@ -444,6 +444,7 @@ namespace Fox {
                     int margin = 1;                       // Cells around the seen ones that count too
                     bool keepOutside = true;              // Objects reaching outside the grid stay in
                     bool aroundPoint = false;             // The cell of CullView::point instead of the view
+                    float maxDistance = 0.0f;             // Above 0: only cells this near the camera (xz-wise), margin too
                 };
                 struct CullView {
                     glm::vec3 position{ 0.0f }, forward{ 0.0f, 0.0f, -1.0f }, up{ 0.0f, 1.0f, 0.0f };
@@ -463,6 +464,8 @@ namespace Fox {
                     float milliseconds = 0.0f;    // CPU time the culling took
                 };
                 const GridCullStats& GetGridCullStats() const { return gridCullStats; }
+                // Whether the grid took all of an object's instances out of the structure (as last decided)
+                bool IsObjectCulled(size_t object) const;
 
                 // Instance visibility bits, must match the masks in Shaders/common.slang
                 static constexpr uint32_t INSTANCE_MASK_OPAQUE = 0x01;
@@ -795,6 +798,8 @@ namespace Fox {
                     std::vector<uint32_t> instances;  // Its TLAS instances
                     std::vector<uint32_t> masks;      // Their visibility masks while visible
                     glm::mat4 previousMatrix{ 1.0f }; // As traced in the previous frame
+                    InstanceMotion motion;            // As its instances have it in uploadedMotion (once motionWritten)
+                    bool motionWritten = false;
                     bool visible = true;
                     bool wireframe = false; // SetObjectWireframe
                     glm::mat4 sway{ 1.0f }; // World space, after its transform: a tree's lean in the wind (SetObjectSway)

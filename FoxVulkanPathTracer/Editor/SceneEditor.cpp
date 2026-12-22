@@ -314,6 +314,16 @@ namespace Fox {
 					ImGui::SetItemTooltip("Cells on each side of the player's that stay in: 0 its cell alone, 1 the 3 x 3 round it, 2 the 5 x 5");
 				}
 				ImGui::Checkbox("Keep objects reaching outside the grid", &grid.keepOutside);
+				ImGui::Checkbox("Editor: only near the camera", &grid.editorLimit);
+				ImGui::SetItemTooltip("While editing, cells farther from the camera than this (across the ground, whatever its height) are left\n"
+					"out whole, so huge scenes stay smooth to work in: fly closer to see them. The game is not affected.\n"
+					"Also in Player's cell mode: the editor then shows what is round the camera, not round the player.");
+				if (grid.editorLimit) {
+					ImGui::DragFloat("Editor distance", &grid.editorDistance, 1.0f, 1.0f, 100000.0f, "%.0f m");
+					ImGui::SetItemTooltip("From the camera to the nearest point of a cell; the view distance above still counts in Camera's view mode");
+				}
+				ImGui::Checkbox("Show frame times", &grid.showTimes);
+				ImGui::SetItemTooltip("Writes the GPU's and the CPU's milliseconds and what the grid keeps over the view, while no game plays");
 				static float fitCell = 32.0f;
 				ImGui::SetNextItemWidth(110.0f * uiScale);
 				ImGui::DragFloat("##fitCell", &fitCell, 0.5f, 1.0f, 1000.0f, "%.0f m cells");

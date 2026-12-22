@@ -1601,7 +1601,16 @@ namespace Fox {
             void RayTracingScene::RecordFrameUpdate(VkCommandBuffer cmd, uint32_t frameSlot, const std::function<void(const char*)>& mark) {
                 // Instance motion since the previous frame (for motion vectors), and lights of moved objects.
                 // Small, so they are written into the command buffer (vkCmdUpdateBuffer, up to 64 KiB).
-                std::vector<InstanceMotion> motion(instancePlacements.size());
+                // Only what changed since the last frame is written again: with clutter there are many instances, most of
+                // them still.
+                constexpr VkDeviceSize MOTION_PIECE = 65536;
+                std::vector<InstanceMotion>& motion = uploadedMotion;
+                const bool allMotion = motion.size() != instancePlacements.size(); // New instances: every one
+                if (allMotion) {
+                    motion.assign(instancePlacements.size(), InstanceMotion{});
+                }
+                const VkDeviceSize motionSize = sizeof(InstanceMotion) * motion.size();
+                std::vector<uint8_t> motionPieces(static_cast<size_t>((motionSize + MOTION_PIECE - 1) / MOTION_PIECE), allMotion ? 1 : 0);
                 // Skinned meshes held this frame (wind level of detail) keep their shape: no motion of their own, whatever
                 // the previous positions (from their last deformation) say
                 std::vector<bool> held(meshRecords.size(), false);
@@ -1610,18 +1619,24 @@ namespace Fox {
                 }
                 for (Placement& placement : placements) {
                     const glm::mat4 current = placement.TracedMatrix();
-                    const glm::mat4 toPrevious = placement.previousMatrix * glm::inverse(current);
-                    for (uint32_t instance : placement.instances) {
-                        for (int row = 0; row < 3; row++) {
-                            motion[instance].rows[row] = glm::vec4(toPrevious[0][row], toPrevious[1][row], toPrevious[2][row], toPrevious[3][row]);
-                        }
-                    }
+                    const glm::mat4 toPrevious = placement.previousMatrix == current ? glm::mat4(1.0f) : placement.previousMatrix * glm::inverse(current);
                     placement.previousMatrix = current;
+                    InstanceMotion now;
+                    for (int row = 0; row < 3; row++) {
+                        now.rows[row] = glm::vec4(toPrevious[0][row], toPrevious[1][row], toPrevious[2][row], toPrevious[3][row]);
+                    }
                     // Instanced objects' surfaces are not sampled as lights: a hit gets no light index (full weight)
                     const int lightOffset = !placement.items.empty() ? -(1 << 30)
                         : static_cast<int>(placement.firstLight) - static_cast<int>(meshRecords[placement.record].firstLight);
+                    now.lights = glm::ivec4(lightOffset, held[placement.record] ? 1 : 0, placement.wireframe ? 1 : 0, 0);
+                    if (!allMotion && placement.motionWritten && std::memcmp(&now, &placement.motion, sizeof(now)) == 0) {
+                        continue;
+                    }
+                    placement.motion = now;
+                    placement.motionWritten = true;
                     for (uint32_t instance : placement.instances) {
-                        motion[instance].lights = glm::ivec4(lightOffset, held[placement.record] ? 1 : 0, placement.wireframe ? 1 : 0, 0);
+                        motion[instance] = now;
+                        motionPieces[sizeof(InstanceMotion) * instance / MOTION_PIECE] = 1; // (A piece holds whole ones)
                     }
                 }
 
@@ -1646,7 +1661,6 @@ namespace Fox {
                     }
                 }
 
-                const VkDeviceSize motionSize = sizeof(InstanceMotion) * motion.size();
                 const VkDeviceSize lightsSize = sizeof(Fox::Graphics::Vulkan::Light) * lights.size();
                 const bool uploadLights = lightsDirty && lightCount > 0;
                 lightsDirty = false;
@@ -1656,17 +1670,12 @@ namespace Fox {
                 vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_RAY_TRACING_SHADER_BIT_KHR | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                     0, 1, &beforeWrite, 0, nullptr, 0, nullptr);
 
-                // Only the pieces that changed: with clutter there are many instances, most of them still
-                const VkDeviceSize uploadedSize = sizeof(InstanceMotion) * uploadedMotion.size();
-                for (VkDeviceSize done = 0; done < motionSize; done += 65536) {
-                    const VkDeviceSize size = std::min<VkDeviceSize>(65536, motionSize - done);
-                    const uint8_t* data = reinterpret_cast<const uint8_t*>(motion.data()) + done;
-                    if (done + size <= uploadedSize && std::memcmp(data, reinterpret_cast<const uint8_t*>(uploadedMotion.data()) + done, size) == 0) {
-                        continue;
+                for (VkDeviceSize done = 0; done < motionSize; done += MOTION_PIECE) {
+                    if (motionPieces[static_cast<size_t>(done / MOTION_PIECE)]) {
+                        vkCmdUpdateBuffer(cmd, instanceMotionSSBO->GetBuffer().Get(), done, std::min<VkDeviceSize>(MOTION_PIECE, motionSize - done),
+                            reinterpret_cast<const uint8_t*>(motion.data()) + done);
                     }
-                    vkCmdUpdateBuffer(cmd, instanceMotionSSBO->GetBuffer().Get(), done, size, data);
                 }
-                uploadedMotion = std::move(motion);
                 if (uploadLights && !uploadedLightsCompare) {
                     // Lights that moved or flickered, the others as they were: only the pieces they are in
                     constexpr VkDeviceSize PIECE = 16384;
@@ -1779,15 +1788,27 @@ namespace Fox {
 
                 // Rebuild the top level structure in place. It holds one instance per object and surface kind,
                 // so a full rebuild costs microseconds and keeps tracing as fast as the original build.
-                for (const Placement& placement : placements) {
-                    const glm::mat4 traced = placement.TracedMatrix();
-                    for (size_t k = 0; k < placement.instances.size(); k++) {
+                // (Instances culled by the grid get their place when they are back in: that makes tlasDirty)
+                auto placeInstances = [this](const Placement& placement, const glm::mat4& traced, size_t begin, size_t end) {
+                    for (size_t k = begin; k < end; k++) {
+                        if (placement.instances[k] < instanceCulled.size() && instanceCulled[placement.instances[k]]) {
+                            continue;
+                        }
                         const glm::mat4 transform = placement.instanceItems.empty() ? traced : traced * placement.items[placement.instanceItems[k]];
                         instances[placement.instances[k]].transform = {
                             transform[0][0], transform[1][0], transform[2][0], transform[3][0],
                             transform[0][1], transform[1][1], transform[2][1], transform[3][1],
                             transform[0][2], transform[1][2], transform[2][2], transform[3][2]
                         };
+                    }
+                };
+                for (const Placement& placement : placements) {
+                    const glm::mat4 traced = placement.TracedMatrix();
+                    if (placement.instances.size() < 2048) {
+                        placeInstances(placement, traced, 0, placement.instances.size());
+                    }
+                    else { // A field of clutter: on several threads
+                        Fox::Core::ParallelRanges(placement.instances.size(), 1024, [&](size_t begin, size_t end) { placeInstances(placement, traced, begin, end); });
                     }
                 }
 
@@ -2251,6 +2272,7 @@ namespace Fox {
                 const MeshRecord& record = meshRecords[placement.record];
                 placement.previousMatrix = placement.transform.Matrix();
                 placement.instances.clear();
+                placement.motionWritten = false; // Its new instances have none yet
                 placement.masks.clear();
                 if (record.clusterMesh >= 0) {
                     // One instance; its bottom level structure is the cluster pass's, remade every frame

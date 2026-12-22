@@ -592,11 +592,17 @@ capped at the display's refresh rate; press `V` to turn vsync off and see the re
 * **Camera's view:** the cells the view passes through, out to the **View distance**, plus **Margin** cells round them.
 * **Player's cell:** the cell the **Player entity** (by name, default `Player`) stands in, on the XZ plane whatever its height, plus **Neighbours** cells on each side: 1 keeps the 3 x 3 cells round it, 2 the 5 x 5. If no entity has that name, the camera's cell is used. Small cells keep only the player's surroundings; large cells keep almost everything.
 
+**In the editor** only the content near the camera is kept, so a huge scene is as smooth to work in as a small one (**Editor: only near the camera**, on by default). A cell farther from the camera's x and z than the **Editor distance** (150 m) is left out whole: fly closer to see it. This holds in both modes: with Player's cell the editor shows what is round the camera, not round the player. The game keeps its own cells while it plays.
+
+**Show frame times** writes the milliseconds over the editor's view: the GPU's (whole and by section), the CPU's (its work, without waiting for the GPU or the display) and what the grid keeps. Scripts read the same numbers with `Profiler.GpuMilliseconds(section)` and `Profiler.CpuMilliseconds(section)`; `Scripts/PerformanceHud.cs` shows them in a game.
+
 **Show cells** draws the grid over the ground in edit mode (cells in use filled), and **Fit to scene** places the grid round every entity with a mesh at a chosen cell size.
 
 `Scenes/labyrinth.json` shows the Player's cell mode: a 15 x 15 maze of wall blocks (`Models/Labyrinth/wall_block.glb`), with a mannequin walking its route (`Scripts/MazeWalker.cs`) and a camera looking straight down. With 4 m cells (one corridor) only the walls next to the player are there, and they follow it as it walks. With 40 m cells the whole maze stays.
 
 `Scenes/grid_cull_forest.json` shows the Camera's view mode in a game: a fox seen from above in a forest of 1,700 trees and 24,000 tufts of grass (click: walk, double click: run), with 8 m cells. `Scripts/GridCullHud.cs` shows the cells in use and what the structures cost; keys `1`-`6` change the cell size, `0` turns the grid off and on, `8` / `9` change the margin and `H` hides the text.
+
+`Scenes/alpine_valley.json` is the big one: a 512 m valley round a lake, its terrain split into 256 patches of 32,768 triangles (2049 x 2049 heights with the ground textures' relief in them, and the five patches by the first view refined to 524,288 each), 4,200 trees and 84,000 tufts of grass, flowers, ferns and rocks, with a grid cell per patch. The frame times show in the editor; press `F5` for a camera flight round the lake with `PerformanceHud` (`G` turns the grid off and on, `8` / `9` change the margin, `H` hides the text). It needs about 6 GB of GPU memory.
 
 **Scripts:** `CullingGrid.Enabled`, `CellSize`, `Margin` and `ViewDistance` change the grid (undone when play stops); `CellsInUse`, `InstancesKept`, `InstancesCulled` and `Milliseconds` (CPU) tell what it did. `Profiler.GpuMilliseconds("tlas")` gives the GPU time of a section of the frame.
 

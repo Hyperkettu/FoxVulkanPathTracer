@@ -488,6 +488,60 @@ namespace Fox {
 				}
 			}
 
+			void VulkanRHI::DrawFrameTimes() {
+				auto& scene = *raytracingScene;
+				const auto& grid = scene.GetEnvironment().cullingGrid;
+				if (!grid.showTimes || !profiler || scene.IsPlaying()) { // (A game shows its own: Scripts/PerformanceHud.cs)
+					return;
+				}
+				const auto& stats = scene.GetGridCullStats();
+				const float frame = CpuTime("frame");
+				char text[256];
+				std::vector<std::pair<std::string, ImU32>> lines;
+				const ImU32 bright = IM_COL32(255, 255, 255, 255), soft = IM_COL32(185, 200, 215, 255);
+				std::snprintf(text, sizeof(text), "GPU %.1f ms    CPU %.1f ms    frame %.1f ms (%.0f fps)", profiler->GetFrameMilliseconds(), CpuTime(""),
+					frame, frame > 0.0f ? 1000.0f / frame : 0.0f);
+				lines.emplace_back(text, bright);
+				// The GPU's sections that take something, a few to a line
+				std::string row = "GPU:";
+				int inRow = 0;
+				for (const auto& [name, milliseconds] : profiler->GetSections()) {
+					if (milliseconds < 0.05f) continue;
+					if (inRow == 5) {
+						lines.emplace_back(row, soft);
+						row = "    ";
+						inRow = 0;
+					}
+					std::snprintf(text, sizeof(text), "%s %s %.1f", inRow > 0 ? " |" : "", name.c_str(), milliseconds);
+					row += text;
+					inRow++;
+				}
+				if (inRow > 0) lines.emplace_back(row, soft);
+				std::snprintf(text, sizeof(text), "CPU: scene update %.1f | record %.1f | editor %.1f | grid culling %.2f", CpuTime("scene update"), CpuTime("record"),
+					CpuTime("ui"), stats.milliseconds);
+				lines.emplace_back(text, soft);
+				if (grid.enabled) {
+					std::snprintf(text, sizeof(text), "Grid: %u of %u cells, %u instances in, %u out", stats.activeCells, stats.cells, stats.keptInstances, stats.culledInstances);
+					lines.emplace_back(text, IM_COL32(130, 235, 160, 255));
+				}
+				else {
+					lines.emplace_back("Grid culling off: " + std::to_string(scene.GetInstanceCount()) + " instances in", IM_COL32(245, 190, 110, 255));
+				}
+				// Under the play toolbar, in the middle
+				ImVec2 size(0.0f, 0.0f);
+				const float step = ImGui::GetTextLineHeightWithSpacing();
+				for (const auto& [line, color] : lines) size.x = std::max(size.x, ImGui::CalcTextSize(line.c_str()).x);
+				size.y = step * lines.size();
+				const ImGuiViewport* viewport = ImGui::GetMainViewport();
+				const ImVec2 at(viewport->WorkPos.x + (viewport->WorkSize.x - size.x) * 0.5f, viewport->WorkPos.y + (editMode ? 48.0f : 14.0f) * uiScale);
+				ImDrawList* draw = ImGui::GetBackgroundDrawList();
+				const float pad = 8.0f * uiScale;
+				draw->AddRectFilled(ImVec2(at.x - pad, at.y - pad * 0.6f), ImVec2(at.x + size.x + pad, at.y + size.y + pad * 0.4f), IM_COL32(12, 16, 22, 185), 5.0f * uiScale);
+				for (size_t i = 0; i < lines.size(); i++) {
+					draw->AddText(ImVec2(at.x, at.y + step * i), lines[i].second, lines[i].first.c_str());
+				}
+			}
+
 			void VulkanRHI::DrawCullingGrid() {
 				auto& scene = *raytracingScene;
 				const auto& grid = scene.GetEnvironment().cullingGrid;

@@ -24,6 +24,7 @@ ThirdParty/DLSS/
 
 # Terrain heights saved with scene files
 !*.terrain-heights.bin
+!*.terrain-fine.bin
 
 # C# build output of the scripting host and of IDE projects in Scripts/
 FoxVulkanPathTracer/Scripting/**/bin/
