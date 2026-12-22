@@ -111,6 +111,8 @@ namespace Fox {
 
 				// The named parameters (Scalar / Color Parameter nodes): name -> default
 				std::map<std::string, glm::vec4> Parameters() const;
+				// Whether a parameter feeds a surface's emission: it may start (or stop) glowing while the game plays
+				bool GlowHasParameters() const;
 
 				std::string ToJson() const;
 				// Replaces this graph; false (graph unchanged) with the reason when the text is not a material

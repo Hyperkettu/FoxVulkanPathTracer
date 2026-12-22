@@ -256,7 +256,9 @@ namespace Fox {
 								placedRigged = PlaceRigged(entity, mesh->file, model, world, name, problems, custom ? &materials : nullptr);
 							}
 							if (!placedRigged) {
+								SetReserveGlow(nodeMaterial && GlowMayChange(*nodeMaterial));
 								AddMesh(model, world, name, custom ? &materials : nullptr, variant);
+								SetReserveGlow(false);
 							}
 							placed(entity, *mesh, world);
 							if (nodeMaterial) {
@@ -281,7 +283,9 @@ namespace Fox {
 						// facets). A glowing sphere's every triangle is a light, sampled and, as it moves, moved: 32 at most
 						// below a metre (90 small glowing spheres at 128 made 1.45 million lights)
 						const float worldRadius = mesh->radius * std::max({ glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])) });
-						const bool glows = materials[0].emissive[0] > 0.0f || materials[0].emissive[1] > 0.0f || materials[0].emissive[2] > 0.0f;
+						const bool mayGlow = nodeMaterial && GlowMayChange(*nodeMaterial);
+						SetReserveGlow(mayGlow);
+						const bool glows = mayGlow || materials[0].emissive[0] > 0.0f || materials[0].emissive[1] > 0.0f || materials[0].emissive[2] > 0.0f;
 						if (mesh->type == MeshComponent::Type::Sphere && !mesh->detail.Active()) {
 							uint32_t segments = static_cast<uint32_t>(std::clamp(std::ceil(worldRadius * 256.0f), 24.0f, 128.0f));
 							if (glows && worldRadius < 1.0f) {
@@ -306,6 +310,7 @@ namespace Fox {
 							}
 							AddGeneratedObject(shapeVertices, shapeIndices, materials[0], glm::mat4(1.0f), name);
 						}
+						SetReserveGlow(false);
 						placed(entity, *mesh, world);
 						if (nodeMaterial) {
 							AddMaterialUser(entity, { material }, materials, false);
@@ -1539,6 +1544,7 @@ namespace Fox {
 					emitter->placedTexture = emitter->texture;
 					emitter->placedLook = CustomParticleLook(*emitter);
 					emitter->surface = SIZE_MAX;
+					emitter->waited = 0.0f;
 					emitter->idle = false;
 					emitter->lights.clear();
 					emitter->particleLightIndices.clear();

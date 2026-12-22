@@ -170,9 +170,13 @@ namespace Fox {
 
 			namespace {
 				// The spare particle surfaces each rebuild reserves (particles each), and spare lights
-				constexpr uint32_t PARTICLE_SLOT_SIZES[] = { 512, 512, 512, 512, 1024, 1024, 1024, 2048, 2048, 4096 };
-				constexpr size_t SPARE_PARTICLE_LIGHTS = 32;
-				constexpr uint32_t MAX_EXTRA_PARTICLE_SLOTS = 54; // Of 1024 particles each: 64 spares at most
+				// Mostly small: an effect is several emitters, of tens of particles each, and a few spells at once are dozens
+				struct SlotSize { uint32_t particles, count; };
+				constexpr SlotSize PARTICLE_SLOT_SIZES[] = { { 128, 48 }, { 256, 12 }, { 512, 8 }, { 1024, 5 }, { 2048, 2 }, { 4096, 1 } };
+				constexpr uint32_t MAX_SLOT_PARTICLES = 4096;
+				constexpr size_t SPARE_PARTICLE_LIGHTS = 64;
+				constexpr uint32_t MAX_EXTRA_PARTICLE_SLOTS = 54; // Of 1024 particles each
+				constexpr float MAX_PARTICLE_WAIT = 5.0f; // Seconds an emitter waits for a spare while playing, before a rebuild
 
 				Fox::Graphics::Vulkan::Light DarkLight() {
 					Fox::Graphics::Vulkan::Light light{};
@@ -207,7 +211,8 @@ namespace Fox {
 				material.metallic = 0.0f;
 				material.specularWeight = 0.0f;
 				material.alphaCutoff = -0.3f;
-				std::vector<uint32_t> sizes(std::begin(PARTICLE_SLOT_SIZES), std::end(PARTICLE_SLOT_SIZES));
+				std::vector<uint32_t> sizes;
+				for (const SlotSize& size : PARTICLE_SLOT_SIZES) sizes.insert(sizes.end(), size.count, size.particles);
 				sizes.insert(sizes.end(), extraParticleSlots, 1024u);
 				for (uint32_t capacity : sizes) {
 					std::vector<uint32_t> indices;
@@ -282,7 +287,7 @@ namespace Fox {
 
 			bool MainRayTracingScene::PlaceParticlesLive(Entity entity, Fox::Scene::ParticleComponent& emitter) {
 				using Effect = Fox::Scene::ParticleComponent::Effect;
-				const uint32_t wanted = std::clamp<uint32_t>(emitter.maxParticles, 1, 16384);
+				uint32_t wanted = std::clamp<uint32_t>(emitter.maxParticles, 1, 16384);
 				const bool owns = OwnsParticleSurface(entity, emitter);
 				const int ownSlot = owns ? ParticleSlotOf(emitter.surface) : -1;
 				const uint32_t ownCapacity = !owns ? 0 : ownSlot >= 0 ? particleSlots[ownSlot].capacity : emitter.capacity;
@@ -305,11 +310,27 @@ namespace Fox {
 						}
 					}
 					if (slot < 0) {
-						// None free (or none big enough): the rebuild places it, and reserves more spares from then on
-						if (wanted <= 4096) {
+						// None free (or none big enough): the next rebuild reserves more spares
+						const bool fits = wanted <= MAX_SLOT_PARTICLES;
+						if (fits && emitter.waited <= 0.0f) {
 							extraParticleSlots = std::min(MAX_EXTRA_PARTICLE_SLOTS, extraParticleSlots * 2 + 4);
 						}
-						return false;
+						// Edited: placed with a rebuild at once. While the game plays that would freeze it for seconds, over an
+						// effect gone sooner than that: the largest spare left takes it, with fewer particles, or it waits for one
+						if (!physicsPlaying || !fits) {
+							return false;
+						}
+						for (size_t i = 0; i < particleSlots.size(); i++) {
+							if (!particleSlots[i].used && particleSlots[i].capacity > capacity) {
+								slot = static_cast<int>(i);
+								capacity = particleSlots[i].capacity;
+							}
+						}
+						if (slot < 0) {
+							emitter.waited += std::max(frameTime, 1e-3f);
+							return emitter.waited < MAX_PARTICLE_WAIT;
+						}
+						wanted = std::min(wanted, capacity);
 					}
 					surface = particleSlots[slot].surface;
 				}
@@ -346,6 +367,7 @@ namespace Fox {
 				if (owns) {
 					ReleaseParticles(entity, emitter);
 				}
+				emitter.waited = 0.0f;
 				emitter.placed = true;
 				emitter.placedEffect = emitter.effect;
 				emitter.placedMax = emitter.maxParticles;

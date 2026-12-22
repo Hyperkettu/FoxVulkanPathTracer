@@ -1475,6 +1475,7 @@ namespace Fox {
 			glm::vec3 burstCenter{ 0.0f };
 			glm::vec3 burstColor{ 1.0f };
 			glm::vec3 lastOrigin{ 0.0f };
+			float waited = 0.0f;         // Seconds it has waited for a surface to show it, while playing
 			bool idle = false;           // No particle alive, and its surface already shows none (nothing to upload)
 			uint32_t random = 1;
 			std::string problem;

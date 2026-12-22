@@ -25,7 +25,11 @@ namespace Fox {
 				// What the acceleration structures and lights were built from: emissive triangles are lights, so starting or
 				// stopping to glow makes them again. A glow only brighter or dimmer (a script animating it) is not: the lights
 				// take the new colour where they are (RayTracingScene::SetMaterialLights)
-				bool SameStructure(const Material& a, const Material& b) {
+				// (glowReserved: its triangles have lights even while it is dark, so it starts and stops glowing freely.)
+				bool SameStructure(const Material& a, const Material& b, bool glowReserved) {
+					if (glowReserved && Emits(a) != Emits(b)) {
+						return a.IsSolidGlass() == b.IsSolidGlass() && a.IsThinGlass() == b.IsThinGlass() && a.IsAlphaTested() == b.IsAlphaTested();
+					}
 					const bool sameGlow = !Emits(a) && !Emits(b) ? true : a.emissiveTexture == b.emissiveTexture;
 					return a.IsSolidGlass() == b.IsSolidGlass() && a.IsThinGlass() == b.IsThinGlass()
 						&& a.IsAlphaTested() == b.IsAlphaTested() && Emits(a) == Emits(b) && sameGlow;
@@ -47,6 +51,20 @@ namespace Fox {
 				// Parameters of its own give the entity materials of its own (another variant of the geometry)
 				key += component.parameters.empty() ? "\nshared" : "\nown";
 				return key;
+			}
+
+			bool MainRayTracingScene::GlowMayChange(const Fox::Scene::MaterialComponent& component) {
+				if (!component.enabled) {
+					return false;
+				}
+				for (size_t i = 0; i < std::max<size_t>(component.slots.size(), 1); i++) {
+					const std::string& file = component.For(i);
+					const Fox::Scene::Materials::MaterialGraph* graphOf = file.empty() ? nullptr : materialLibrary->Graph(file);
+					if (graphOf && graphOf->GlowHasParameters()) {
+						return true;
+					}
+				}
+				return false;
 			}
 
 			bool MainRayTracingScene::NodeMaterials(Entity entity, Fox::Scene::MaterialComponent& component,
@@ -241,7 +259,9 @@ namespace Fox {
 
 					const uint32_t first = GetObjectFirstMaterial(user.object);
 					for (size_t i = 0; i < materials.size() && i < user.applied.size(); i++) {
-						if (!SameStructure(materials[i], user.applied[i])) {
+						// (Skinned meshes are never sampled as lights: nothing to make again for them)
+						const bool glowReserved = user.rigged || HasMaterialLights(user.object, first + static_cast<uint32_t>(i));
+						if (!SameStructure(materials[i], user.applied[i], glowReserved)) {
 							MarkStructureChanged();
 							return;
 						}

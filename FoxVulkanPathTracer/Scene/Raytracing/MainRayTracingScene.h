@@ -1207,6 +1207,8 @@ namespace Fox {
                     std::map<std::string, glm::vec4> parameters;
                 };
                 std::vector<MaterialUser> materialUsers;
+                // Whether a parameter of one of its materials drives its glow (its lights are then reserved: reserveGlow)
+                bool GlowMayChange(const Fox::Scene::MaterialComponent& component);
                 // The materials of a Material component over a model's own (base); false when none applies. variant:
                 // keeps the model's geometry apart from its other placements (see RayTracingScene::AddMesh).
                 bool NodeMaterials(Entity entity, Fox::Scene::MaterialComponent& component,

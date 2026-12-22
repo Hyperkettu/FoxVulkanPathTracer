@@ -320,6 +320,11 @@ namespace Fox {
                 // The glowing triangles of a material, every object's, take this colour (the material's new emission;
                 // their sampling chance goes by their power). Without a rebuild: the material glowed before too.
                 void SetMaterialLights(uint32_t materialIndex, const glm::vec3& emission);
+                // Whether an object's surfaces of a material are lights (glowing, or dark with their lights reserved)
+                bool HasMaterialLights(size_t object, uint32_t materialIndex) const;
+                // Meshes added while this is set may start to glow later (a material parameter drives their emission): dark
+                // ones get their lights too, never picked while dark, so that glowing needs no rebuild
+                void SetReserveGlow(bool reserve) { reserveGlow = reserve; }
                 void SetObjectLightsOneSided(size_t object, bool oneSided);
 
                 // Hidden objects stay in the scene but no ray hits them (instance mask 0) and their lights go dark.
@@ -814,6 +819,8 @@ namespace Fox {
                 // indices then start at firstLightIndex (submesh pad2 = 1 + that)
                 std::vector<Fox::Graphics::Vulkan::Light> MakeTriangleLights(uint32_t first, uint32_t count, uint32_t firstLightIndex);
                 static constexpr size_t MAX_TRIANGLE_LIGHTS = 1u << 16; // Per mesh
+                bool reserveGlow = false; // SetReserveGlow
+                static constexpr size_t MAX_RESERVED_TRIANGLE_LIGHTS = 8192; // Per mesh; larger ones rebuild when they light up
                 // Each light's chance of being sampled: the sun and lamps evenly, the emissive quads and triangles by
                 // the power they give off, half and half when there are both
                 void BuildLightSelection();

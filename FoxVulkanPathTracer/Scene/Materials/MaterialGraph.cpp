@@ -333,6 +333,22 @@ namespace Fox {
 				return 0;
 			}
 
+			bool MaterialGraph::GlowHasParameters() const {
+				for (const MaterialLink& link : links) {
+					const MaterialNode* surface = Find(link.toNode);
+					if (!surface || (surface->type != "emissive" && link.toPin.rfind("Emissive", 0) != 0)) {
+						continue;
+					}
+					for (const MaterialNode& node : nodes) {
+						if ((node.type == "scalar_parameter" || node.type == "color_parameter")
+							&& (node.id == link.fromNode || Feeds(node.id, link.fromNode))) {
+							return true;
+						}
+					}
+				}
+				return false;
+			}
+
 			std::map<std::string, glm::vec4> MaterialGraph::Parameters() const {
 				std::map<std::string, glm::vec4> parameters;
 				for (const MaterialNode& node : nodes) {

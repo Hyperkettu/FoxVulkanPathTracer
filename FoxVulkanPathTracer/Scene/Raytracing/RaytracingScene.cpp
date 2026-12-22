@@ -862,10 +862,13 @@ namespace Fox {
                     const Fox::Graphics::Vulkan::Material& material = materials[submesh.materialIndex];
                     const float emission = std::max({ material.emissive[0], material.emissive[1], material.emissive[2] });
                     // Not: dark, terrain and water (their emissive fields mean other things), quads already lights
-                    if (emission <= 0.0f || material.layerMaterial != -1 || material.lightIndex >= 0 || submesh.pad1 != 0) {
+                    if ((emission <= 0.0f && !reserveGlow) || material.layerMaterial != -1 || material.lightIndex >= 0 || submesh.pad1 != 0) {
                         continue;
                     }
                     const uint32_t triangles = submesh.indexCount / 3;
+                    if (emission <= 0.0f && result.size() + triangles > MAX_RESERVED_TRIANGLE_LIGHTS) {
+                        continue;
+                    }
                     if (result.size() + triangles > MAX_TRIANGLE_LIGHTS) {
                         std::cout << "Emissive surface with too many triangles to sample as lights (" << triangles << "): lit only when hit\n";
                         continue;
@@ -1533,6 +1536,14 @@ namespace Fox {
                         lightsDirty = true;
                     }
                 }
+            }
+
+            bool RayTracingScene::HasMaterialLights(size_t object, uint32_t materialIndex) const {
+                using Fox::Core::Loaders::GLTF::LightType;
+                return object < placements.size() && std::any_of(placements[object].localLights.begin(), placements[object].localLights.end(),
+                    [materialIndex](const Fox::Graphics::Vulkan::Light& light) {
+                        return light.type == static_cast<int>(LightType::EmissiveTriangle) && light.material == static_cast<int>(materialIndex);
+                    });
             }
 
             void RayTracingScene::SetObjectLightsOneSided(size_t object, bool oneSided) {
