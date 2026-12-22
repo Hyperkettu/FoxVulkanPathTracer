@@ -1287,9 +1287,18 @@ if (!gbuffer) {
 				case RayTracing::JitterMode::Random:
 					// Scrambled Halton: effectively random, but covers the pixel evenly over time
 					return glm::vec2(RadicalInverse(frameCounter + 1, 2), RadicalInverse(frameCounter + 1, 3)) - 0.5f;
-				case RayTracing::JitterMode::Halton:
-					// Short repeating sequence, as temporal upscalers expect
-					return glm::vec2(RadicalInverse(frameCounter % 32 + 1, 2), RadicalInverse(frameCounter % 32 + 1, 3)) - 0.5f;
+				case RayTracing::JitterMode::Halton: {
+					// Short repeating sequence, as temporal upscalers expect: 8 positions for each pixel of the image a
+					// rendered one covers (72 at DLSS Ultra Performance). Too few leave some of the image's pixels
+					// without samples, which shows as a woven pattern.
+					uint32_t phases = 32;
+					if (gbuffer && gbuffer->extent.height > 0) {
+						const float scale = static_cast<float>(ImageExtent().height) / static_cast<float>(gbuffer->extent.height);
+						phases = std::max(phases, static_cast<uint32_t>(std::ceil(8.0f * scale * scale)));
+					}
+					const uint32_t phase = static_cast<uint32_t>(frameCounter % phases) + 1;
+					return glm::vec2(RadicalInverse(phase, 2), RadicalInverse(phase, 3)) - 0.5f;
+				}
 				default:
 					return glm::vec2(0.0f);
 				}

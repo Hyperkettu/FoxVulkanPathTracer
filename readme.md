@@ -22,6 +22,10 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   needs and the image files of its terrain and trees are read and decoded on all cores at once (`Core/Parallel.h`);
   the build then only uploads them to the GPU.
 * **Path Tracing** Iterative, unbiased path tracer with multiple importance sampling, Russian roulette and soft shadows.
+  What the camera sees sends its shadow ray to one of five candidates (the sky and four lights), picked by what they would
+  bring: with one picked blindly most pixels were black in any one frame, and DLSS, given so little, left a dark trail
+  behind whatever moved and smeared the shadows. In Hyperfox at Laptop 30 fps: 20 -> 23 ms of GPU time a frame.
+  With a single bounce (Laptop 25 fps, or lighter when hot) the light falling on what the bounce hits still counts.
 * **Physically Based Shading** Layered glTF metallic-roughness BSDF: GGX microfacet specular (visible-normal importance sampling,
   height-correlated Smith, multiple-scattering energy compensation) over an energy-conserving diffuse layer, plus thin glass.
   Supports base colour, metallic-roughness, normal, occlusion (also packed with metallic-roughness as one ORM image) and emissive textures and `KHR_texture_transform`, scrolling
@@ -89,7 +93,7 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   Scripts can change it while the game runs, for example as a game setting: `Screen.ToneMapper = ToneMapper.Aces;`,
   and `Screen.ResetToneMapper()` for the scene's again. Like the other `Screen` effects, it is undone when play stops.
 * **Image grade** The Environment window's **Image** section sets exposure (stops, before the tone curve), then brightness,
-  contrast (about mid grey) and saturation (against the luma) on the tone mapped image (`Shaders/tonemapping_frag.slang`).
+  contrast (about mid grey; above 1 it eases into black and white, so dark shadows keep their detail) and saturation (against the luma) on the tone mapped image (`Shaders/tonemapping_frag.slang`).
   All four are saved with the scene (`"environment": { "image": { ... } }`), and **Reset image** brings back the neutral grade.
 * **Bloom** Bright light glows into its surroundings: lamps, crystals, the portal, sunlight on water. The image is halved
   seven times and blurred back up (`Shaders/bloom.slang`, the filters of Call of Duty: Advanced Warfare), a lone bright

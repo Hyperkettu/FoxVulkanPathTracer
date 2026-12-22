@@ -130,6 +130,8 @@ static const int MAX_VOLUME_BOUNCES = 4;
 
 // See EnvironmentSelectionProbability()
 static const float ENVIRONMENT_LIGHT_PROBABILITY = 0.5f;
+// Lights looked at for the first hit's shadow ray
+static const int LIGHT_CANDIDATES = 4;
 
 // Rougher surfaces do not trace a ray for the specular hit distance (see FindPrimarySurface)
 static const float SPECULAR_DISTANCE_MAX_ROUGHNESS = 0.5f;
@@ -499,67 +501,108 @@ float EnvironmentSelectionProbability()
     return camera.lightCount > 0 ? ENVIRONMENT_LIGHT_PROBABILITY : 1.0f;
 }
 
-// Light arriving at a surface point directly from the light sources, reflected towards V.
-// Takes one sample: the environment or one of the analytic lights, with a single shadow ray.
-// occlusion: the surface's ambient occlusion, applied to light from the sky (not to the sun and lamps)
-float3 DirectLighting(Surface surface, float3 position, float3 geometricNormal, float3 V, float occlusion, inout uint rng)
+// A light picked for its shadow ray out of a few candidates
+struct LightPick
 {
-    const float environmentProbability = EnvironmentSelectionProbability();
-
     float3 L;
     float distance;
-    float3 radiance;
-    float lightPdf;   // Including the choice between environment and analytic lights
-    bool isDelta = false;
-    bool isEnvironment = false;
+    float3 light;      // What it would send towards V, unshadowed
+    float importance;
+    float sum;         // Of all the candidates' weights
+    bool isEnvironment;
+};
 
-    if (NextRandomFloat(rng) < environmentProbability)
-    {
-        float environmentPdf;
-        L = SampleEnvironment(rng, environmentPdf);
-        if (environmentPdf <= 0.0f)
-            return float3(0.0f);
-
-        distance = RAY_MAX_DISTANCE;
-        radiance = EnvironmentRadiance(L) * occlusion;
-        lightPdf = environmentPdf * environmentProbability;
-        isEnvironment = true;
-    }
-    else
-    {
-        LightSample light = SampleLight(position, camera.lightCount, rng);
-        if (!light.valid)
-            return float3(0.0f);
-
-        L = light.L;
-        // Stop just short of the light's own surface
-        distance = light.distance * (1.0f - 1e-3f) - RAY_OFFSET;
-        radiance = light.radiance;
-        lightPdf = light.pdf * (1.0f - environmentProbability);
-        isDelta = light.isDelta;
-    }
-
-    if (dot(geometricNormal, L) <= 0.0f)
-        return float3(0.0f);
-
+// Resampled importance sampling: each candidate replaces the pick with a chance in proportion to what it would bring.
+// (The square root of that: the sun outshines every lamp and the sky, but where it is blocked they are all there is,
+// and must not be found too rarely.)
+void AddCandidate(inout LightPick pick, Surface surface, float3 geometricNormal, float3 V, float3 L, float distance,
+    float3 radiance, float samplePdf, float misPdf, bool isDelta, bool isEnvironment, inout uint rng)
+{
+    if (samplePdf <= 0.0f || dot(geometricNormal, L) <= 0.0f)
+        return;
     float bsdfPdf;
-    float3 bsdf = EvalBsdf(surface, V, L, bsdfPdf);
+    float3 light = EvalBsdf(surface, V, L, bsdfPdf) * radiance * (isDelta ? 1.0f : PowerHeuristic(misPdf, bsdfPdf));
+    float importance = sqrt(max(MaxComponent(light), 0.0f));
+    if (!(importance > 0.0f))
+        return;
+    float weight = importance / samplePdf;
+    pick.sum += weight;
+    if (NextRandomFloat(rng) * pick.sum < weight)
+    {
+        pick.L = L;
+        pick.distance = distance;
+        pick.light = light;
+        pick.importance = importance;
+        pick.isEnvironment = isEnvironment;
+    }
+}
 
-    // The shadow ray is the expensive part: skip it when the light could not contribute anyway
-    if (MaxComponent(bsdf * radiance) <= 0.0f)
+float3 ShadePick(LightPick pick, float3 position, float3 geometricNormal, inout uint rng)
+{
+    if (pick.sum <= 0.0f)
         return float3(0.0f);
-
-    float3 shadowOrigin = OffsetRayOrigin(position, geometricNormal, L);
-    float3 transmittance = ShadowTransmittance(shadowOrigin, L, distance, !isEnvironment);
+    float3 shadowOrigin = OffsetRayOrigin(position, geometricNormal, pick.L);
+    float3 transmittance = ShadowTransmittance(shadowOrigin, pick.L, pick.distance, !pick.isEnvironment);
     if (MaxComponent(transmittance) <= 0.0f)
         return float3(0.0f);
     if (VolumesOn())
         // Cloud shadows from the sun and lamps; light from the sky is not marched through the clouds (too costly
         // for what it adds: the sky dims a little under them)
-        transmittance *= MediaTransmittance(shadowOrigin, L, distance, camera.cloudShadows != 0 && !isEnvironment, rng);
+        transmittance *= MediaTransmittance(shadowOrigin, pick.L, pick.distance, camera.cloudShadows != 0 && !pick.isEnvironment, rng);
+    return pick.light * transmittance * (pick.sum / pick.importance);
+}
 
-    float weight = isDelta ? 1.0f : PowerHeuristic(lightPdf, bsdfPdf);
-    return bsdf * radiance * transmittance * (weight / lightPdf);
+// Light arriving at a surface point directly from the light sources, reflected towards V, with a single shadow ray.
+// For what the camera sees, the ray goes to one of a few candidates (the sky and some lights), picked by what they would
+// bring. Picked blindly, most pixels were black in any one frame, and a temporal denoiser given so little kept showing
+// what had been there before (a trail behind whatever moves) and lost the shadows. Further hits take one at random.
+// occlusion: the surface's ambient occlusion, applied to light from the sky (not to the sun and lamps)
+float3 DirectLighting(Surface surface, float3 position, float3 geometricNormal, float3 V, float occlusion, bool firstHit, inout uint rng)
+{
+    const float environmentProbability = EnvironmentSelectionProbability();
+
+    // Candidate 0 is the sky, the others are lights
+    int first = 0;
+    int last = 0;
+    float chance = 1.0f; // That these candidates are the ones looked at
+    if (firstHit)
+        last = camera.lightCount > 0 ? LIGHT_CANDIDATES : 0;
+    else if (NextRandomFloat(rng) < environmentProbability)
+        chance = environmentProbability;
+    else
+    {
+        first = last = 1;
+        chance = 1.0f - environmentProbability;
+    }
+    const float lightCandidates = float(max(last, 1));
+
+    LightPick pick = (LightPick)0;
+    [loop]
+    for (int i = first; i <= last; i++)
+    {
+        LightSample light;
+        float samplePdf, misPdf;
+        const bool isEnvironment = i == 0;
+        if (isEnvironment)
+        {
+            light.L = SampleEnvironment(rng, samplePdf);
+            light.distance = RAY_MAX_DISTANCE;
+            light.radiance = EnvironmentRadiance(light.L) * occlusion;
+            light.isDelta = false;
+            misPdf = samplePdf * environmentProbability;
+        }
+        else
+        {
+            light = SampleLight(position, camera.lightCount, rng);
+            // Stop just short of the light's own surface
+            light.distance = light.distance * (1.0f - 1e-3f) - RAY_OFFSET;
+            samplePdf = light.valid ? light.pdf * lightCandidates : 0.0f;
+            misPdf = light.pdf * (1.0f - environmentProbability);
+        }
+        AddCandidate(pick, surface, geometricNormal, V, light.L, light.distance, light.radiance, samplePdf, misPdf,
+            light.isDelta, isEnvironment, rng);
+    }
+    return ShadePick(pick, position, geometricNormal, rng) / chance;
 }
 
 // The sun and lamps seen in a mirror-smooth surface. A mirror's reflection is only followed as a ray, and rays never
@@ -813,7 +856,12 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
             radiance += isIndirect ? ClampIndirect(contribution) : contribution;
         }
 
-        if (bounce >= clamp(int(camera.maxBounces), 1, MAX_BOUNCES) || segment == MAX_BOUNCES + MAX_DELTA_EVENTS)
+        // The last bounce ends the path. With a single one (the lightest presets, a hot laptop) the light falling
+        // on what it hit is still gathered: without it no light at all came back from lit ground and leaves, and
+        // whatever the sun did not reach was black.
+        const int maxBounces = clamp(int(camera.maxBounces), 1, MAX_BOUNCES);
+        const bool lastBounce = bounce >= maxBounces;
+        if ((lastBounce && maxBounces > 1) || segment == MAX_BOUNCES + MAX_DELTA_EVENTS)
             break;
 
         Surface surface = MakeSurface(hit, N, V);
@@ -822,7 +870,7 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
         const bool split0 = split != SPLIT_NONE && segment == 0;
         if (!(split0 && reflectionOnly))
         {
-            float3 direct = throughput * DirectLighting(surface, position, geometricNormal, V, hit.occlusion, rng);
+            float3 direct = throughput * DirectLighting(surface, position, geometricNormal, V, hit.occlusion, segment == 0, rng);
             radiance += isIndirect ? ClampIndirect(direct) : direct;
             // The sun and lamps in a mirror-smooth surface
             float3 mirrored = throughput * MirrorLightReflection(surface, position, geometricNormal, V, rng);
@@ -830,6 +878,9 @@ float3 TracePath(float3 origin, float3 direction, inout uint rng, HitPayload fir
             if (hit.lightIndex == WATER_LIGHT_INDEX && segment == 0)
                 radiance += ClampIndirect(throughput * WaterGlint(surface, position, geometricNormal, V, rng));
         }
+
+        if (lastBounce)
+            break;
 
         // --- Continue the path ---
         BsdfSample scatter = SampleBsdf(surface, V, rng, split0 ? split : SPLIT_NONE);

@@ -224,7 +224,17 @@ float3 Grade(float3 color)
 {
     float luma = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
     color = luma + constants.saturation * (color - luma);
-    color = (color - 0.5f) * constants.contrast + 0.5f;
+    if (constants.contrast > 1.0f)
+    {
+        // As steep about mid grey as asked, easing into black and white: a straight line cuts off both ends (at 1.3
+        // everything under 12 % was black, which turned shadows into holes)
+        color = saturate(color);
+        float3 low = 0.5f * pow(2.0f * color, constants.contrast);
+        float3 high = 1.0f - 0.5f * pow(2.0f * (1.0f - color), constants.contrast);
+        color = select(color < 0.5f, low, high);
+    }
+    else
+        color = (color - 0.5f) * constants.contrast + 0.5f;
     color += constants.brightness;
     return saturate(color);
 }
