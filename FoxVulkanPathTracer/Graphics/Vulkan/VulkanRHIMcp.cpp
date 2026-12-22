@@ -228,6 +228,7 @@ namespace Fox {
 					auto& graph = scene.GetSceneGraph();
 					json j = { { "id", IdOf(entity) }, { "name", graph.GetName(entity) } };
 					if (!graph.IsActive(entity)) j["active"] = false;
+					if (graph.IsHiddenInEditor(entity)) j["hidden"] = true;
 					if (graph.HasTransform(entity)) {
 						j["position"] = Vec(glm::vec3(graph.GetWorldMatrix(entity)[3]));
 					}
@@ -578,7 +579,7 @@ namespace Fox {
 						auto& scene = *raytracingScene;
 						auto& graph = scene.GetSceneGraph();
 						json j = { { "id", IdOf(e) }, { "name", graph.GetName(e) }, { "active", graph.IsActive(e) },
-							{ "active_in_hierarchy", graph.IsActiveInHierarchy(e) } };
+							{ "active_in_hierarchy", graph.IsActiveInGame(e) }, { "hidden", graph.IsHiddenInEditor(e) } };
 						const Entity parent = graph.GetParent(e);
 						j["parent"] = graph.IsValid(parent) ? json({ { "id", IdOf(parent) }, { "name", graph.GetName(parent) } }) : json(nullptr);
 						json children = json::array();
@@ -662,6 +663,7 @@ namespace Fox {
 				add("update_entity", "Update entity",
 					"Renames, turns on or off, re-parents and moves an entity. Only what is given changes.",
 					Schema({ { "entity", ENTITY_REF }, { "name", Prop("string", "New name") }, { "active", Prop("boolean", "On or off (off: hidden, no physics, no scripts)") },
+						{ "hidden", Prop("boolean", "Hidden while editing only, with everything under it, e.g. a UI in the way of the view (the eye in the Hierarchy). Not saved; the game shows it") },
 						{ "parent", { { "type", { "integer", "string", "null" } }, { "description", "New parent (id or name); null: a root" } } },
 						{ "position", Vec3Prop("Position (metres)") }, { "rotation", Vec3Prop("Euler angles, degrees") }, { "scale", Vec3Prop("Scale") },
 						{ "local", Prop("boolean", "position, rotation and scale are relative to the parent (default false: world)") } }, { "entity" }),
@@ -674,6 +676,7 @@ namespace Fox {
 							graph.SetActive(e, args["active"].get<bool>());
 							raytracingScene->MarkStructureChanged();
 						}
+						if (args.contains("hidden") && args["hidden"].is_boolean()) graph.SetHiddenInEditor(e, args["hidden"].get<bool>());
 						if (args.contains("parent")) {
 							Entity parent;
 							if (!args["parent"].is_null() && !(args["parent"].is_string() && args["parent"].get<std::string>().empty())) {

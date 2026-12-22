@@ -235,11 +235,35 @@ namespace Fox {
 				return false;
 			}
 			for (Entity e = entity; IsValid(e); e = GetParent(e)) {
+				const NameComponent* name = registry.TryGet<NameComponent>(e);
+				if (!name || !name->active || (editorHiding && name->hiddenInEditor)) {
+					return false;
+				}
+			}
+			return true;
+		}
+
+		bool SceneGraph::IsActiveInGame(Entity entity) const {
+			if (!IsValid(entity)) {
+				return false;
+			}
+			for (Entity e = entity; IsValid(e); e = GetParent(e)) {
 				if (!IsActive(e)) {
 					return false;
 				}
 			}
 			return true;
+		}
+
+		bool SceneGraph::IsHiddenInEditor(Entity entity) const {
+			const NameComponent* name = registry.TryGet<NameComponent>(entity);
+			return name && name->hiddenInEditor;
+		}
+
+		void SceneGraph::SetHiddenInEditor(Entity entity, bool hidden) {
+			if (NameComponent* component = registry.TryGet<NameComponent>(entity)) {
+				component->hiddenInEditor = hidden;
+			}
 		}
 
 		// --- Transforms ---

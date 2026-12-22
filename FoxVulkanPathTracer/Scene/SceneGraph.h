@@ -72,8 +72,16 @@ namespace Fox {
 			void SetName(Entity entity, const std::string& name);
 			bool IsActive(Entity entity) const;
 			void SetActive(Entity entity, bool active);
-			// Active, and so is every entity above it
+			// Active, and so is every entity above it (and, while editing, none of them is hidden in the editor)
 			bool IsActiveInHierarchy(Entity entity) const;
+			// The same, whatever is hidden in the editor
+			bool IsActiveInGame(Entity entity) const;
+
+			// Hidden while editing only (NameComponent::hiddenInEditor)
+			bool IsHiddenInEditor(Entity entity) const;
+			void SetHiddenInEditor(Entity entity, bool hidden);
+			// Whether what is hidden in the editor is hidden now: off while the scene plays
+			void ApplyEditorHiding(bool apply) { editorHiding = apply; }
 
 			// --- Transforms ---
 
@@ -97,6 +105,7 @@ namespace Fox {
 
 			Fox::ECS::Registry registry;
 			std::vector<Entity> roots;
+			bool editorHiding = true;
 		};
 	}
 }

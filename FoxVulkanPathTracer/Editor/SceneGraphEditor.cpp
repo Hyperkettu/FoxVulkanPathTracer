@@ -618,6 +618,43 @@ namespace Fox {
 
 			const char* ENTITY_PAYLOAD = "FOX_ENTITY";
 
+			// An eye (crossed out: hidden) in the middle of a box
+			void DrawEye(ImDrawList* draw, const ImVec2& low, const ImVec2& high, bool shut, ImU32 color) {
+				const ImVec2 c((low.x + high.x) * 0.5f, (low.y + high.y) * 0.5f);
+				const float w = std::min(high.x - low.x, high.y - low.y) * 0.42f, h = w * 0.95f;
+				const float line = std::max(1.0f, w * 0.16f);
+				draw->AddBezierQuadratic(ImVec2(c.x - w, c.y), ImVec2(c.x, c.y - h * 1.25f), ImVec2(c.x + w, c.y), color, line);
+				draw->AddBezierQuadratic(ImVec2(c.x - w, c.y), ImVec2(c.x, c.y + h * 1.25f), ImVec2(c.x + w, c.y), color, line);
+				draw->AddCircleFilled(c, w * 0.3f, color);
+				if (shut) {
+					draw->AddLine(ImVec2(c.x - w * 0.85f, c.y + h * 0.85f), ImVec2(c.x + w * 0.85f, c.y - h * 0.85f), color, line * 1.4f);
+				}
+			}
+
+			float EyeWidth() { return std::floor(ImGui::GetTextLineHeight() * 1.3f); }
+
+			// The screen's UI: its topmost elements (each with the elements under it). Not the UI on canvases in the world
+			std::vector<Fox::ECS::Entity> ScreenUI(const Fox::Scene::SceneGraph& graph) {
+				const auto& registry = graph.GetRegistry();
+				auto isElement = [&](Fox::ECS::Entity e) {
+					const TextComponent* text = registry.TryGet<TextComponent>(e);
+					return registry.Has<SpriteComponent>(e)
+						|| (text && text->space == TextComponent::Space::Screen && text->style == TextComponent::Style::Flat);
+				};
+				std::vector<Fox::ECS::Entity> found;
+				auto consider = [&](Fox::ECS::Entity e) {
+					for (Fox::ECS::Entity up = graph.GetParent(e); graph.IsValid(up); up = graph.GetParent(up)) {
+						if (isElement(up) || registry.Has<Fox::Scene::UICanvasComponent>(up)) return;
+					}
+					found.push_back(e);
+				};
+				registry.Each<SpriteComponent>([&](Fox::ECS::Entity e, const SpriteComponent&) { consider(e); });
+				registry.Each<TextComponent>([&](Fox::ECS::Entity e, const TextComponent&) {
+					if (isElement(e) && !registry.Has<SpriteComponent>(e)) consider(e);
+				});
+				return found;
+			}
+
 			bool SameRotation(const glm::quat& a, const glm::quat& b) {
 				return std::abs(glm::dot(a, b)) > 1.0f - 1e-6f;
 			}
@@ -4118,12 +4155,41 @@ namespace Fox {
 			ImGui::SameLine();
 			ImGui::TextDisabled("%zu entities", graph.GetEntityCount());
 
+			// What is in the way of the view, out of it for now: the whole UI at once, or anything by its eye
+			const std::vector<Entity> ui = ScreenUI(graph);
+			size_t hiddenCount = 0;
+			graph.GetRegistry().Each<Fox::Scene::NameComponent>([&](Entity, const Fox::Scene::NameComponent& name) { hiddenCount += name.hiddenInEditor ? 1 : 0; });
+			ImGui::BeginDisabled(scene.IsPhysicsPlaying());
+			if (!ui.empty()) {
+				const bool shown = std::any_of(ui.begin(), ui.end(), [&](Entity e) { return !graph.IsHiddenInEditor(e); });
+				if (ImGui::Button(shown ? "Hide UI###ui" : "Show UI###ui")) {
+					for (Entity e : ui) {
+						graph.SetHiddenInEditor(e, shown);
+					}
+				}
+				ImGui::SetItemTooltip("%s", shown ? "Takes the screen's UI out of the view while you edit. The game shows it, and it is not saved" : "The screen's UI back in the view");
+			}
+			if (hiddenCount > 0) {
+				if (!ui.empty()) {
+					ImGui::SameLine();
+				}
+				if (ImGui::Button(("Show All (" + std::to_string(hiddenCount) + " hidden)###all").c_str())) {
+					graph.GetRegistry().Each<Fox::Scene::NameComponent>([](Entity, Fox::Scene::NameComponent& name) { name.hiddenInEditor = false; });
+				}
+				ImGui::SetItemTooltip("Shows everything hidden with the eyes below");
+			}
+			ImGui::EndDisabled();
+
 			ImGui::Separator();
 			ImGui::BeginChild("##tree", ImVec2(0.0f, 0.0f));
+			eyeLeft = ImGui::GetCursorScreenPos().x;
+			ImGui::Indent(EyeWidth()); // The eyes' column
 			const std::vector<Entity> roots = graph.GetRoots(); // A copy: nothing changes while drawing, but to be safe
 			for (Entity root : roots) {
 				DrawNode(scene, gizmo, root);
 			}
+
+			ImGui::Unindent(EyeWidth());
 
 			// The empty space below: drop here to make a root, click to deselect, right-click to create
 			const float rest = std::max(ImGui::GetContentRegionAvail().y, ImGui::GetFrameHeight());
@@ -4205,6 +4271,7 @@ namespace Fox {
 			if (colored) {
 				ImGui::PopStyleColor();
 			}
+			const float rowTop = ImGui::GetItemRectMin().y, rowBottom = ImGui::GetItemRectMax().y;
 
 			if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen()) {
 				gizmo.Select(entity);
@@ -4294,6 +4361,11 @@ namespace Fox {
 				if (ImGui::MenuItem("Active", nullptr, &active)) {
 					graph.SetActive(entity, active);
 				}
+				bool hide = graph.IsHiddenInEditor(entity);
+				if (ImGui::MenuItem("Hide in Editor", nullptr, &hide, !scene.IsPhysicsPlaying())) {
+					graph.SetHiddenInEditor(entity, hide);
+				}
+				ImGui::SetItemTooltip("Out of the view while you edit, with everything under it. The game shows it, and it is not saved");
 				ImGui::Separator();
 				// Prefabs
 				const Entity owner = scene.PrefabRootOf(entity);
@@ -4369,6 +4441,32 @@ namespace Fox {
 			if (const NavAgentComponent* nav = graph.GetRegistry().TryGet<NavAgentComponent>(entity)) {
 				ImGui::SameLine();
 				ImGui::TextDisabled("Agent%s", nav->enabled ? "" : " (off)");
+			}
+
+			// The eye at the start of its row: hides it and everything under it while editing, or shows it again
+			{
+				const ImVec2 after = ImGui::GetCursorScreenPos();
+				const ImVec2 low(eyeLeft, rowTop), high(eyeLeft + EyeWidth(), rowBottom);
+				const bool hidden = graph.IsHiddenInEditor(entity), playing = scene.IsPhysicsPlaying();
+				bool above = false; // Hidden with something above it
+				for (Entity up = graph.GetParent(entity); graph.IsValid(up) && !above; up = graph.GetParent(up)) {
+					above = graph.IsHiddenInEditor(up);
+				}
+				ImGui::SetCursorScreenPos(low);
+				ImGui::BeginDisabled(playing);
+				if (ImGui::InvisibleButton("##eye", ImVec2(high.x - low.x, std::max(high.y - low.y, 1.0f)))) {
+					graph.SetHiddenInEditor(entity, !hidden);
+				}
+				ImGui::EndDisabled();
+				const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
+				if (hovered) {
+					ImGui::SetTooltip("%s", playing ? "The game shows everything: hide things while it is stopped"
+						: hidden ? "Hidden while you edit: click to show it"
+						: above ? "Hidden with what it is under" : "Click to hide it while you edit (the game shows it, and it is not saved)");
+				}
+				const float alpha = playing ? 0.15f : hidden ? 0.95f : hovered ? 0.8f : above ? 0.35f : 0.25f;
+				DrawEye(ImGui::GetWindowDrawList(), low, high, hidden || above, ImGui::GetColorU32(ImGuiCol_Text, alpha));
+				ImGui::SetCursorScreenPos(after);
 			}
 
 			if (open && !leaf) {

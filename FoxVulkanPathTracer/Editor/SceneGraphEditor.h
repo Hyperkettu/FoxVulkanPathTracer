@@ -74,6 +74,7 @@ namespace Fox {
 			Entity focusRequest;
 			Entity toDelete;
 			Entity toDuplicate;
+			float eyeLeft = 0.0f;   // Where the Hierarchy's column of eyes starts (screen)
 			bool create = false;
 			Entity createUnder; // Null: a root
 

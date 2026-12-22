@@ -68,6 +68,9 @@ namespace Fox {
 		struct NameComponent {
 			std::string name;
 			bool active = true;
+			// Hidden with everything under it while editing (the eye in the Hierarchy), to see what is behind it. The game
+			// shows it, and it is not saved
+			bool hiddenInEditor = false;
 		};
 
 		// The scene graph: the entity's parent and its children in order

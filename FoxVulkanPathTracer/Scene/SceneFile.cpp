@@ -1691,6 +1691,11 @@ namespace Fox {
 				});
 				snapshot->environment = environment;
 				snapshot->order = graph.DepthFirst();
+				for (size_t i = 0; i < snapshot->order.size(); i++) {
+					if (graph.IsHiddenInEditor(snapshot->order[i])) {
+						snapshot->hidden.emplace_back(i, graph.GetName(snapshot->order[i]));
+					}
+				}
 				snapshot->rebuilds = rebuildCount;
 
 				// The quick way back: values onto the same entities and components
@@ -1890,6 +1895,13 @@ namespace Fox {
 					treeAssets = nullptr;
 					std::cout << "Play: could not restore the scene (" << e.what() << "): it stays as it is\n";
 					return;
+				}
+				// What was hidden in the editor still is (not in the JSON: it is not saved)
+				const std::vector<Entity> restoredOrder = restored.DepthFirst();
+				for (const auto& [index, name] : snapshot.hidden) {
+					if (index < restoredOrder.size() && restored.GetName(restoredOrder[index]) == name) {
+						restored.SetHiddenInEditor(restoredOrder[index], true);
+					}
 				}
 				vkDeviceWaitIdle(device); // The last frame may still use what goes with the entities (water)
 				graph = std::move(restored);

@@ -1011,6 +1011,7 @@ namespace Fox {
                     std::vector<std::shared_ptr<Tree>> trees;   // The trees they refer to, by asset id
                     Environment environment;
                     std::vector<Entity> order;                  // Every entity, depth first
+                    std::vector<std::pair<size_t, std::string>> hidden; // Hidden in the editor: where in order, and its name
                     size_t rebuilds = 0;
                     // The game went to another scene: what else of this one has to come back
                     bool switched = false;

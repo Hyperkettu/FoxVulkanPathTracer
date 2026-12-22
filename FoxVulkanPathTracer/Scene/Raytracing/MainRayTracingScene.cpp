@@ -3789,6 +3789,7 @@ namespace Fox {
 				destructionBodies.clear();
 				breakEvents.clear();
 				playSnapshot.clear();
+				graph.ApplyEditorHiding(false); // The game has everything in it
 				graph.UpdateTransforms();
 
 				// The ground: the terrain as a height field, or the ground plane
@@ -3855,6 +3856,7 @@ namespace Fox {
 					return;
 				}
 				physicsPlaying = false;
+				graph.ApplyEditorHiding(true);
 				for (const auto& [entity, transform] : playSnapshot) {
 					if (graph.IsValid(entity) && graph.HasTransform(entity)) {
 						graph.SetLocalTransform(entity, transform);

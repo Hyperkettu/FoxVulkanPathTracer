@@ -243,7 +243,7 @@ namespace Fox {
 				std::vector<glm::vec3> placed; // A model's vertices in the world
 				size_t obstacles = 0, triangles = 0;
 				registry.Each<MeshComponent>([&](Entity entity, MeshComponent& mesh) {
-					if (!mesh.enabled || entity == agent || graph.IsAncestorOf(agent, entity) || !graph.IsActiveInHierarchy(entity) || IsNavAgentPart(entity) || WalksThroughFoliage(entity)) {
+					if (!mesh.enabled || entity == agent || graph.IsAncestorOf(agent, entity) || !graph.IsActiveInGame(entity) || IsNavAgentPart(entity) || WalksThroughFoliage(entity)) {
 						return;
 					}
 					const glm::mat4 world = graph.GetWorldMatrix(entity);
@@ -377,7 +377,7 @@ namespace Fox {
 
 				// Water deeper than it wades through
 				registry.Each<Fox::Scene::WaterComponent>([&](Entity entity, Fox::Scene::WaterComponent& water) {
-					if (!water.enabled || !graph.IsActiveInHierarchy(entity)) {
+					if (!water.enabled || !graph.IsActiveInGame(entity)) {
 						return;
 					}
 					const glm::vec3 centre(graph.GetWorldMatrix(entity)[3]);
@@ -581,7 +581,7 @@ namespace Fox {
 				Entity best;
 				int bestPriority = INT32_MIN;
 				graph.GetRegistry().Each<Fox::Scene::CameraComponent>([&](Entity entity, const Fox::Scene::CameraComponent& camera) {
-					if (camera.enabled && graph.IsActiveInHierarchy(entity) && camera.priority > bestPriority) {
+					if (camera.enabled && graph.IsActiveInGame(entity) && camera.priority > bestPriority) {
 						best = entity;
 						bestPriority = camera.priority;
 					}
