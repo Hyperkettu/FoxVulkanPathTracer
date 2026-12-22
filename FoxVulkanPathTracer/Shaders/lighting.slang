@@ -250,8 +250,8 @@ bool AnalyticLightAlongRay(Light light, float3 position, float3 D, out float3 ra
     return false;
 }
 
-// Picks one light, in proportion to its chance (power for the area lights), and a point on it
-LightSample SampleLight(float3 position, uint lightCount, inout uint rng)
+// Picks one light by u (0..1), in proportion to its chance (RayTracingScene::BuildLightSelection), and a point on it
+LightSample SampleLight(float3 position, uint lightCount, float u, inout uint rng)
 {
     LightSample result;
     result.L = float3(0.0f);
@@ -264,7 +264,7 @@ LightSample SampleLight(float3 position, uint lightCount, inout uint rng)
     if (lightCount == 0)
         return result;
 
-    uint index = PickLight(lightCount, NextRandomFloat(rng));
+    uint index = PickLight(lightCount, u);
     Light light = gAllLights[index];
     if (light.selection <= 0.0f)
         return result; // Every light is off

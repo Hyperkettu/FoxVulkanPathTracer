@@ -130,8 +130,9 @@ static const int MAX_VOLUME_BOUNCES = 4;
 
 // See EnvironmentSelectionProbability()
 static const float ENVIRONMENT_LIGHT_PROBABILITY = 0.5f;
-// Lights looked at for the first hit's shadow ray
-static const int LIGHT_CANDIDATES = 4;
+// Lights looked at for the first hit's shadow ray. The sun has a third of the chances (BuildLightSelection) and the
+// candidates are spread evenly over them, so at 6 every pixel looks at the sun in every frame, however many lamps.
+static const int LIGHT_CANDIDATES = 6;
 
 // Rougher surfaces do not trace a ray for the specular hit distance (see FindPrimarySurface)
 static const float SPECULAR_DISTANCE_MAX_ROUGHNESS = 0.5f;
@@ -593,7 +594,9 @@ float3 DirectLighting(Surface surface, float3 position, float3 geometricNormal, 
         }
         else
         {
-            light = SampleLight(position, camera.lightCount, rng);
+            // Each candidate from its own part of the lights' chances
+            const float u = (float(i - 1) + NextRandomFloat(rng)) / lightCandidates;
+            light = SampleLight(position, camera.lightCount, u, rng);
             // Stop just short of the light's own surface
             light.distance = light.distance * (1.0f - 1e-3f) - RAY_OFFSET;
             samplePdf = light.valid ? light.pdf * lightCandidates : 0.0f;
@@ -643,7 +646,7 @@ float3 WaterGlint(Surface surface, float3 position, float3 geometricNormal, floa
 {
     if (camera.lightCount == 0 || !surface.entering || surface.transmission <= 0.0f)
         return float3(0.0f);
-    LightSample light = SampleLight(position, camera.lightCount, rng);
+    LightSample light = SampleLight(position, camera.lightCount, NextRandomFloat(rng), rng);
     if (!light.valid || !light.isDelta || dot(geometricNormal, light.L) <= 0.0f)
         return float3(0.0f);
     float NdotL = dot(surface.N, light.L);
@@ -687,7 +690,7 @@ float3 DirectLightingInMedium(float3 position, float3 travel, float g, bool inCl
     }
     else
     {
-        LightSample light = SampleLight(position, camera.lightCount, rng);
+        LightSample light = SampleLight(position, camera.lightCount, NextRandomFloat(rng), rng);
         if (!light.valid)
             return float3(0.0f);
         L = light.L;

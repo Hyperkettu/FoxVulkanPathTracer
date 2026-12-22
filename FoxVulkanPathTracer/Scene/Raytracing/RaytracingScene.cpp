@@ -928,20 +928,25 @@ namespace Fox {
                 auto isArea = [](const Fox::Graphics::Vulkan::Light& light) {
                     return light.type == static_cast<int>(LightType::QuadAreaLight) || light.type == static_cast<int>(LightType::EmissiveTriangle);
                 };
+                // The sun has a share of its own. As one light among a hundred lamps it was looked at in a few percent of
+                // the pixels each frame, and the denoiser made shapeless blobs of its shadows
+                auto isSun = [](const Fox::Graphics::Vulkan::Light& light) { return light.type == static_cast<int>(LightType::Directional); };
                 std::vector<double> weights(lightCount, 0.0);
-                double analytic = 0.0, area = 0.0;
+                double sun = 0.0, analytic = 0.0, area = 0.0;
                 for (uint32_t i = 0; i < lightCount; i++) {
                     const auto& light = lights[i];
                     weights[i] = SelectionWeight(light);
-                    (isArea(light) ? area : analytic) += weights[i];
+                    (isSun(light) ? sun : isArea(light) ? area : analytic) += weights[i];
                 }
-                const double areaShare = area > 0.0 ? (analytic > 0.0 ? 0.5 : 1.0) : 0.0;
+                const double sunShare = sun > 0.0 ? (analytic + area > 0.0 ? 1.0 / 3.0 : 1.0) : 0.0;
+                const double areaShare = (1.0 - sunShare) * (area > 0.0 ? (analytic > 0.0 ? 0.5 : 1.0) : 0.0);
+                const double analyticShare = 1.0 - sunShare - areaShare;
                 double sum = 0.0;
                 uint32_t last = 0;
                 for (uint32_t i = 0; i < lightCount; i++) {
                     auto& light = lights[i];
-                    const double pool = isArea(light) ? area : analytic;
-                    const double share = isArea(light) ? areaShare : 1.0 - areaShare;
+                    const double pool = isSun(light) ? sun : isArea(light) ? area : analytic;
+                    const double share = isSun(light) ? sunShare : isArea(light) ? areaShare : analyticShare;
                     const double selection = pool > 0.0 ? share * weights[i] / pool : 0.0;
                     sum += selection;
                     light.selection = static_cast<float>(selection);
