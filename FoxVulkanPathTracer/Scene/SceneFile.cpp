@@ -767,6 +767,7 @@ namespace Fox {
 						{ "inflowRise", water.inflowRise }, { "outflowDrop", water.outflowDrop }, { "flowRadius", water.flowRadius },
 						{ "foam", water.foam }, { "foamLifetime", water.foamLifetime }, { "spray", water.spray },
 						{ "dropletSize", water.dropletSize }, { "sprayDroplets", water.sprayDroplets },
+						{ "alwaysUpdate", water.alwaysUpdate },
 					};
 				}
 
@@ -800,6 +801,7 @@ namespace Fox {
 					water.spray = j.value("spray", water.spray);
 					water.dropletSize = j.value("dropletSize", water.dropletSize);
 					water.sprayDroplets = j.value("sprayDroplets", water.sprayDroplets);
+					water.alwaysUpdate = j.value("alwaysUpdate", water.alwaysUpdate);
 					return water;
 				}
 

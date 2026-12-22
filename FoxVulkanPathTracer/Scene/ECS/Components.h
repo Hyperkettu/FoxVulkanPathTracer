@@ -510,11 +510,19 @@ namespace Fox {
 			float dropletSize = 0.01f; // Metres (radius)
 			uint32_t sprayDroplets = 16384; // Room for droplets in flight (0: no spray)
 
+			// Out of the camera's sight it is updated less, and far away not at all, unless this is on
+			bool alwaysUpdate = false;
+
 			// Set by the scene
 			bool placed = false;
 			size_t surface = 0;
 			size_t spraySurface = 0;
 			bool hasSpray = false;
+			enum class Pace { Full, Slow, Paused };
+			Pace pace = Pace::Full;    // How often it is updated now
+			uint32_t skippedFrames = 0; // Since its last update
+			float skippedTime = 0.0f;
+			float floatingFor = 0.0f;  // Seconds it is still kept moving for what floated in it
 			uint32_t sprayQuietFrames = 0; // Frames the spray had no droplet flying (its structure is left as it is)
 			std::shared_ptr<WaterSimulation> simulation;
 			glm::mat4 placedMatrix{ 1.0f };

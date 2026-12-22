@@ -991,6 +991,14 @@ waves would be averaged away. The surface keeps where it was a frame ago, for mo
 | Flows, Inflow, Outflow, Rise, Drop, End radius | A current from the inflow to the outflow, driven by the fall between them |
 | Foam, Foam lifetime | How much foam breaking water makes; seconds for it to fade to a third |
 | Spray, Droplet size, Droplets in flight | How many droplets are thrown up, their radius, and room for them at once (0: none) |
+| Always update | Off: water out of sight is updated less (below) |
+
+**Out of sight** water costs less: when no wet part of it is in the camera's view and none is within 12 m, it moves in
+every fourth frame only (and slower), and over 60 m away, or taken out by the culling grid, it is paused, with its
+acceleration structure left as it is. It goes on in the very frame the camera turns to it. Water something floats in
+always moves, and so does water just placed (10 s, a river 30 s), so it has settled when it is first seen. It saves
+0.2 ms (alpine_valley) to 0.6 ms (enchanted_forest) of GPU time a frame on an RTX 3070 Laptop.
+**Always update** turns this off for one water, for example one a distant mirror shows.
 
 **Foam** is a field on the grid, made where the water breaks or churns: steep wave faces (about to break), converging
 flow (wave fronts, bores), water running against the shore, fast turbulent water, drops and splashes, and spray falling

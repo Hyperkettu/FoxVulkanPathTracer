@@ -70,6 +70,7 @@ namespace Fox {
 				initialVolume += d;
 			}
 			initialVolume *= static_cast<double>(grid.cellSize) * grid.cellSize;
+			FindWetParts(initialDepth);
 
 			bed = MakeBuffer(sizeof(float) * cells, bedHeights.data());
 			for (int s = 0; s < 2; s++) {
@@ -165,6 +166,31 @@ namespace Fox {
 				0, 1, &barrier, 0, nullptr, 0, nullptr);
 		}
 
+		void WaterSimulation::FindWetParts(const std::vector<float>& depths) {
+			constexpr uint32_t PART = 16; // Cells a side
+			wetParts.clear();
+			for (uint32_t z0 = 0; z0 < grid.depth; z0 += PART) {
+				for (uint32_t x0 = 0; x0 < grid.width; x0 += PART) {
+					const uint32_t x1 = std::min(x0 + PART, grid.width), z1 = std::min(z0 + PART, grid.depth);
+					float low = std::numeric_limits<float>::max(), high = -std::numeric_limits<float>::max();
+					for (uint32_t z = z0; z < z1; z++) {
+						for (uint32_t x = x0; x < x1; x++) {
+							const size_t c = static_cast<size_t>(z) * grid.width + x;
+							if (depths[c] > 1e-3f) {
+								low = std::min(low, bedHeights[c] + depths[c]);
+								high = std::max(high, bedHeights[c] + depths[c]);
+							}
+						}
+					}
+					if (low <= high) {
+						const glm::vec3 corner(grid.origin.x, 0.0f, grid.origin.z);
+						wetParts.push_back({ corner + glm::vec3(x0 * grid.cellSize, low - 0.5f, z0 * grid.cellSize),
+							corner + glm::vec3(x1 * grid.cellSize, high + 1.0f, z1 * grid.cellSize) });
+					}
+				}
+			}
+		}
+
 		void WaterSimulation::TakeReadback(uint32_t slot, uint32_t substeps, float dt) {
 			if (!readbackWritten[slot]) {
 				return;
@@ -194,7 +220,11 @@ namespace Fox {
 				}
 				volume *= static_cast<double>(grid.cellSize) * grid.cellSize;
 				const float wetArea = wet * grid.cellSize * grid.cellSize;
-				correction = wetArea > 0.0f ? static_cast<float>((initialVolume - volume) / wetArea) : 0.0f;
+				// Over as much time as passed since the last check, so it is not put back twice over in slow frames
+				const float interval = std::max(time - lastVolumeTime, 0.5f);
+				lastVolumeTime = time;
+				correction = wetArea > 0.0f ? static_cast<float>((initialVolume - volume) / wetArea) / interval : 0.0f;
+				FindWetParts(cpuDepth);
 				if (flowing) {
 					// Water comes and goes: the volume is what the current makes it (kept from here when it stops)
 					initialVolume = volume;

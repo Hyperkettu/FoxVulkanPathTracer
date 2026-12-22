@@ -88,6 +88,16 @@ namespace Fox {
 			bool SampleSurface(float worldX, float worldZ, float& height, glm::vec3& normal, glm::vec2& velocity) const;
 
 			const Grid& GetGrid() const { return grid; }
+			// World space boxes around the parts of the grid that hold water, with room for its waves: what a view that
+			// shows the water overlaps (a river's grid is mostly dry land). Brought up to date every second or so
+			struct Box {
+				glm::vec3 low, high;
+			};
+			const std::vector<Box>& WetParts() const { return wetParts; }
+			float SimulatedTime() const { return time; } // Seconds since it was placed
+			// Something floats in it: it is kept moving, seen or not
+			void NoteFloating() { floating = true; }
+			bool TakeFloating() { const bool was = floating; floating = false; return was; }
 			uint32_t LastSubsteps() const { return lastSubsteps; }
 			// Spray droplets flying a few frames ago (read back), or ~0u before the first readback
 			uint32_t FlyingDroplets() const { return flyingDroplets; }
@@ -132,6 +142,10 @@ namespace Fox {
 			uint32_t frame = 0;
 			double initialVolume = 0.0;
 			float correction = 0.0f; // Metres per second added to every wet cell
+			float lastVolumeTime = 0.0f; // Simulated time of the last volume check
+			std::vector<Box> wetParts;
+			void FindWetParts(const std::vector<float>& depths);
+			bool floating = false;
 			bool flowing = false;    // A current runs through it: water comes and goes, the volume is not kept
 			uint32_t flyingDroplets = ~0u;
 		};

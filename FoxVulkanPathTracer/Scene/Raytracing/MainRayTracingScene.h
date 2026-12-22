@@ -735,6 +735,8 @@ namespace Fox {
                 void SyncMeshes();
                 // Water: drops (rain and wind gusts) and a rebuild once moved water has come to rest
                 void UpdateWater(float dt);
+                // How often it needs its update: whether this frame's camera sees it, and how far away it is
+                Fox::Scene::WaterComponent::Pace WaterPace(Fox::Scene::WaterComponent& water) const;
                 // Clutter (ClutterComponent): scattered with the rebuild; turned, swayed and followed every frame
                 void PlaceClutter(const std::vector<Entity>& entities, std::string& problems);
                 void UpdateClutter(float dt);

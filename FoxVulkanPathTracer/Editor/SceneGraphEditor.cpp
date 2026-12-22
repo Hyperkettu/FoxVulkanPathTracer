@@ -1099,6 +1099,12 @@ namespace Fox {
 					scene.MarkStructureChanged();
 				}
 
+				ImGui::SeparatorText("Performance");
+				ImGui::Checkbox("Always update", &water.alwaysUpdate);
+				ImGui::SetItemTooltip("Off: out of the camera's sight it moves in every fourth frame, and stands still over 60 m away.\nWater something floats in always moves");
+				ImGui::TextDisabled("Now: %s", water.pace == WaterComponent::Pace::Full ? "every frame" : water.pace == WaterComponent::Pace::Slow
+					? "out of sight, every fourth frame" : "out of sight and far away, paused");
+
 				if (water.placed && water.simulation) {
 					ImGui::TextDisabled("Simulated in %u steps a frame", water.simulation->LastSubsteps());
 				}

@@ -3525,6 +3525,10 @@ namespace Fox {
 						moved = true;
 					}
 
+					if (water.pace == Fox::Scene::WaterComponent::Pace::Paused) {
+						return; // Drops would pile up, and all fall when it is next seen
+					}
+
 					// Rain, and the gusts of the wind (cat's paws): little dips that the water spreads as waves. Their
 					// number follows a Poisson process over the water's area.
 					const auto& grid = water.simulation->GetGrid();
@@ -3558,11 +3562,72 @@ namespace Fox {
 				}
 			}
 
+			Fox::Scene::WaterComponent::Pace MainRayTracingScene::WaterPace(Fox::Scene::WaterComponent& water) const {
+				using Pace = Fox::Scene::WaterComponent::Pace;
+				constexpr float NEAR_DISTANCE = 12.0f;  // Metres: near enough for mirrors, windows and its own spray to show it
+				constexpr float PAUSE_DISTANCE = 60.0f; // Beyond this not even a reflection shows that it stands still
+				const auto& simulation = *water.simulation;
+				// Just placed, it settles (a river gets going) before anyone comes to see it
+				if (water.alwaysUpdate || water.floatingFor > 0.0f || simulation.SimulatedTime() < (water.current ? 30.0f : 10.0f)) {
+					return Pace::Full;
+				}
+				if (IsObjectCulled(GetSurfaceObject(water.surface))) {
+					return Pace::Paused; // The culling grid took it out: no ray meets it
+				}
+
+				// The view's sides, a little wider than it is (a fast turn, a sway of the camera)
+				const glm::vec3 forward = viewCamera.forward;
+				const glm::vec3 right = glm::normalize(glm::cross(forward, viewCamera.up));
+				const glm::vec3 up = glm::cross(right, forward);
+				const float tanY = 1.15f * std::tan(viewCamera.fovY * 0.5f), tanX = tanY * viewCamera.aspect;
+				const glm::vec3 sides[5] = { forward, glm::normalize(forward * tanX + right), glm::normalize(forward * tanX - right),
+					glm::normalize(forward * tanY + up), glm::normalize(forward * tanY - up) };
+				float nearest = std::numeric_limits<float>::max();
+				for (const auto& part : simulation.WetParts()) {
+					const glm::vec3 centre = (part.low + part.high) * 0.5f - viewCamera.position, half = (part.high - part.low) * 0.5f;
+					bool seen = true;
+					for (const glm::vec3& side : sides) {
+						if (glm::dot(side, centre) + glm::dot(glm::abs(side), half) < -1.0f) {
+							seen = false;
+							break;
+						}
+					}
+					if (seen) {
+						return Pace::Full;
+					}
+					nearest = std::min(nearest, glm::length(glm::max(glm::abs(centre) - half, glm::vec3(0.0f))));
+				}
+				return nearest < NEAR_DISTANCE ? Pace::Full : nearest < PAUSE_DISTANCE ? Pace::Slow : Pace::Paused;
+			}
+
 			void MainRayTracingScene::RecordSimulations(VkCommandBuffer cmd, uint32_t frameSlot) {
 				graph.GetRegistry().Each<Fox::Scene::WaterComponent>([&](Entity, Fox::Scene::WaterComponent& water) {
 					if (!water.placed || !water.simulation) {
 						return;
 					}
+					// Out of sight it is left as it is, or updated in every fourth frame: its surface keeps its structure
+					using Pace = Fox::Scene::WaterComponent::Pace;
+					water.floatingFor = water.simulation->TakeFloating() ? 0.5f : std::max(water.floatingFor - frameTime, 0.0f);
+					const Pace pace = WaterPace(water);
+					if (pace != water.pace) {
+						static const bool debug = SDL_getenv("FOX_WATER_DEBUG") != nullptr;
+						if (debug) {
+							std::cout << "Water " << water.surface << ": " << (pace == Pace::Full ? "every frame" : pace == Pace::Slow ? "every fourth frame" : "paused") << std::endl;
+						}
+						water.pace = pace;
+					}
+					if (pace == Pace::Paused) {
+						water.skippedTime = 0.0f;
+						return;
+					}
+					water.skippedTime += frameTime;
+					if (pace == Pace::Slow && ++water.skippedFrames < 4) {
+						return;
+					}
+					const float step = water.skippedTime; // (At most a twentieth of a second is simulated: slower, where no one looks)
+					water.skippedFrames = 0;
+					water.skippedTime = 0.0f;
+
 					// Wind stress over the water's density: (air density / water density) * drag coefficient * speed^2
 					const float stress = (1.2f / 1000.0f) * 1.3e-3f * water.windSpeed * water.windSpeed;
 					const float angle = glm::radians(water.windDirection);
@@ -3588,7 +3653,7 @@ namespace Fox {
 						parameters.outflowLevel = center.y - water.outflowDrop;
 						parameters.flowRadius = std::max(water.flowRadius, water.simulation->GetGrid().cellSize);
 					}
-					water.simulation->Record(cmd, frameTime, parameters, frameSlot);
+					water.simulation->Record(cmd, step, parameters, frameSlot);
 					MarkSurfaceDeformed(water.surface);
 					if (water.hasSpray) {
 						// Droplets fly far: built anew every frame while any fly. The count read back is a few frames old,
@@ -3971,6 +4036,7 @@ namespace Fox {
 							Fox::Scene::WaterSimulation* water = nullptr;
 							physics->GetTransform(playing.body, position, rotation);
 							if (sampleWater(position, point, normal, flow, water)) {
+								water->NoteFloating();
 								physics->ApplyBuoyancy(playing.body, point, normal, playing.buoyancy, playing.waterDrag, 0.4f * playing.waterDrag, flow, step);
 							}
 						}
@@ -4010,6 +4076,7 @@ namespace Fox {
 					const float submerged = over ? physics->SubmergedFraction(playing.body, point, normal) : 0.0f;
 					const bool inWater = submerged > 0.0f;
 					if (inWater) {
+						water->NoteFloating();
 						const glm::vec3 velocity = physics->GetLinearVelocity(playing.body);
 						const auto& grid = water->GetGrid();
 						const float x = position.x - grid.origin.x, z = position.z - grid.origin.z;
