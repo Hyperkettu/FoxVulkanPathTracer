@@ -665,6 +665,7 @@ namespace Fox {
 					}
 					mesh.shown = show;
 					SetObjectWireframe(mesh.object, mesh.wireframe); // (Trees sharing one geometry: each entity its own object)
+					SetObjectOutline(mesh.object, glm::vec4(mesh.outlineColor, mesh.outlineStrength), mesh.outlineWidth);
 				});
 				// The terrain's: every mesh patch and detail patch
 				if (terrainPlaced) {

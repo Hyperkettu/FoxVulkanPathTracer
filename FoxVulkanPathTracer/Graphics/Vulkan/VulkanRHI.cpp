@@ -238,6 +238,7 @@ namespace Fox {
 				postProcessor = std::make_unique<PostProcessor>(deviceContext);
 				overlay = std::make_unique<OverlayRenderer>(device, physicalDevice,
 					Managers::RenderPassManager::Get().GetPass(Managers::RenderPass::DEFAULT)->Get(), config.MAX_FRAMES_IN_FLIGHT);
+				outlines = std::make_unique<OutlineRenderer>(deviceContext, Managers::RenderPassManager::Get().GetPass(Managers::RenderPass::DEFAULT)->Get());
 				BindGBuffer();
 
 				InitializeUserInterface();
@@ -274,6 +275,7 @@ namespace Fox {
 
 					postProcessor = nullptr;
 					overlay = nullptr;
+					outlines = nullptr;
 					pickBuffer = nullptr;
 					profiler = nullptr;
 					renderFinishedSemaphores.clear();
@@ -1204,6 +1206,7 @@ if (!gbuffer) {
 				postProcessor->SetInput(denoiser.GetOutputView(), VK_IMAGE_LAYOUT_GENERAL);
 				if (gbuffer) {
 					postProcessor->SetNormalInput(gbuffer->normalDepth->GetView(), gbuffer->albedo->GetView());
+					outlines->SetDepthInput(gbuffer->normalDepth->GetView());
 				}
 				ResetHistory();
 				// The hybrid path tracer's screen traces read the denoised image of the previous frame (and the raster's
@@ -1812,8 +1815,15 @@ if (!gbuffer) {
 						Fox::Graphics::Managers::Vulkan::TextureManager::Get().UpdateEnvironment();
 					}
 				}
+				{
+					auto& camera = Managers::SceneManager::Get().GetCurrentScene()->GetMainCamera();
+					outlines->RecordMask(commandList, raytracingScene->GetOutlinedObjects(),
+						{ camera->GetPosition(), camera->GetRight(), camera->GetUp(), camera->GetForward(), std::tan(camera->GetFov() * 0.5f) },
+						displayExtent, raytracingScene->GetBuildVertexBuffer(), raytracingScene->GetBuildIndexBuffer());
+				}
 				postProcessor->Record(commandList, swapchain->GetFramebuffer(imageIndex), displayExtent,
 					[this, displayExtent](CommandList& pass) {
+						outlines->Record(pass);
 						overlay->Record(pass, overlayVertices, currentFrame, displayExtent);
 						if (userInterface) {
 							ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), pass.Get());

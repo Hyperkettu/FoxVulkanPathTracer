@@ -1464,6 +1464,26 @@ namespace Fox {
 					buffer[length] = 0;
 					return length;
 				}
+				static int32_t SetOutline(uint64_t id, const float* color3, float strength, float width) {
+					Entity e;
+					if (!Valid(id, e) || !color3) return 0;
+					auto& registry = Graph().GetRegistry();
+					int32_t count = 0;
+					std::vector<Entity> stack{ e };
+					while (!stack.empty()) {
+						const Entity entity = stack.back();
+						stack.pop_back();
+						if (auto* mesh = registry.TryGet<MeshComponent>(entity)) {
+							mesh->outlineColor = glm::clamp(glm::vec3(color3[0], color3[1], color3[2]), 0.0f, 1.0f);
+							mesh->outlineStrength = std::clamp(strength, 0.0f, 1.0f);
+							mesh->outlineWidth = std::clamp(width, 2.0f, 60.0f);
+							count++;
+						}
+						const auto& children = Graph().GetChildren(entity);
+						stack.insert(stack.end(), children.begin(), children.end());
+					}
+					return count;
+				}
 				static float ZoomBlurControl(int32_t action, float a, float b) {
 					auto& input = scene->GetScriptInput();
 					const auto& image = scene->environment.image;
@@ -1619,6 +1639,7 @@ namespace Fox {
 				api.ZoomBlurControl = ScriptBindings::ZoomBlurControl;
 				api.BehaviorControl = ScriptBindings::BehaviorControl;
 				api.GetBehaviorActive = ScriptBindings::GetBehaviorActive;
+				api.SetOutline = ScriptBindings::SetOutline;
 
 				// The game's named input
 				std::string inputError;

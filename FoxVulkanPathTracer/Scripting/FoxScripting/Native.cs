@@ -103,6 +103,7 @@ namespace Fox.Interop
         public delegate* unmanaged<int, float, float, float> ZoomBlurControl;
         public delegate* unmanaged<ulong, int, byte*, float, float> BehaviorControl;
         public delegate* unmanaged<ulong, byte*, int, int> GetBehaviorActive;
+        public delegate* unmanaged<ulong, float*, float, float, int> SetOutline;
     }
 
     [StructLayout(LayoutKind.Sequential)]

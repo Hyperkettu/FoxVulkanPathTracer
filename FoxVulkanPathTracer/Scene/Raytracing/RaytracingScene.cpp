@@ -1506,6 +1506,52 @@ namespace Fox {
                 lightsDirty = lightsDirty || !placement.localLights.empty();
             }
 
+            std::vector<Fox::Graphics::Vulkan::OutlinedObject> RayTracingScene::GetOutlinedObjects() const {
+                std::vector<Fox::Graphics::Vulkan::OutlinedObject> outlined;
+                for (const Placement& placement : placements) {
+                    if (placement.outline.a <= 0.0f || !placement.visible || !placement.items.empty()) {
+                        continue;
+                    }
+                    const bool culled = !placement.instances.empty() && std::all_of(placement.instances.begin(), placement.instances.end(),
+                        [this](uint32_t i) { return i < instanceCulled.size() && instanceCulled[i]; });
+                    if (culled) {
+                        continue;
+                    }
+                    const MeshRecord& record = meshRecords[placement.record];
+                    Fox::Graphics::Vulkan::OutlinedObject object;
+                    object.matrix = placement.TracedMatrix();
+                    object.color = glm::min(placement.outline, glm::vec4(1.0f));
+                    object.width = placement.outlineWidth;
+                    object.hasBounds = record.hasBounds && !record.dynamic; // (Skinned: its pose may reach out of them)
+                    object.boundsMin = record.boundsMin;
+                    object.boundsMax = record.boundsMax;
+
+                    uint32_t first = record.firstSubmesh, count = 0;
+                    if (record.clusterMesh >= 0) {
+                        // Traced through clusters, a submesh each: the finest level's
+                        const ClusterMesh& mesh = clusterMeshes[record.clusterMesh];
+                        if (!mesh.levels.empty()) {
+                            first += mesh.levels[0].firstCluster - mesh.firstCluster;
+                            count = mesh.levels[0].clusterCount;
+                        }
+                    }
+                    else {
+                        for (int kind = 0; kind < SurfaceKindCount; kind++) count += record.count[kind];
+                    }
+                    for (uint32_t i = first; i < first + count && i < submeshes.size(); i++) {
+                        const auto& submesh = submeshes[i];
+                        if (!object.ranges.empty() && object.ranges.back().first + object.ranges.back().second == submesh.indexOffset) {
+                            object.ranges.back().second += submesh.indexCount;
+                        }
+                        else {
+                            object.ranges.emplace_back(submesh.indexOffset, submesh.indexCount);
+                        }
+                    }
+                    outlined.push_back(std::move(object));
+                }
+                return outlined;
+            }
+
             void RayTracingScene::SetObjectEmission(size_t object, const glm::vec3& emission) {
                 if (object >= placements.size()) {
                     return;

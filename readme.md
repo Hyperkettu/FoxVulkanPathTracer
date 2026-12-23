@@ -113,6 +113,16 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   surface facing the camera is blue-violet. The sky is black. These are the path tracer's shading normals from its G-buffer, with
   normal maps and decals applied. They are turned to face the viewer because every surface is double sided, and where a mirror or
   glass is in the way they belong to what it shows. The final pass reads them directly, with no denoising, tone mapping or bloom.
+* **Outline** Draws a glowing border around an object, for example to show that the player can use it: a crisp line along its
+  silhouette and a soft glow around it. On a mesh, **Outline** sets how strong it is (0: none), with **Outline colour** and
+  **Outline width** (how far the glow reaches, in pixels on a 1080 pixels high display, so it looks the same at any distance).
+  Models (animated ones too), shapes and trees can have one; no rebuild is needed. Saved as `"outline"` on the mesh.
+  * **Scripts:** `Entity.SetOutline(color, strength, width)` outlines the entity and everything under it, and `ClearOutline()`
+    takes it away. Call it each frame to fade or pulse it. Stopping play goes back to the scene's.
+  * **How it is drawn:** the objects' triangles are rasterized into a mask at the display's resolution, and the border is drawn
+    around it over the finished image (`OutlineRenderer`). It is hidden where something is in front of the object, and isn't
+    seen in mirrors or through glass. Leaves count as whole cards. It costs nothing while no object has one, and about
+    0.1 ms for an item on the ground.
 * **Wireframe** Draws a mesh's or the terrain's triangle edges over the rendered image: the **Wireframe** checkbox next to
   **Rendered** on a mesh (models, shapes and trees), or at the top of the Terrain window (detail patches included). Toggling
   needs no rebuild. The lines are about a pixel wide at any distance, in **Wireframe colour** (Environment > Image, orange

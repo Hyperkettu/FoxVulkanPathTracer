@@ -384,6 +384,7 @@ namespace Fox {
 				void UpdateMouseCursor();
 				Fox::Editor::TransformGizmo gizmo;
 				std::unique_ptr<OverlayRenderer> overlay;
+				std::unique_ptr<OutlineRenderer> outlines; // Glowing borders around objects (MeshComponent::outlineStrength)
 				std::vector<OverlayRenderer::Vertex> overlayVertices;
 
 				// Object picking: the path tracer reports the object seen at a pixel into pickBuffer (one entry per

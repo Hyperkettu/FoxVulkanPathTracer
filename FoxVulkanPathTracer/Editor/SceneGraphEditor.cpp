@@ -908,6 +908,13 @@ namespace Fox {
 				ImGui::SameLine();
 				ImGui::Checkbox("Wireframe", &mesh.wireframe);
 				ImGui::SetItemTooltip("Its triangles' edges drawn over it, about a pixel wide (colour: Environment > Image)");
+				ImGui::SliderFloat("Outline", &mesh.outlineStrength, 0.0f, 1.0f, "%.2f");
+				ImGui::SetItemTooltip("A glowing border around it, as for something the player can use (scripts: Entity.SetOutline)");
+				if (mesh.outlineStrength > 0.0f) {
+					ImGui::ColorEdit3("Outline colour", &mesh.outlineColor.x);
+					ImGui::DragFloat("Outline width", &mesh.outlineWidth, 0.1f, 2.0f, 60.0f, "%.1f px");
+					ImGui::SetItemTooltip("How far the glow reaches, in pixels on a 1080 pixels high display");
+				}
 
 				int type = static_cast<int>(mesh.type);
 				const char* types[] = { "Model (glTF)", "Sphere", "Tree", "Cube", "Plane", "Cylinder", "Cone" };

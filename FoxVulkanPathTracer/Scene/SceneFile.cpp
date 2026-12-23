@@ -553,6 +553,9 @@ namespace Fox {
 					if (mesh.wireframe) {
 						j["wireframe"] = true;
 					}
+					if (mesh.outlineStrength > 0.0f) {
+						j["outline"] = { { "color", mesh.outlineColor }, { "strength", mesh.outlineStrength }, { "width", mesh.outlineWidth } };
+					}
 					switch (mesh.type) {
 					case MeshComponent::Type::Model:
 						j["file"] = mesh.file;
@@ -603,6 +606,11 @@ namespace Fox {
 					MeshComponent mesh;
 					mesh.enabled = j.value("enabled", true);
 					mesh.wireframe = j.value("wireframe", false);
+					if (const auto outline = j.find("outline"); outline != j.end() && outline->is_object()) {
+						mesh.outlineColor = outline->value("color", mesh.outlineColor);
+						mesh.outlineStrength = outline->value("strength", 1.0f);
+						mesh.outlineWidth = outline->value("width", mesh.outlineWidth);
+					}
 					const std::string type = j.value("type", std::string("model"));
 					if (type == "sphere") {
 						mesh.type = MeshComponent::Type::Sphere;
@@ -1833,9 +1841,14 @@ namespace Fox {
 					},
 					[](const MeshComponent& now, MeshComponent& value) {
 						const bool enabled = value.enabled, wireframe = value.wireframe;
+						const glm::vec3 outlineColor = value.outlineColor;
+						const float outlineStrength = value.outlineStrength, outlineWidth = value.outlineWidth;
 						value = now;
 						value.enabled = enabled;
 						value.wireframe = wireframe;
+						value.outlineColor = outlineColor;
+						value.outlineStrength = outlineStrength;
+						value.outlineWidth = outlineWidth;
 					}));
 				playScene = std::move(snapshot);
 			}

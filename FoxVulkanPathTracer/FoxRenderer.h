@@ -81,6 +81,7 @@
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Raytracing/OpacityMicromap.h"
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Raytracing/ClusterLodPass.h"
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Raytracing/HybridRasterPass.h"
+#include "FoxVulkanPathTracer/Graphics/Vulkan/OutlinedObject.h"
 #include "FoxVulkanPathTracer/Scene/Raytracing/RaytracingScene.h"
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Raytracing/RaytracingPipeline.h"
 #include "FoxVulkanPathTracer/Graphics/Vulkan/Raytracing/RaytracingPipelineBuilder.h"
@@ -120,6 +121,7 @@
 
 #include "FoxVulkanPathTracer/Graphics/Vulkan/PostProcess.h"
 #include "FoxVulkanPathTracer/Graphics/Vulkan/OverlayRenderer.h"
+#include "FoxVulkanPathTracer/Graphics/Vulkan/OutlineRenderer.h"
 
 #include "FoxVulkanPathTracer/Graphics/Geometry/GeometryGenerator.h"
 

@@ -268,6 +268,18 @@ namespace Fox
         public Face Face => new Face(this);
         /// <summary>Its Material: node materials (Materials/*.foxmat) over its model's own, and their parameters</summary>
         public EntityMaterial Material => new EntityMaterial(this);
+        /// <summary>
+        /// A glowing border around it (its mesh and those of the entities under it) in the image, to show the player it can
+        /// be used. color: as displayed, 0..1; strength: 0 (none) to 1, to fade it in or pulse it; width: how far the glow
+        /// reaches, in pixels on a 1080 pixels high display. No rebuild; back to the scene's when play stops.
+        /// </summary>
+        public unsafe void SetOutline(Vector3 color, float strength = 1.0f, float width = 20.0f)
+        {
+            float* c = stackalloc float[3] { color.X, color.Y, color.Z };
+            Native.Api->SetOutline(Id, c, strength, width);
+        }
+        /// <summary>No glowing border any more</summary>
+        public void ClearOutline() => SetOutline(Vector3.One, 0.0f);
         /// <summary>Its Particles: the effect it (and its children) give off: play, pause, restart, burst, and every setting</summary>
         public EntityParticles Particles => new EntityParticles(this);
 

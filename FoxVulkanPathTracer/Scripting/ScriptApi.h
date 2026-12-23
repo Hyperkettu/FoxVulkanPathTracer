@@ -353,6 +353,9 @@ namespace Fox {
 			float (*BehaviorControl)(uint64_t entity, int32_t action, const char* name, float value);
 			// The action its tree is running now (empty: none); length in bytes
 			int32_t (*GetBehaviorActive)(uint64_t entity, char* buffer, int32_t capacity);
+			// The glowing border around the entity's mesh and those under it (MeshComponent::outlineStrength): color3 as
+			// displayed, strength 0 (none) .. 1, width in pixels at 1080p. Returns how many meshes took it.
+			int32_t (*SetOutline)(uint64_t entity, const float* color3, float strength, float width);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

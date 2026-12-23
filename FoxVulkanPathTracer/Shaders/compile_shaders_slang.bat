@@ -30,6 +30,12 @@ rem Editor overlay (gizmos)
 %SLANGC% overlay_vert.slang -stage vertex %OPTIONS% -o overlay_vert.spv || goto :error
 %SLANGC% overlay_frag.slang -stage fragment %OPTIONS% -o overlay_frag.spv || goto :error
 
+rem Outlines of objects
+%SLANGC% outline_mask_vert.slang -stage vertex %OPTIONS% -o outline_mask_vert.spv || goto :error
+%SLANGC% outline_mask_frag.slang -stage fragment %OPTIONS% -o outline_mask_frag.spv || goto :error
+%SLANGC% outline_vert.slang -stage vertex %OPTIONS% -o outline_vert.spv || goto :error
+%SLANGC% outline_frag.slang -stage fragment %OPTIONS% -o outline_frag.spv || goto :error
+
 rem The hybrid path tracer's raster (cluster culling, visibility buffer, depth pyramid)
 %SLANGC% hybrid_cull.slang -stage compute %OPTIONS% -DPASS=0 -o hybrid_cull_instances.spv || goto :error
 %SLANGC% hybrid_cull.slang -stage compute %OPTIONS% -DPASS=1 -o hybrid_cull_clusters.spv || goto :error

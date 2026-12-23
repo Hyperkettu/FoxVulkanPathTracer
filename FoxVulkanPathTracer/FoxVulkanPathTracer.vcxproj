@@ -194,6 +194,7 @@
     <ClCompile Include="Graphics\Vulkan\ComputePass.cpp" />
     <ClCompile Include="Graphics\Vulkan\GpuProfiler.cpp" />
     <ClCompile Include="Graphics\Vulkan\OverlayRenderer.cpp" />
+    <ClCompile Include="Graphics\Vulkan\OutlineRenderer.cpp" />
     <ClCompile Include="Editor\TransformGizmo.cpp" />
     <ClCompile Include="Scene\TextureLibrary.cpp" />
     <ClCompile Include="..\ThirdParty\JoltPhysics\Jolt\**\*.cpp">
@@ -452,6 +453,8 @@
     <ClInclude Include="Graphics\Vulkan\ComputePass.h" />
     <ClInclude Include="Graphics\Vulkan\GpuProfiler.h" />
     <ClInclude Include="Graphics\Vulkan\OverlayRenderer.h" />
+    <ClInclude Include="Graphics\Vulkan\OutlineRenderer.h" />
+    <ClInclude Include="Graphics\Vulkan\OutlinedObject.h" />
     <ClInclude Include="Editor\TransformGizmo.h" />
     <ClInclude Include="Scene\TextureLibrary.h" />
     <ClInclude Include="Scene\Materials\MaterialGraph.h" />
@@ -701,6 +704,18 @@
       <Stage>vertex</Stage>
     </SlangShader>
     <SlangShader Include="Shaders\overlay_frag.slang">
+      <Stage>fragment</Stage>
+    </SlangShader>
+    <SlangShader Include="Shaders\outline_mask_vert.slang">
+      <Stage>vertex</Stage>
+    </SlangShader>
+    <SlangShader Include="Shaders\outline_mask_frag.slang">
+      <Stage>fragment</Stage>
+    </SlangShader>
+    <SlangShader Include="Shaders\outline_vert.slang">
+      <Stage>vertex</Stage>
+    </SlangShader>
+    <SlangShader Include="Shaders\outline_frag.slang">
       <Stage>fragment</Stage>
     </SlangShader>
     <SlangShader Include="Shaders\dlss_prepare.slang">

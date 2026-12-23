@@ -333,6 +333,15 @@ namespace Fox {
                 bool IsObjectVisible(size_t object) const { return placements[object].visible; }
                 // Its triangles' edges drawn over it in the image (raygen.slang, tonemapping_frag.slang)
                 void SetObjectWireframe(size_t object, bool wireframe) { placements[object].wireframe = wireframe; }
+                // A glowing border around it in the image (OutlineRenderer): colour as displayed, a: strength (0: none);
+                // width: how far the glow reaches, pixels on a 1080 pixels high display. Not instanced objects.
+                void SetObjectOutline(size_t object, const glm::vec4& color, float width) {
+                    placements[object].outline = color;
+                    placements[object].outlineWidth = width;
+                }
+                // The visible objects with an outline, for this frame
+                std::vector<Fox::Graphics::Vulkan::OutlinedObject> GetOutlinedObjects() const;
+                VkBuffer GetBuildIndexBuffer() const { return indexBuffers.empty() ? VK_NULL_HANDLE : indexBuffers.back()->Get(); }
                 void SetSurfaceWireframe(size_t surface, bool wireframe) { placements[editableSurfaces[surface].object].wireframe = wireframe; }
 
                 // Translation, rotation and scale of a matrix; shear is not supported
@@ -802,6 +811,8 @@ namespace Fox {
                     bool motionWritten = false;
                     bool visible = true;
                     bool wireframe = false; // SetObjectWireframe
+                    glm::vec4 outline{ 0.0f }; // SetObjectOutline
+                    float outlineWidth = 0.0f;
                     glm::mat4 sway{ 1.0f }; // World space, after its transform: a tree's lean in the wind (SetObjectSway)
                     // Instanced objects: each copy's matrix (before the transform) and, per top level instance, its copy
                     std::vector<glm::mat4> items;

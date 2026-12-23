@@ -97,6 +97,10 @@ namespace Fox {
 
 			bool enabled = true; // Unchecked: stays in the scene, hidden (no rebuild to toggle)
 			bool wireframe = false; // Its triangles' edges drawn over it (Environment > Image > Wireframe colour; no rebuild)
+			// A glowing border around it in the image (OutlineRenderer; no rebuild). Scripts: Entity.SetOutline.
+			glm::vec3 outlineColor{ 1.0f, 0.8f, 0.35f }; // As displayed
+			float outlineStrength = 0.0f;                // 0: none, 1: full
+			float outlineWidth = 20.0f;                  // Pixels the glow reaches, on a 1080 pixels high display
 			Type type = Type::Model;
 
 			// Model: a glTF file
