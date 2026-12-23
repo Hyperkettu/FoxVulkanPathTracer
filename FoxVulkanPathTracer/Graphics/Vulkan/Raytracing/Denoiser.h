@@ -74,9 +74,17 @@ namespace Fox {
 					virtual const char* GetName() const = 0;
 
 					// (Re)creates everything that depends on the resolution and binds the G-buffer.
-					// Called once after construction and again whenever the G-buffer is recreated.
+					// Called when it becomes the one in use, and again whenever the G-buffer is recreated.
 					// The G-buffer has the render resolution; output describes what it will be shown at.
 					virtual void Resize(const GBuffer& gbuffer, const OutputSettings& output) = 0;
+
+					// Gives back everything Resize() made: only the denoiser in use holds images. Resize() comes before its next use.
+					virtual void Release() = 0;
+
+					// Bytes of video memory it takes at these resolutions, made anew
+					virtual uint64_t MemoryAt(VkExtent2D render, VkExtent2D display) const = 0;
+					// Bytes it holds now, where it knows better (0: as MemoryAt says)
+					virtual uint64_t MemoryHeld() const { return 0; }
 
 					// Records the denoising passes. On entry the G-buffer has been written by the ray tracing
 					// pipeline and made visible to compute shaders; all images are in VK_IMAGE_LAYOUT_GENERAL.

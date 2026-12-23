@@ -358,11 +358,16 @@ namespace Fox {
 			// displayed, strength 0 (none) .. 1, width in pixels at 1080p. Returns how many meshes took it.
 			int32_t (*SetOutline)(uint64_t entity, const float* color3, float strength, float width);
 			// The renderer's settings (kept in Settings/Render.json): 0 the texture quality (0 low, 1 medium, 2 high, 3 very
-			// high, 4 ultra high), 1 set it. Read only: 2 the textures' MiB of video memory, 3 the GPU's MiB, 4 MiB the game uses
+			// high, 4 ultra high), 1 set it. Read only: 2 the textures' MiB of video memory, 3 the GPU's MiB, 4 MiB the game uses.
+			// The game's own quality, in place of the engine's preset while it plays (read, set): 5, 6 the render resolution
+			// (0 ultra performance .. 4 native), 7, 8 light bounces, 9, 10 frames per second at most (0: any), 11, 12 detailed
+			// water. Read only: 13 whether it was ever set, 14 MiB the system lets the game use, 15 the resolution rendered at
+			// now, 16 why it is lighter now (1 battery, 2 heat), 17 what was lowered for lack of video memory (1 textures, 2 the
+			// resolution); 18 forgets that; 19 a laptop or mid-range GPU, 20 DLSS makes the image
 			float (*GraphicsControl)(int32_t action, float value);
-			// MiB of video memory the game takes in a scene (Scenes/....json) at a texture quality, or its textures alone, as
-			// measured when it was last played; below 0: it never was
-			float (*SceneMemory)(const char* file, int32_t quality, int32_t texturesOnly);
+			// MiB of video memory the game takes in a scene (Scenes/....json) at a texture quality and resolution (-1: now's), as
+			// measured when it was last played; below 0: it never was. part: 0 all, 1 its textures, 2 whether it fits (1, 0)
+			float (*SceneMemory)(const char* file, int32_t quality, int32_t resolution, int32_t part);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

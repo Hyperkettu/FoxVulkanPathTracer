@@ -41,10 +41,12 @@ namespace Fox {
 				void CreateGBuffer();
 				void CreateFrameDescriptors();
 				void BindGBuffer();
-				void CreateRenderTargets(); // CreateGBuffer + BindGBuffer, making room when video memory is short
+				void CreateRenderTargets(bool fromNothing = false); // CreateGBuffer + BindGBuffer, making room when video memory is short
 				bool FitTexturesToMemory(); // Halves the largest textures past their share of video memory
 				// Textures' share of the GPU's memory (FitTexturesToMemory); smaller when the render images do not fit
-				double textureShare = 0.45;
+				static constexpr double DEFAULT_TEXTURE_SHARE = 0.45;
+				double textureShare = DEFAULT_TEXTURE_SHARE;
+				static constexpr int64_t GBUFFER_BYTES_PER_PIXEL = 48;
 				static constexpr double MIN_TEXTURE_SHARE = 0.12;
 				static constexpr int64_t MEMORY_MARGIN = 192ll << 20; // Video memory kept free (the driver's budget less in use)
 				// The finest resolution that fitted in video memory at memoryFloorExtent (CreateRenderTargets)
@@ -52,7 +54,7 @@ namespace Fox {
 				VkExtent2D memoryFloorExtent{};
 				void SelectDenoiser(size_t index);     // The user's pick: tries an unavailable one again
 				void ActivateDenoiser(size_t index);   // Makes it the one whose output is shown
-				size_t AvailableDenoiserFrom(size_t index) const;
+				size_t MakeDenoiserFrom(size_t index); // Its images: the first that can work, from this one on. The others hold none
 				bool TryResizeDenoiser(size_t index);
 				void SetUpscalingMode(RayTracing::UpscalingMode mode);
 				void UpdateWindowTitle(float deltaTime);
@@ -135,10 +137,36 @@ namespace Fox {
 				};
 				void ApplyPresetSettings(const PresetSettings& settings);
 				static const char* PresetName(RenderPreset preset);
+
+				// What the game has chosen for itself (Graphics in scripts: its settings menu), in place of the preset while it
+				// plays. Kept in Settings/Render.json ("game"); a game that never chose plays with the preset
+				struct GameQuality {
+					bool chosen = false;
+					RayTracing::UpscalingMode resolution = RayTracing::UpscalingMode::Balanced;
+					uint32_t bounces = 2;
+					float frameLimit = 60.0f; // 0: none
+					bool detailedWater = false;
+					int lowered = 0; // Video memory was short: 1 textures were made smaller, 2 the resolution was lowered
+				};
+				GameQuality gameQuality;
+				bool gameQualityActive = false;  // It plays with it now
+				bool gameQualityChanged = false; // To be applied on the next frame
+				bool gameQualityHeld = false;    // Something else was picked in the editor since it plays
+				RayTracing::UpscalingMode editorUpscaling = RayTracing::UpscalingMode::Native; // Before it played
+				bool editorUpscalingChosen = false;
+				void UpdateGameQuality();
+				void HoldGameQuality();          // Its place taken by what was just picked in the editor, until play stops
+				void LoweredForMemory(int what); // GameQuality::lowered
+				float GraphicsControl(int action, float value);
+				PresetSettings BaseSettings() const; // The game's or the preset's, not made lighter
+				// Bytes the render images and the denoiser take now, and what they would, made anew, at a resolution
+				int64_t RenderImageBytes() const;
+				int64_t RenderImageBytesAt(RayTracing::UpscalingMode mode) const;
 				RenderPreset preset = RenderPreset::Auto;
 				bool presetLoaded = false;
 				std::string gpuName;
 				uint64_t gpuMemory = 0;      // Bytes of its own memory
+				int64_t videoMemoryLimit = 0; // FOX_VIDEO_MEMORY: as if it had only so much
 				bool modestGpu = false;      // A laptop or mid-range GPU (Auto: Balanced)
 				RenderPreset EffectivePreset() const;
 				PresetSettings SettingsOf(RenderPreset preset) const;
@@ -154,7 +182,7 @@ namespace Fox {
 				// loaded (Graphics.SceneMegabytes). Kept in Settings/VideoMemory.json, once a script has asked for one
 				struct SceneMemory {
 					float textures[static_cast<int>(Fox::Graphics::Managers::Vulkan::TextureQuality::Count)]{}; // MiB at each texture quality
-					float rest = 0.0f; // MiB: geometry, acceleration structures, render images
+					float rest = 0.0f; // MiB: geometry, acceleration structures and all else but the render images
 				};
 				std::map<std::string, SceneMemory> sceneMemory;
 				bool sceneMemoryRead = false;
@@ -165,8 +193,10 @@ namespace Fox {
 				bool sceneMeasured = false;
 				std::chrono::steady_clock::time_point measureAt{};
 				void MeasureSceneMemory();
-				float GetSceneMemory(const std::string& scene, int quality, bool texturesOnly);
+				float GetSceneMemory(const std::string& scene, int quality, int resolution, int part);
 				std::chrono::steady_clock::time_point escapePressed{};
+				static constexpr int64_t UNKNOWN_MEMORY = INT64_MIN;
+				int64_t GetVideoMemoryLeft() const; // Of what the system gives this program; below 0: past it
 				int64_t GetVideoMemoryUsed() const; // Bytes this program uses; -1: unknown
 				void SetTextureQuality(Fox::Graphics::Managers::Vulkan::TextureQuality quality);
 				bool compressTextures = true; // Textures of files and models in BC7: a quarter of the memory
@@ -196,6 +226,8 @@ namespace Fox {
 				float coolTime = 0.0f;       // ...or low enough
 				float coolWait = 30.0f;      // How long it has to be, longer each time going back up did not last
 				bool wentBack = false;       // The last step was back up
+				static constexpr float HOT_PAUSE = 4.0f;
+				float hotPause = 0.0f;       // Seconds not looked at, after another quality or scene
 				void UpdateHotMode(float deltaTime);
 				void SetHotLevel(int level);
 				VkExtent2D ImageExtent() const; // The upscaled image's size: the window's, or smaller on battery

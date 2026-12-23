@@ -105,7 +105,7 @@ namespace Fox.Interop
         public delegate* unmanaged<ulong, byte*, int, int> GetBehaviorActive;
         public delegate* unmanaged<ulong, float*, float, float, int> SetOutline;
         public delegate* unmanaged<int, float, float> GraphicsControl;
-        public delegate* unmanaged<byte*, int, int, float> SceneMemory;
+        public delegate* unmanaged<byte*, int, int, int, float> SceneMemory;
     }
 
     [StructLayout(LayoutKind.Sequential)]

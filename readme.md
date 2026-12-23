@@ -529,6 +529,19 @@ expensive, on GPUs with slower ray tracing, or for many paths per pixel.
     textures. `Graphics.SceneMegabytes(scene, quality)` and `SceneTextureMegabytes` tell what a scene that is not loaded
     takes at a quality: the engine measures it a few seconds into playing it, once a script has asked, and keeps it in
     `Settings/VideoMemory.json` (published with the game); -1 before that. `UI.SetSize(entity, size)` fills a bar.
+* **The game's own quality:** a settings menu need not offer the engine's presets. `Graphics.Resolution` (Ultra Performance
+  to Native), `LightBounces`, `FrameLimit` and `DetailedWater` are the game's own once a script sets one of them: the game
+  plays with them (in the editor while it plays; stopped, the editor's preset is back), and they are kept in
+  `Settings/Render.json` (`"game"`), which publishing leaves out. `Graphics.HasOwnQuality` is false on a first start.
+  * **What fits:** `Graphics.Fits(scene, textures, resolution)` tells whether a scene fits in the video memory the system
+    gives the game now (`AvailableMegabytes`), before it is loaded: its world and textures as measured when it was played, the
+    render images and the denoiser worked out for the resolution. `SceneMegabytes(scene, textures, resolution)` is how much.
+  * **When it does not fit after all**, the renderer makes do as below, the resolution that fitted becomes the game's, and
+    `TexturesWereLowered` and `ResolutionWasLowered` say so until `ForgetLowered()`. `Lighter` tells of battery and heat.
+  * **On a smaller card:** the environment variable `FOX_VIDEO_MEMORY=4096` makes the engine behave as if the GPU had that
+    many MiB, to see what players with less get.
+  * Only the denoiser in use has images. At 1920x1260 and Native that is 185 MiB less than all three; changing the denoiser
+    takes a moment. DLSS keeps the memory of the finest resolution it had; it is taken back while the next scene loads.
 * **Video memory** A detailed scene can still fill it. Then Windows pages to system memory and every frame takes many times as long, or
   the driver refuses what the renderer needs. So textures get at most 45 % of the GPU's memory: past that, the largest
   are halved (each loses its sharpest mip level, copied on the GPU; none below 2048 texels across) and the console says

@@ -1490,8 +1490,8 @@ namespace Fox {
 				static float GraphicsControl(int32_t action, float value) {
 					return scene && scene->graphicsControl ? scene->graphicsControl(action, value) : 0.0f;
 				}
-				static float SceneMemory(const char* file, int32_t quality, int32_t texturesOnly) {
-					return scene && scene->sceneMemory && file ? scene->sceneMemory(file, quality, texturesOnly != 0) : -1.0f;
+				static float SceneMemory(const char* file, int32_t quality, int32_t resolution, int32_t part) {
+					return scene && scene->sceneMemory && file ? scene->sceneMemory(file, quality, resolution, part) : -1.0f;
 				}
 				static float ZoomBlurControl(int32_t action, float a, float b) {
 					auto& input = scene->GetScriptInput();

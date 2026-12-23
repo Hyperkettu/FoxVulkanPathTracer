@@ -21,6 +21,10 @@ namespace Fox {
 				{
 				}
 
+				void AccumulationDenoiser::Release() {
+					accumulation.reset();
+				}
+
 				void AccumulationDenoiser::Resize(const GBuffer& gbuffer, const OutputSettings& /*output*/) {
 					extent = gbuffer.extent;
 					accumulation = CreateStorageImage(context, extent, VK_FORMAT_R32G32B32A32_SFLOAT);

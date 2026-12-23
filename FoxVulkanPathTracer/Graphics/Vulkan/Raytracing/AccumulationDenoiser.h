@@ -17,6 +17,8 @@ namespace Fox {
 					const char* GetName() const override { return "Accumulation (reference)"; }
 
 					void Resize(const GBuffer& gbuffer, const OutputSettings& output) override;
+					void Release() override;
+					uint64_t MemoryAt(VkExtent2D render, VkExtent2D) const override { return static_cast<uint64_t>(render.width) * render.height * 16; }
 					void Denoise(CommandList& commandList, const DenoiserFrameInfo& frame) override;
 
 					VkImageView GetOutputView() const override { return accumulation->GetView(); }

@@ -188,31 +188,20 @@ namespace Fox {
 				}
 
 				raytracingScene = std::make_unique<Fox::Scene::RayTracing::MainRayTracingScene>(device, physicalDevice, graphicsQueue, graphicsQueueFamily);
+				// To see how a game does on a smaller card (its textures, resolution, settings menu): FOX_VIDEO_MEMORY=4096 (MiB)
+				if (const char* limit = SDL_getenv("FOX_VIDEO_MEMORY")) {
+					videoMemoryLimit = static_cast<int64_t>(std::max(std::atoi(limit), 0)) << 20;
+					if (videoMemoryLimit > 0 && gpuMemory > static_cast<uint64_t>(videoMemoryLimit)) {
+						gpuMemory = static_cast<uint64_t>(videoMemoryLimit);
+						std::cout << "Video memory: as if the GPU had " << (gpuMemory >> 20) << " MiB (FOX_VIDEO_MEMORY)\n";
+					}
+				}
 				raytracingScene->videoMemoryFree = [this]() -> int64_t {
-					if (!memoryBudget) return -1;
-					VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
-					VkPhysicalDeviceMemoryProperties2 properties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2 };
-					properties.pNext = &budget;
-					vkGetPhysicalDeviceMemoryProperties2(physicalDevice, &properties);
-					int64_t free = -1;
-					for (uint32_t h = 0; h < properties.memoryProperties.memoryHeapCount; h++) {
-						const auto& heap = properties.memoryProperties.memoryHeaps[h];
-						if (!(heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) || heap.size < (256ull << 20)) continue; // Not the small BAR window
-						free = std::max(free, static_cast<int64_t>(budget.heapBudget[h]) - static_cast<int64_t>(budget.heapUsage[h]));
-					}
-					return free;
+					const int64_t left = GetVideoMemoryLeft();
+					return left == UNKNOWN_MEMORY ? -1 : std::max<int64_t>(left, 0);
 				};
-				raytracingScene->graphicsControl = [this](int action, float value) {
-					switch (action) {
-					case 1: SetTextureQuality(static_cast<Managers::TextureQuality>(std::clamp(static_cast<int>(value), 0, static_cast<int>(Managers::TextureQuality::Count) - 1))); [[fallthrough]];
-					case 0: return static_cast<float>(textureQuality);
-					case 2: return static_cast<float>(Managers::TextureManager::Get().GetBindlessTextureBytes() >> 20);
-					case 3: return static_cast<float>(gpuMemory >> 20);
-					case 4: return static_cast<float>(std::max<int64_t>(GetVideoMemoryUsed(), 0) >> 20);
-					default: return 0.0f;
-					}
-				};
-				raytracingScene->sceneMemory = [this](const std::string& scene, int quality, bool texturesOnly) { return GetSceneMemory(scene, quality, texturesOnly); };
+				raytracingScene->graphicsControl = [this](int action, float value) { return GraphicsControl(action, value); };
+				raytracingScene->sceneMemory = [this](const std::string& scene, int quality, int resolution, int part) { return GetSceneMemory(scene, quality, resolution, part); };
 				raytracingScene->gpuTime = [this](const std::string& section) {
 					if (section.rfind("cpu:", 0) == 0) return CpuTime(section.substr(4)); // Profiler.CpuMilliseconds
 					if (!profiler) return 0.0f;
@@ -795,8 +784,118 @@ namespace Fox {
 				}
 			}
 
+			VulkanRHI::PresetSettings VulkanRHI::BaseSettings() const {
+				if (gameQualityActive) {
+					return { gameQuality.resolution, gameQuality.bounces, gameQuality.frameLimit, gameQuality.bounces < 4 };
+				}
+				return SettingsOf(EffectivePreset());
+			}
+
+			void VulkanRHI::UpdateGameQuality() {
+				const bool playing = raytracingScene && raytracingScene->IsPlaying();
+				if (!playing) {
+					gameQualityHeld = false;
+				}
+				const bool wanted = playing && gameQuality.chosen && !gameQualityHeld;
+				if (wanted == gameQualityActive && !(wanted && gameQualityChanged)) {
+					return;
+				}
+				gameQualityChanged = false;
+				const RayTracing::UpscalingMode before = upscalingMode;
+				if (wanted && !gameQualityActive) {
+					editorUpscaling = upscalingMode;
+					editorUpscalingChosen = upscalingModeChosenByUser;
+				}
+				gameQualityActive = wanted;
+				hotLevel = 0; // From the top
+				hotTime = coolTime = stallTime = gpuLoad = 0.0f;
+				hotPause = HOT_PAUSE;
+				coolWait = 30.0f;
+				wentBack = false;
+				if (wanted) {
+					upscalingModeChosenByUser = false;
+				}
+				else if (!gameQualityHeld) { // The editor's again
+					upscalingModeChosenByUser = editorUpscalingChosen;
+					upscalingMode = editorUpscaling;
+				}
+				const PresetSettings settings = CurrentSettings();
+				ApplyPresetSettings(settings);
+				const RayTracing::UpscalingMode resolution = upscalingModeChosenByUser ? upscalingMode : settings.upscaling;
+				if (resolution != before) {
+					// What had to give way to a finer resolution may fit now
+					textureShare = std::max(textureShare, DEFAULT_TEXTURE_SHARE);
+					memoryFloor = RayTracing::UpscalingMode::Native;
+					vkDeviceWaitIdle(device); // The G-buffer and the denoiser's images are about to be replaced
+					CreateRenderTargets();
+				}
+				std::cout << (wanted ? "The game's quality: " : "The editor's quality again: ") << RayTracing::UpscalingModeName(upscalingMode) << " ("
+					<< gbuffer->extent.width << "x" << gbuffer->extent.height << ", " << (RenderImageBytes() >> 20) << " MiB of images), " << settings.bounces << " bounces";
+				if (settings.frameCap > 0.0f) std::cout << ", " << settings.frameCap << " fps at most";
+				std::cout << "\n";
+			}
+
+			float VulkanRHI::GraphicsControl(int action, float value) {
+				using Mode = RayTracing::UpscalingMode;
+				const int whole = static_cast<int>(value);
+				// Setting one of them makes all of them the game's: the others as they are now
+				const auto choose = [this]() -> GameQuality& {
+					if (!gameQuality.chosen) {
+						const PresetSettings now = BaseSettings();
+						gameQuality = { true, now.upscaling, now.bounces, now.frameCap, highQualityWater, 0 };
+					}
+					gameQualityChanged = true;
+					return gameQuality;
+				};
+				const auto set = [this, &choose](auto GameQuality::* member, auto to) {
+					if (!gameQuality.chosen || gameQuality.*member != to) {
+						choose().*member = to;
+						SaveRenderSettings();
+					}
+				};
+				const PresetSettings base = gameQuality.chosen ? PresetSettings{ gameQuality.resolution, gameQuality.bounces, gameQuality.frameLimit, false } : BaseSettings();
+				constexpr int FINEST = static_cast<int>(Mode::Count) - 1; // (Scripts count resolutions from the coarsest)
+				switch (action) {
+				case 0: return static_cast<float>(textureQuality);
+				case 1: SetTextureQuality(static_cast<Managers::TextureQuality>(std::clamp(whole, 0, static_cast<int>(Managers::TextureQuality::Count) - 1))); return static_cast<float>(textureQuality);
+				case 2: return static_cast<float>(Managers::TextureManager::Get().GetBindlessTextureBytes() >> 20);
+				case 3: return static_cast<float>(gpuMemory >> 20);
+				case 4: return static_cast<float>(std::max<int64_t>(GetVideoMemoryUsed(), 0) >> 20);
+				case 5: return static_cast<float>(FINEST - static_cast<int>(base.upscaling));
+				case 6: set(&GameQuality::resolution, static_cast<Mode>(FINEST - std::clamp(whole, 0, FINEST))); return value;
+				case 7: return static_cast<float>(base.bounces);
+				case 8: set(&GameQuality::bounces, static_cast<uint32_t>(std::clamp(whole, 1, 8))); return value;
+				case 9: return base.frameCap;
+				case 10: set(&GameQuality::frameLimit, value > 0.0f ? std::clamp(value, 15.0f, 1000.0f) : 0.0f); return value;
+				case 11: return (gameQuality.chosen ? gameQuality.detailedWater : highQualityWater) ? 1.0f : 0.0f;
+				case 12: set(&GameQuality::detailedWater, value != 0.0f); return value;
+				case 13: return gameQuality.chosen ? 1.0f : 0.0f;
+				case 14: { // What the system lets the game use (what other programs hold is not in it), less what is kept free
+					const int64_t free = GetVideoMemoryLeft(), used = GetVideoMemoryUsed();
+					return static_cast<float>(free == UNKNOWN_MEMORY || used < 0 ? (static_cast<int64_t>(gpuMemory) - MEMORY_MARGIN) >> 20 : (std::min<int64_t>(free + used, gpuMemory) - MEMORY_MARGIN) >> 20);
+				}
+				case 15: return static_cast<float>(FINEST - static_cast<int>(upscalingMode));
+				case 16: return batteryMode ? 1.0f : hotLevel > 0 ? 2.0f : 0.0f;
+				case 17: return static_cast<float>(gameQuality.lowered);
+				case 18: if (gameQuality.lowered != 0) { gameQuality.lowered = 0; SaveRenderSettings(); } return 0.0f;
+				case 19: return modestGpu ? 1.0f : 0.0f;
+				case 20: return denoisersSized && denoisers[activeDenoiser]->GetJitterMode() == RayTracing::JitterMode::Halton ? 1.0f : 0.0f; // DLSS
+				default: return 0.0f;
+				}
+			}
+
+			int64_t VulkanRHI::RenderImageBytesAt(RayTracing::UpscalingMode mode) const {
+				const VkExtent2D render = RayTracing::RenderExtentFor(ImageExtent(), mode);
+				return static_cast<int64_t>(render.width) * render.height * GBUFFER_BYTES_PER_PIXEL + static_cast<int64_t>(denoisers[activeDenoiser]->MemoryAt(render, ImageExtent()));
+			}
+
+			int64_t VulkanRHI::RenderImageBytes() const {
+				const int64_t held = static_cast<int64_t>(denoisers[activeDenoiser]->MemoryHeld());
+				return held == 0 ? RenderImageBytesAt(upscalingMode) : static_cast<int64_t>(gbuffer->extent.width) * gbuffer->extent.height * GBUFFER_BYTES_PER_PIXEL + held;
+			}
+
 			VulkanRHI::PresetSettings VulkanRHI::CurrentSettings() const {
-				PresetSettings settings = SettingsOf(EffectivePreset());
+				PresetSettings settings = BaseSettings();
 				if (batteryMode) {
 					using Mode = RayTracing::UpscalingMode;
 					if (settings.upscaling != Mode::UltraPerformance) {
@@ -870,7 +969,7 @@ namespace Fox {
 			}
 
 			void VulkanRHI::UpdateHotMode(float deltaTime) {
-				const float cap = SettingsOf(EffectivePreset()).frameCap;
+				const float cap = BaseSettings().frameCap;
 				if (!lighterWhenHot || !modestGpu || cap <= 0.0f) {
 					SetHotLevel(0);
 					return;
@@ -880,6 +979,11 @@ namespace Fox {
 					return;
 				}
 				const float step = std::min(deltaTime, 0.25f);
+				// Another quality or scene: the times are still the old one's, and of making the new images
+				if (hotPause > 0.0f) {
+					hotPause -= step;
+					return;
+				}
 				// Suddenly over the preset's whole frame: the driver has slowed the GPU down hard. All the way at once, and for
 				// minutes, as it happens again as soon as the GPU is back at its limit
 				const bool sudden = gpu * cap > 1000.0f && gpu * frameCap / 1000.0f > gpuLoad * 1.4f;
@@ -931,6 +1035,17 @@ namespace Fox {
 						occlusionCulling = j.value("occlusionCulling", true);
 						rasterLod = j.value("rasterLod", true);
 						softwareRaster = j.value("softwareRaster", true);
+						if (const auto game = j.find("game"); game != j.end() && game->is_object()) {
+							gameQuality.chosen = true;
+							const std::string resolution = game->value("resolution", std::string());
+							for (int m = 0; m < static_cast<int>(RayTracing::UpscalingMode::Count); m++) {
+								if (resolution == RayTracing::UpscalingModeName(static_cast<RayTracing::UpscalingMode>(m))) gameQuality.resolution = static_cast<RayTracing::UpscalingMode>(m);
+							}
+							gameQuality.bounces = static_cast<uint32_t>(std::clamp(game->value("lightBounces", 2), 1, 8));
+							gameQuality.frameLimit = std::max(game->value("frameLimit", 60.0f), 0.0f);
+							gameQuality.detailedWater = game->value("detailedWater", false);
+							gameQuality.lowered = game->value("lowered", 0);
+						}
 					}
 				}
 				catch (const std::exception& e) {
@@ -968,13 +1083,37 @@ namespace Fox {
 				try {
 					std::filesystem::create_directories("Settings");
 					std::ofstream out("Settings/Render.json");
-					out << nlohmann::json{ { "preset", PresetName(preset) }, { "pipeline", PipelineName(renderPipeline) },
+					nlohmann::json j{ { "preset", PresetName(preset) }, { "pipeline", PipelineName(renderPipeline) },
 						{ "screenTraces", screenTraces }, { "lighterOnBattery", lighterOnBattery }, { "lighterWhenHot", lighterWhenHot }, { "highQualityWater", highQualityWater }, { "compressTextures", compressTextures }, { "textureQuality", Managers::TextureQualityName(textureQuality) }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
- 							{ "softwareRaster", softwareRaster } }.dump(2) << "\n";
+ 							{ "softwareRaster", softwareRaster } };
+					if (gameQuality.chosen) {
+						j["game"] = { { "resolution", RayTracing::UpscalingModeName(gameQuality.resolution) }, { "lightBounces", gameQuality.bounces },
+							{ "frameLimit", gameQuality.frameLimit }, { "detailedWater", gameQuality.detailedWater }, { "lowered", gameQuality.lowered } };
+					}
+					out << j.dump(2) << "\n";
 				}
 				catch (const std::exception& e) {
 					std::cout << "Settings/Render.json: " << e.what() << "\n";
 				}
+			}
+
+			int64_t VulkanRHI::GetVideoMemoryLeft() const {
+				// Below 0: more is in use than the system gives, and it pages to system memory
+				if (!memoryBudget) return UNKNOWN_MEMORY;
+				VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
+				VkPhysicalDeviceMemoryProperties2 properties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2 };
+				properties.pNext = &budget;
+				vkGetPhysicalDeviceMemoryProperties2(physicalDevice, &properties);
+				int64_t free = UNKNOWN_MEMORY;
+				for (uint32_t h = 0; h < properties.memoryProperties.memoryHeapCount; h++) {
+					const auto& heap = properties.memoryProperties.memoryHeaps[h];
+					if (!(heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) || heap.size < (256ull << 20)) continue; // Not the small BAR window
+					free = std::max(free, static_cast<int64_t>(budget.heapBudget[h]) - static_cast<int64_t>(budget.heapUsage[h]));
+				}
+				if (videoMemoryLimit > 0) { // (The system keeps about a tenth for itself)
+					free = std::min(free, videoMemoryLimit / 10 * 9 - GetVideoMemoryUsed());
+				}
+				return free;
 			}
 
 			int64_t VulkanRHI::GetVideoMemoryUsed() const {
@@ -990,7 +1129,7 @@ namespace Fox {
 				return used;
 			}
 
-			float VulkanRHI::GetSceneMemory(const std::string& scene, int quality, bool texturesOnly) {
+			float VulkanRHI::GetSceneMemory(const std::string& scene, int quality, int resolution, int part) {
 				if (!sceneMemoryRead) {
 					sceneMemoryRead = true;
 					try {
@@ -998,8 +1137,9 @@ namespace Fox {
 						if (in) {
 							const nlohmann::json j = nlohmann::json::parse(in);
 							for (const auto& [name, value] : j.items()) {
+								if (!value.contains("world")) continue; // Of an older version: measured again
 								SceneMemory& memory = sceneMemory[name];
-								memory.rest = value.value("rest", 0.0f);
+								memory.rest = value.value("world", 0.0f);
 								for (int q = 0; q < static_cast<int>(Managers::TextureQuality::Count); q++) {
 									memory.textures[q] = value.at("textures").value(Managers::TextureQualityName(static_cast<Managers::TextureQuality>(q)), 0.0f);
 								}
@@ -1015,8 +1155,18 @@ namespace Fox {
 					return -1.0f;
 				}
 				// (Past their share of the memory textures are halved: FitTexturesToMemory)
-				const float textures = std::min(it->second.textures[quality], static_cast<float>(static_cast<double>(gpuMemory >> 20) * textureShare));
-				return texturesOnly ? textures : textures + it->second.rest;
+				const float share = static_cast<float>(static_cast<double>(gpuMemory >> 20) * textureShare);
+				const float textures = std::min(it->second.textures[quality], share);
+				if (part == 1) {
+					return textures;
+				}
+				const RayTracing::UpscalingMode mode = resolution < 0 ? upscalingMode
+					: static_cast<RayTracing::UpscalingMode>(std::max(static_cast<int>(RayTracing::UpscalingMode::Count) - 1 - resolution, 0));
+				const float all = textures + it->second.rest + static_cast<float>(RenderImageBytesAt(mode) >> 20);
+				if (part == 2) { // Does it fit, nothing made smaller for it?
+					return all <= GraphicsControl(14, 0.0f) && it->second.textures[quality] <= static_cast<float>(static_cast<double>(gpuMemory >> 20) * DEFAULT_TEXTURE_SHARE) ? 1.0f : 0.0f;
+				}
+				return all;
 			}
 
 			void VulkanRHI::MeasureSceneMemory() {
@@ -1051,7 +1201,7 @@ namespace Fox {
 				}
 				const auto& textures = Managers::TextureManager::Get();
 				SceneMemory memory;
-				memory.rest = std::round(static_cast<float>((used - static_cast<int64_t>(textures.GetBindlessTextureBytes())) / 1048576.0));
+				memory.rest = std::round(static_cast<float>((used - static_cast<int64_t>(textures.GetBindlessTextureBytes()) - RenderImageBytes()) / 1048576.0));
 				for (int q = 0; q < static_cast<int>(Managers::TextureQuality::Count); q++) {
 					memory.textures[q] = std::round(static_cast<float>(textures.BytesAtQuality(static_cast<Managers::TextureQuality>(q)) / 1048576.0));
 				}
@@ -1070,7 +1220,7 @@ namespace Fox {
 						for (int q = 0; q < static_cast<int>(Managers::TextureQuality::Count); q++) {
 							j[name]["textures"][Managers::TextureQualityName(static_cast<Managers::TextureQuality>(q))] = m.textures[q];
 						}
-						j[name]["rest"] = m.rest;
+						j[name]["world"] = m.rest;
 					}
 					std::filesystem::create_directories("Settings");
 					std::ofstream("Settings/VideoMemory.json") << j.dump(2) << "\n";
@@ -1149,8 +1299,10 @@ if (!gbuffer) {
 
 			void VulkanRHI::SetRenderPreset(RenderPreset newPreset) {
 				preset = newPreset;
+				HoldGameQuality();
 				hotLevel = 0; // From the top
 				hotTime = coolTime = gpuLoad = 0.0f;
+				hotPause = HOT_PAUSE;
 				coolWait = 30.0f;
 				wentBack = false;
 				SaveRenderSettings();
@@ -1164,6 +1316,14 @@ if (!gbuffer) {
 				SetUpscalingMode(settings.upscaling);
 				upscalingModeChosenByUser = false;
 				UpdateWindowTitle(0.0f);
+			}
+
+			void VulkanRHI::HoldGameQuality() {
+				if (gameQualityActive) { // Picked by hand while the game plays: seen until it stops
+					gameQualityActive = false;
+					gameQualityHeld = true;
+					ApplyPresetSettings(CurrentSettings());
+				}
 			}
 
 			void VulkanRHI::WaitForFrameCap() {
@@ -1189,6 +1349,7 @@ if (!gbuffer) {
 				// The G-buffer and the denoisers' images are about to be replaced
 				vkDeviceWaitIdle(device);
 
+				HoldGameQuality();
 				upscalingMode = mode;
 				upscalingModeChosenByUser = true;
 
@@ -1273,17 +1434,8 @@ if (!gbuffer) {
 				// A denoiser that cannot work at this size (DLSS: its feature is made here, and the driver can refuse it,
 				// an old driver always, a short-of-memory one now and then) stays in the list but stands aside: another
 				// one shows the image, and it is tried again at the next resize or when picked again
-				denoiserUnavailable.assign(denoisers.size(), false);
-				size_t working = 0;
-				for (size_t i = 0; i < denoisers.size(); i++) {
-					working += TryResizeDenoiser(i) ? 1 : 0;
-				}
-				if (working == 0) {
-					throw std::runtime_error("No denoiser can work at this resolution");
-				}
-
+				const size_t active = MakeDenoiserFrom(chosenDenoiser);
 				denoisersSized = true;
-				const size_t active = AvailableDenoiserFrom(chosenDenoiser);
 				if (active != chosenDenoiser) {
 					std::cout << denoisers[active]->GetName() << " stands in for " << denoisers[chosenDenoiser]->GetName()
 						<< " (it is tried again when the resolution or upscaling changes, or when it is picked)\n";
@@ -1305,28 +1457,32 @@ if (!gbuffer) {
 				}
 			}
 
-			size_t VulkanRHI::AvailableDenoiserFrom(size_t index) const {
+			size_t VulkanRHI::MakeDenoiserFrom(size_t index) {
+				// Only the one in use has images: together they took several times as much
+				denoisersSized = false;
+				for (size_t i = 0; i < denoisers.size(); i++) {
+					if (i != index % denoisers.size()) denoisers[i]->Release();
+				}
+				denoiserUnavailable.assign(denoisers.size(), false);
 				for (size_t step = 0; step < denoisers.size(); step++) {
 					const size_t i = (index + step) % denoisers.size();
-					if (i >= denoiserUnavailable.size() || !denoiserUnavailable[i]) {
+					if (TryResizeDenoiser(i)) {
 						return i;
 					}
+					denoisers[i]->Release();
 				}
-				return index % denoisers.size();
+				throw std::runtime_error("No denoiser can work at this resolution");
 			}
 
 			void VulkanRHI::SelectDenoiser(size_t index) {
 				chosenDenoiser = index % denoisers.size();
 				if (!denoisersSized) {
-					return; // Start-up: BindGBuffer activates it once the denoisers have their images
+					return; // Start-up: BindGBuffer activates it once it has its images
 				}
-				if (chosenDenoiser < denoiserUnavailable.size() && denoiserUnavailable[chosenDenoiser]) {
-					vkDeviceWaitIdle(device); // Its images are about to be made again
-					if (TryResizeDenoiser(chosenDenoiser)) {
-						std::cout << denoisers[chosenDenoiser]->GetName() << " is available again\n";
-					}
-				}
-				ActivateDenoiser(AvailableDenoiserFrom(chosenDenoiser));
+				vkDeviceWaitIdle(device); // The images of the one in use are given back
+				const size_t active = MakeDenoiserFrom(chosenDenoiser);
+				denoisersSized = true;
+				ActivateDenoiser(active);
 			}
 
 			void VulkanRHI::ActivateDenoiser(size_t index) {
@@ -1539,6 +1695,7 @@ if (!gbuffer) {
 
 				// Menu commands of the previous frame that replace rendering resources (as their keys do)
 				RunDeferredCommands();
+				UpdateGameQuality(); // Play started or stopped, or its settings menu
 				UpdateBatteryMode(); // The charger plugged in, or out
 				UpdateHotMode(deltaTime);
 
@@ -1747,7 +1904,7 @@ if (!gbuffer) {
 				cam.nearPlane = camera->GetNearPlane();
 				cam.historyValid = resetHistory ? 0u : 1u;
 				raytracingScene->FillVolumeConstants(cam);
-				cam.cloudShape.y = highQualityWater ? 1.0f : 0.0f;
+				cam.cloudShape.y = (gameQualityActive ? gameQuality.detailedWater : highQualityWater) ? 1.0f : 0.0f;
 				if (pickRequested) {
 					const glm::vec2 display(capabilities.currentExtent.width, capabilities.currentExtent.height);
 					cam.pickPixel = glm::ivec2(pickMouse / display * glm::vec2(extent.width, extent.height));
@@ -2217,6 +2374,17 @@ if (!gbuffer) {
 						<< (Managers::TextureManager::Get().GetBindlessTextureBytes() >> 20) << " MiB\n";
 				}
 
+				// The scene the game went to may leave too little for the images made before it. And DLSS holds on to the memory of
+				// the finest resolution tried in a settings menu: a moment to take it back, while the loading screen is up
+				if (switched) {
+					hotPause = HOT_PAUSE;
+					const int64_t free = raytracingScene->videoMemoryFree();
+					if ((free >= 0 && free < MEMORY_MARGIN) || RenderImageBytes() - RenderImageBytesAt(upscalingMode) > (64ll << 20)) {
+						vkDeviceWaitIdle(device);
+						CreateRenderTargets(true);
+					}
+				}
+
 				MeasureSceneMemory();
 
 				// A loaded scene file's view
@@ -2321,13 +2489,32 @@ if (!gbuffer) {
 				return !halved.empty();
 			}
 
-			void VulkanRHI::CreateRenderTargets() {
+			void VulkanRHI::LoweredForMemory(int what) {
+				// The game's settings asked for more than there was: they become what fitted, and its menu can say so
+				if (!gameQualityActive) {
+					return;
+				}
+				if (what == 2) {
+					if (static_cast<int>(gameQuality.resolution) >= static_cast<int>(memoryFloor)) return;
+					gameQuality.resolution = memoryFloor;
+				}
+				gameQuality.lowered |= what;
+				SaveRenderSettings();
+			}
+
+			void VulkanRHI::CreateRenderTargets(bool fromNothing) {
 				// The render images at this resolution, and the denoisers' and the hybrid pass's. Short of video memory,
 				// textures give some back first (their share shrinks, down to a quarter), then the resolution steps down:
 				// the renderer carries on instead of stopping
-				for (;;) {
+				// fromNothing: the denoiser gives all back first, also what it would keep for its next images. It takes DLSS 2 seconds
+				for (;; fromNothing = true) {
 					std::string failure;
 					try {
+						if (fromNothing) {
+							for (auto& denoiser : denoisers) {
+								denoiser->Release();
+							}
+						}
 						CreateGBuffer();
 						BindGBuffer();
 					}
@@ -2353,6 +2540,7 @@ if (!gbuffer) {
 						if (FitTexturesToMemory()) {
 							std::cout << (failure.empty() ? std::string(denoisers[chosenDenoiser]->GetName()) + " could not start" : failure)
 								<< ": textures made smaller to make room\n";
+							LoweredForMemory(1);
 							RefreshTextureDescriptors();
 							continue;
 						}
@@ -2369,6 +2557,7 @@ if (!gbuffer) {
 						memoryFloorExtent = ImageExtent();
 						std::cout << "Not enough video memory to render at " << RayTracing::UpscalingModeName(upscalingMode) << " (" << failure
 							<< "): rendering at " << RayTracing::UpscalingModeName(memoryFloor) << " instead\n";
+						LoweredForMemory(2);
 						continue;
 					}
 					throw std::runtime_error(failure);

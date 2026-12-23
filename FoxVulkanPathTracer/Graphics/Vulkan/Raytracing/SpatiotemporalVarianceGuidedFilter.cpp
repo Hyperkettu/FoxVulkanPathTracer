@@ -35,6 +35,12 @@ namespace Fox {
 				{
 				}
 
+				void SpatiotemporalVarianceGuidedFilter::Release() {
+					for (auto* image : { &illuminationPing, &illuminationPong, &illuminationHistory, &momentsHistory, &normalDepthHistory, &moments, &output }) {
+						image->reset();
+					}
+				}
+
 				void SpatiotemporalVarianceGuidedFilter::Resize(const GBuffer& gbuffer, const OutputSettings& /*output*/) {
 					extent = gbuffer.extent;
 

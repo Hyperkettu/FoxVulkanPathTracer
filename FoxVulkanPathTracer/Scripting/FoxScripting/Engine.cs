@@ -1615,8 +1615,16 @@ namespace Fox
     /// <summary>How large the textures of models and materials may be: 512, 1024, 2048 or 4096 texels across, or as they are</summary>
     public enum TextureQuality { Low, Medium, High, VeryHigh, UltraHigh }
 
+    /// <summary>How many pixels are traced, of the display's: a ninth, a quarter, a third, not quite half, or all of them. DLSS
+    /// makes the full image of them (without it they are stretched)</summary>
+    public enum RenderResolution { UltraPerformance, Performance, Balanced, Quality, Native }
+
+    /// <summary>Why the image is lighter than the settings ask for, for now</summary>
+    public enum LighterReason { None, Battery, Heat }
+
     /// <summary>Settings of the renderer a game's settings menu can offer. They are kept (Settings/Render.json), not undone when
-    /// play stops.</summary>
+    /// play stops. Setting Resolution, LightBounces, FrameLimit or DetailedWater makes all four the game's own: from then on it
+    /// plays with them instead of the engine's render preset (the editor keeps its preset for editing).</summary>
     public static unsafe class Graphics
     {
         /// <summary>Lower: less video memory. Pictures of the screen's UI stay sharp. In a scene with a world a higher one takes as
@@ -1638,13 +1646,66 @@ namespace Fox
         /// (Settings/VideoMemory.json; a published game brings the editor's along). -1: not known yet.</summary>
         public static int SceneMegabytes(string scene, TextureQuality quality)
         {
-            fixed (byte* p = Native.Utf8(scene ?? "")) return (int)Native.Api->SceneMemory(p, (int)quality, 0);
+            fixed (byte* p = Native.Utf8(scene ?? "")) return (int)Native.Api->SceneMemory(p, (int)quality, -1, 0);
+        }
+        /// <summary>The same at another render resolution</summary>
+        public static int SceneMegabytes(string scene, TextureQuality quality, RenderResolution resolution)
+        {
+            fixed (byte* p = Native.Utf8(scene ?? "")) return (int)Native.Api->SceneMemory(p, (int)quality, (int)resolution, 0);
+        }
+        /// <summary>Whether the scene fits in the video memory there is for the game with these, nothing lowered for it and a
+        /// little left free. True while it is not known (SceneMegabytes -1)</summary>
+        public static bool Fits(string scene, TextureQuality quality, RenderResolution resolution)
+        {
+            fixed (byte* p = Native.Utf8(scene ?? "")) return Native.Api->SceneMemory(p, (int)quality, (int)resolution, 2) != 0.0f;
         }
         /// <summary>The part of SceneMegabytes that is textures</summary>
         public static int SceneTextureMegabytes(string scene, TextureQuality quality)
         {
-            fixed (byte* p = Native.Utf8(scene ?? "")) return (int)Native.Api->SceneMemory(p, (int)quality, 1);
+            fixed (byte* p = Native.Utf8(scene ?? "")) return (int)Native.Api->SceneMemory(p, (int)quality, -1, 1);
         }
+
+        /// <summary>How many pixels are traced</summary>
+        public static RenderResolution Resolution
+        {
+            get => (RenderResolution)(int)Native.Api->GraphicsControl(5, 0.0f);
+            set => Native.Api->GraphicsControl(6, (float)value);
+        }
+        /// <summary>How many times light goes on from a surface to the next, 1 to 8: more light in shaded places, more work</summary>
+        public static int LightBounces
+        {
+            get => (int)Native.Api->GraphicsControl(7, 0.0f);
+            set => Native.Api->GraphicsControl(8, value);
+        }
+        /// <summary>Frames per second at most (0: as many as the display shows)</summary>
+        public static int FrameLimit
+        {
+            get => (int)Native.Api->GraphicsControl(9, 0.0f);
+            set => Native.Api->GraphicsControl(10, value);
+        }
+        /// <summary>Water's reflection and what is seen through it both in every frame, and its ripples in every ray</summary>
+        public static bool DetailedWater
+        {
+            get => Native.Api->GraphicsControl(11, 0.0f) != 0.0f;
+            set => Native.Api->GraphicsControl(12, value ? 1.0f : 0.0f);
+        }
+        /// <summary>The game has set its own quality (now or in an earlier run). False: a first start, to choose a fitting one</summary>
+        public static bool HasOwnQuality => Native.Api->GraphicsControl(13, 0.0f) != 0.0f;
+        /// <summary>Megabytes of video memory the system lets the game use now: less than VideoMegabytes, as other programs need some</summary>
+        public static int AvailableMegabytes => (int)Native.Api->GraphicsControl(14, 0.0f);
+        /// <summary>The resolution rendered at now: lower than Resolution on battery, when hot or short of video memory</summary>
+        public static RenderResolution RenderedResolution => (RenderResolution)(int)Native.Api->GraphicsControl(15, 0.0f);
+        /// <summary>Why the image is lighter than the settings ask for now</summary>
+        public static LighterReason Lighter => (LighterReason)(int)Native.Api->GraphicsControl(16, 0.0f);
+        /// <summary>Textures were made smaller, because video memory was short, since ForgetLowered (kept from run to run)</summary>
+        public static bool TexturesWereLowered => ((int)Native.Api->GraphicsControl(17, 0.0f) & 1) != 0;
+        /// <summary>Resolution was lowered (it is now what fitted), because video memory was short, since ForgetLowered</summary>
+        public static bool ResolutionWasLowered => ((int)Native.Api->GraphicsControl(17, 0.0f) & 2) != 0;
+        public static void ForgetLowered() => Native.Api->GraphicsControl(18, 0.0f);
+        /// <summary>A laptop's or a mid-range GPU</summary>
+        public static bool ModestGpu => Native.Api->GraphicsControl(19, 0.0f) != 0.0f;
+        /// <summary>DLSS denoises and enlarges the image; otherwise a simpler filter does, and lower resolutions look softer</summary>
+        public static bool UsesDlss => Native.Api->GraphicsControl(20, 0.0f) != 0.0f;
     }
 
     public static unsafe class Profiler

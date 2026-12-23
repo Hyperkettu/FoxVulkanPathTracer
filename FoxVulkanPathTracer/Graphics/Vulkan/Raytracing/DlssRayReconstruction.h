@@ -33,6 +33,9 @@ namespace Fox {
 					const char* GetName() const override { return "DLSS Ray Reconstruction"; }
 
 					void Resize(const GBuffer& gbuffer, const OutputSettings& output) override;
+					void Release() override;
+					uint64_t MemoryAt(VkExtent2D render, VkExtent2D display) const override;
+					uint64_t MemoryHeld() const override;
 					void Denoise(CommandList& commandList, const DenoiserFrameInfo& frame) override;
 
 					VkImageView GetOutputView() const override { return output->GetView(); }
@@ -45,6 +48,8 @@ namespace Fox {
 					static std::vector<std::string> GetDeviceExtensions(VkInstance instance, VkPhysicalDevice physicalDevice);
 
 				private:
+					void Start(); // NGX
+					void Stop();
 					void ReleaseFeature();
 
 					DeviceContext context;

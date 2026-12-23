@@ -220,7 +220,7 @@ namespace Fox {
                 // The renderer's settings for scripts (Graphics, ScriptApi.h GraphicsControl), set by it
                 std::function<float(int action, float value)> graphicsControl;
                 std::chrono::steady_clock::time_point escapeAsked{}; // When a script last asked about the Escape key
-                std::function<float(const std::string& scene, int quality, bool texturesOnly)> sceneMemory;
+                std::function<float(const std::string& scene, int quality, int resolution, int part)> sceneMemory;
                 // The texture quality changed (TextureManager::SetSizeLimit): baked materials are baked again, and textures
                 // short of it read again from their files, in place. The device must be idle. Returns how many were read
                 int ApplyTextureLimit();

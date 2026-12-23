@@ -118,6 +118,10 @@ namespace Fox {
 					: context(context)
 					, preparePass(context.device, "Shaders/dlss_prepare.spv", 7, 1, sizeof(PrepareConstants))
 				{
+					Start(); // (Throws where it cannot work)
+				}
+
+				void DlssRayReconstruction::Start() {
 					ThrowIfFailed(
 						NVSDK_NGX_VULKAN_Init_with_ProjectID(
 							PROJECT_ID, NVSDK_NGX_ENGINE_TYPE_CUSTOM, ENGINE_VERSION, ApplicationDataPath().c_str(),
@@ -138,8 +142,7 @@ namespace Fox {
 						int needsUpdatedDriver = 0;
 						NVSDK_NGX_Parameter_GetI(parameters, NVSDK_NGX_Parameter_SuperSamplingDenoising_NeedsUpdatedDriver, &needsUpdatedDriver);
 
-						NVSDK_NGX_VULKAN_DestroyParameters(parameters);
-						NVSDK_NGX_VULKAN_Shutdown1(context.device);
+						Stop();
 
 						throw std::runtime_error(needsUpdatedDriver
 							? "the graphics driver is too old"
@@ -149,13 +152,16 @@ namespace Fox {
 
 				DlssRayReconstruction::~DlssRayReconstruction() {
 					vkDeviceWaitIdle(context.device);
+					Stop();
+				}
 
-					ReleaseFeature();
-
-					if (parameters) {
-						NVSDK_NGX_VULKAN_DestroyParameters(parameters);
+				void DlssRayReconstruction::Stop() {
+					if (!parameters) {
+						return;
 					}
-
+					ReleaseFeature();
+					NVSDK_NGX_VULKAN_DestroyParameters(parameters);
+					parameters = nullptr;
 					NVSDK_NGX_VULKAN_Shutdown1(context.device);
 				}
 
@@ -166,12 +172,42 @@ namespace Fox {
 					}
 				}
 
+				void DlssRayReconstruction::Release() {
+					// NGX keeps the memory of a released feature for the next one, and never gives it back: 630 MiB after a
+					// moment of Native, whatever came after it. Shut down, it does
+					Stop();
+					for (auto* image : { &normalRoughness, &depth, &motion, &specularHitDistance, &output }) {
+						image->reset();
+					}
+				}
+
+				uint64_t DlssRayReconstruction::MemoryAt(VkExtent2D render, VkExtent2D display) const {
+					const uint64_t pixels = static_cast<uint64_t>(render.width) * render.height, shown = static_cast<uint64_t>(display.width) * display.height;
+					// The guide buffers and the output, and the network's own (DLSS 4, preset F, by its statistics at 1920x1260: 123 MiB
+					// at Ultra Performance, 142 at Performance, 208 at Quality, 391 at Native)
+					const uint64_t network = std::max<uint64_t>((40ull << 20) + shown * 9 + pixels * 142, (100ull << 20) + shown * 10);
+					return pixels * 24 + shown * 8 + network;
+				}
+
+				uint64_t DlssRayReconstruction::MemoryHeld() const {
+					unsigned long long network = 0;
+					if (!feature || NVSDK_NGX_FAILED(NGX_DLSSD_GET_STATS(parameters, &network)) || network == 0) {
+						return 0;
+					}
+					return static_cast<uint64_t>(extent.width) * extent.height * 24 + static_cast<uint64_t>(outputExtent.width) * outputExtent.height * 8 + network;
+				}
+
 				void DlssRayReconstruction::Resize(const GBuffer& newGBuffer, const OutputSettings& outputSettings) {
 					gbuffer = &newGBuffer;
 					extent = newGBuffer.extent;
 					outputExtent = outputSettings.displayExtent;
 
-					ReleaseFeature();
+					if (parameters) {
+						ReleaseFeature();
+					}
+					else {
+						Start();
+					}
 
 					// Guide buffers at render resolution, the reconstructed image at display resolution
 					normalRoughness = CreateStorageImage(context, extent, NORMAL_ROUGHNESS_FORMAT);
@@ -234,11 +270,7 @@ namespace Fox {
 					if (NVSDK_NGX_FAILED(result)) {
 						// Not usable at this size: give its memory back to the denoiser that stands in (Resize tries again)
 						feature = nullptr;
-						normalRoughness.reset();
-						depth.reset();
-						motion.reset();
-						specularHitDistance.reset();
-						output.reset();
+						Release();
 					}
 
 					// The capability query can pass and the feature still be refused: this DLSS is newer than the driver
