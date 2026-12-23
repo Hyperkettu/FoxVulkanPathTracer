@@ -61,6 +61,7 @@ namespace Fox {
 		class ClothSimulation;
 		struct Fracture;
 		class NavigationGrid;
+		struct NavigationSearch;
 
 		using Transform = Fox::Scene::RayTracing::RayTracingScene::ObjectTransform;
 
@@ -640,6 +641,9 @@ namespace Fox {
 			// (an agent chasing someone it cannot get to plans several times a second)
 			float wideSearchWait = 0.0f;
 			glm::vec3 wideSearchFrom{ 0.0f }, wideSearchTo{ 0.0f };
+			// While playing the whole terrain is searched on another thread: it walks on as near as it can get meanwhile
+			std::shared_ptr<NavigationSearch> wideSearch;
+			glm::vec3 plannedTo{ 0.0f };    // The target path was planned for
 			std::string status;
 			// While the scene plays
 			float groundOffset = 0.0f;     // Its height above the ground when play started

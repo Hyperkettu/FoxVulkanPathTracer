@@ -16,30 +16,6 @@ namespace Fox {
 				const glm::vec3 UP(0.0f, 1.0f, 0.0f);
 				constexpr int MAX_CELLS = 1024; // A side of the grid at most
 
-				// Whether the segment from a to b meets the box
-				bool SegmentHitsBox(const glm::vec3& a, const glm::vec3& b, const glm::vec3& low, const glm::vec3& high) {
-					float t0 = 0.0f, t1 = 1.0f;
-					const glm::vec3 d = b - a;
-					for (int axis = 0; axis < 3; axis++) {
-						if (std::abs(d[axis]) < 1e-9f) {
-							if (a[axis] < low[axis] || a[axis] > high[axis]) {
-								return false;
-							}
-							continue;
-						}
-						float tNear = (low[axis] - a[axis]) / d[axis], tFar = (high[axis] - a[axis]) / d[axis];
-						if (tNear > tFar) {
-							std::swap(tNear, tFar);
-						}
-						t0 = std::max(t0, tNear);
-						t1 = std::min(t1, tFar);
-						if (t0 > t1) {
-							return false;
-						}
-					}
-					return true;
-				}
-
 				// Whether a triangle (seen from above) overlaps the square from low to high: separating axes
 				bool TriangleOverlapsSquare(const glm::vec2 (&v)[3], const glm::vec2& low, const glm::vec2& high) {
 					if (std::max({ v[0].x, v[1].x, v[2].x }) < low.x || std::min({ v[0].x, v[1].x, v[2].x }) > high.x
@@ -150,228 +126,299 @@ namespace Fox {
 				return shape.get();
 			}
 
-			Fox::Scene::NavigationGrid::Result MainRayTracingScene::FindPath(Entity agent, const glm::vec3& from, const glm::vec3& to, std::string& status,
-				std::shared_ptr<const Fox::Scene::NavigationGrid>* keep, bool wholeTerrain) {
-				using Grid = Fox::Scene::NavigationGrid;
-				const auto started = std::chrono::steady_clock::now();
-				Grid::Result result;
-				auto& registry = graph.GetRegistry();
-				NavAgentComponent defaults;
-				NavAgentComponent* settings = registry.TryGet<NavAgentComponent>(agent);
-				if (!settings) {
-					settings = &defaults;
-				}
+			void MainRayTracingScene::MakeNavSpans(const MeshComponent& mesh, NavFootprint& footprint, float cell, const glm::ivec2& first, const glm::ivec2& last) {
+				footprint.spans.clear();
+				const glm::mat4& world = footprint.world;
+				const float halfCell = 0.5f * cell;
+				auto cellCentre = [&](int c, int r) { return navOrigin + (glm::vec2(c, r) + 0.5f) * cell; };
 
-				// The grid: over the terrain, or over the ground plane around the way there
-				const bool onTerrain = environment.terrain && terrainPlaced && terrain.IsCreated();
-				if (!onTerrain && !environment.ground) {
-					status = "No ground to walk on (Environment: ground plane or terrain)";
-					return result;
-				}
-				glm::vec2 corner, extent;
-				bool canWiden = false; // There is more terrain than the part searched
-				if (onTerrain) {
-					const float size = terrain.settings.size;
-					const glm::vec2 terrainLow = glm::vec2(terrain.settings.position.x, terrain.settings.position.z) - 0.5f * size;
-					const glm::vec2 terrainHigh = terrainLow + size;
-					const glm::vec2 a(from.x, from.z), b(to.x, to.z);
-					if (glm::any(glm::lessThan(glm::min(a, b), terrainLow)) || glm::any(glm::greaterThan(glm::max(a, b), terrainHigh))) {
-						status = "Off the terrain: agents walk on it";
-						return result;
+				if (footprint.rough) {
+					for (int r = first.y; r <= last.y; r++) {
+						for (int c = first.x; c <= last.x; c++) {
+							footprint.spans.push_back({ c, r, footprint.low.y, footprint.high.y });
+						}
 					}
-					// Around the way (room to go round what is in it), within the terrain
-					const float margin = wholeTerrain ? size : std::max(30.0f, 0.5f * glm::distance(a, b));
-					corner = glm::max(glm::min(a, b) - margin, terrainLow);
-					extent = glm::min(glm::max(a, b) + margin, terrainHigh) - corner;
-					canWiden = !wholeTerrain && (extent.x < size || extent.y < size);
+				}
+				else if (mesh.type == MeshComponent::Type::Sphere) {
+					const glm::vec3 centre(world[3]);
+					const float radius = 0.5f * (footprint.high.y - footprint.low.y);
+					for (int r = first.y; r <= last.y; r++) {
+						for (int c = first.x; c <= last.x; c++) {
+							// Its nearest point of the cell to the centre (a disc as wide as the cell around it)
+							const float d = std::max(0.0f, glm::distance(cellCentre(c, r), glm::vec2(centre.x, centre.z)) - halfCell * 1.4142f);
+							if (d < radius) {
+								const float half = std::sqrt(radius * radius - d * d);
+								footprint.spans.push_back({ c, r, centre.y - half, centre.y + half });
+							}
+						}
+					}
+				}
+				else if (!footprint.shape) {
+					// A trunk or a box: where the upright line through the cell's centre is inside it
+					const glm::vec3 low(-footprint.dimensions.x, mesh.type == MeshComponent::Type::Tree ? footprint.dimensions.w : -footprint.dimensions.y, -footprint.dimensions.z);
+					const glm::vec3 high(footprint.dimensions.x, footprint.dimensions.y, footprint.dimensions.z);
+					const glm::mat4 toLocal = glm::inverse(world);
+					const glm::vec3 up(toLocal[1]);
+					for (int r = first.y; r <= last.y; r++) {
+						for (int c = first.x; c <= last.x; c++) {
+							const glm::vec2 p = cellCentre(c, r);
+							float y0 = footprint.low.y, y1 = footprint.high.y;
+							const glm::vec3 a(toLocal * glm::vec4(p.x, y0, p.y, 1.0f));
+							float t0 = 0.0f, t1 = y1 - y0;
+							for (int axis = 0; axis < 3 && t0 <= t1; axis++) {
+								if (std::abs(up[axis]) < 1e-9f) {
+									if (a[axis] < low[axis] || a[axis] > high[axis]) {
+										t1 = -1.0f;
+									}
+									continue;
+								}
+								const float ta = (low[axis] - a[axis]) / up[axis], tb = (high[axis] - a[axis]) / up[axis];
+								t0 = std::max(t0, std::min(ta, tb));
+								t1 = std::min(t1, std::max(ta, tb));
+							}
+							if (t0 <= t1) {
+								footprint.spans.push_back({ c, r, y0 + t0, y0 + t1 });
+							}
+						}
+					}
 				}
 				else {
-					const glm::vec2 a(from.x, from.z), b(to.x, to.z);
-					const float margin = std::max(20.0f, 0.5f * glm::distance(a, b));
-					corner = glm::min(a, b) - margin;
-					extent = glm::max(a, b) + margin - corner;
+					// Every triangle is in the cells it covers (from above), at its heights there. A cell's heights that
+					// touch are one: a few per cell are left of any number of triangles
+					const ModelShape& shape = *footprint.shape;
+					std::vector<glm::vec3> placed(shape.positions.size());
+					for (size_t i = 0; i < placed.size(); i++) {
+						placed[i] = glm::vec3(world * glm::vec4(shape.positions[i], 1.0f));
+					}
+					const int columns = last.x - first.x + 1, rows = last.y - first.y + 1;
+					std::vector<std::vector<glm::vec2>> cells(static_cast<size_t>(columns) * rows);
+					auto add = [&](int c, int r, float low, float high) {
+						auto& heights = cells[static_cast<size_t>(r - first.y) * columns + (c - first.x)];
+						for (size_t i = 0; i < heights.size();) {
+							if (heights[i].x <= high && heights[i].y >= low) {
+								low = std::min(low, heights[i].x);
+								high = std::max(high, heights[i].y);
+								heights[i] = heights.back();
+								heights.pop_back();
+								i = 0; // (Wider now: perhaps it touches one passed over before)
+							}
+							else {
+								i++;
+							}
+						}
+						heights.emplace_back(low, high);
+					};
+					for (size_t t = 0; t + 2 < shape.indices.size(); t += 3) {
+						const glm::vec3& a = placed[shape.indices[t]];
+						const glm::vec3& b = placed[shape.indices[t + 1]];
+						const glm::vec3& d = placed[shape.indices[t + 2]];
+						const float top = std::max({ a.y, b.y, d.y }), bottom = std::min({ a.y, b.y, d.y });
+						const glm::vec2 flat[3] = { glm::vec2(a.x, a.z), glm::vec2(b.x, b.z), glm::vec2(d.x, d.z) };
+						const glm::ivec2 low = glm::max(glm::ivec2(glm::floor((glm::min(glm::min(flat[0], flat[1]), flat[2]) - navOrigin) / cell)), first);
+						const glm::ivec2 high = glm::min(glm::ivec2(glm::floor((glm::max(glm::max(flat[0], flat[1]), flat[2]) - navOrigin) / cell)), last);
+						if (low.x > high.x || low.y > high.y) {
+							continue;
+						}
+						const glm::vec3 normal = glm::cross(b - a, d - a);
+						const float length = glm::length(normal);
+						// Not steep: its height over the cell from its plane; steep (a wall): all of its heights
+						const bool sloped = length > 0.0f && std::abs(normal.y) > 0.2f * length;
+						auto planeHeight = [&](float x, float z) {
+							return glm::clamp(a.y - (normal.x * (x - a.x) + normal.z * (z - a.z)) / normal.y, bottom, top);
+						};
+						const bool single = low == high;
+						for (int r = low.y; r <= high.y; r++) {
+							for (int c = low.x; c <= high.x; c++) {
+								const glm::vec2 centre = cellCentre(c, r);
+								const glm::vec2 from = centre - halfCell, to = centre + halfCell;
+								if (!single && !TriangleOverlapsSquare(flat, from, to)) {
+									continue;
+								}
+								float spanLow = bottom, spanHigh = top;
+								if (sloped) {
+									const float h[4] = { planeHeight(from.x, from.y), planeHeight(to.x, from.y), planeHeight(from.x, to.y), planeHeight(to.x, to.y) };
+									spanLow = std::min({ h[0], h[1], h[2], h[3] });
+									spanHigh = std::max({ h[0], h[1], h[2], h[3] });
+								}
+								add(c, r, spanLow, spanHigh);
+							}
+						}
+					}
+					for (int r = 0; r < rows; r++) {
+						for (int c = 0; c < columns; c++) {
+							for (const glm::vec2& heights : cells[static_cast<size_t>(r) * columns + c]) {
+								footprint.spans.push_back({ first.x + c, first.y + r, heights.x, heights.y });
+							}
+						}
+					}
 				}
-				float cell = glm::clamp(settings->cellSize, 0.1f, 5.0f);
-				cell = std::max(cell, std::max(extent.x, extent.y) / MAX_CELLS);
-				// On whole cells, the same ones for every path: what is open ground for one is for the next too
-				const glm::vec2 origin = onTerrain
-					? glm::vec2(terrain.settings.position.x, terrain.settings.position.z) - 0.5f * terrain.settings.size : glm::vec2(0.0f);
-				const glm::vec2 snapped = origin + glm::floor((corner - origin) / cell) * cell;
-				extent += corner - snapped;
-				corner = snapped;
-				const int columns = std::max(1, static_cast<int>(std::ceil(extent.x / cell)));
-				const int rows = std::max(1, static_cast<int>(std::ceil(extent.y / cell)));
-				auto gridPointer = std::make_shared<Grid>();
-				Grid& grid = *gridPointer;
-				grid.Create(corner, columns, rows, cell);
-				float lowestGround = 1e30f, highestGround = -1e30f;
-				for (int r = 0; r < rows; r++) {
-					for (int c = 0; c < columns; c++) {
-						const glm::vec2 p = grid.CellCentre(c, r);
-						const float y = GetGroundHeightAt(p.x, p.y);
-						grid.Height(c, r) = y;
-						lowestGround = std::min(lowestGround, y);
-						highestGround = std::max(highestGround, y);
+				footprint.spans.shrink_to_fit();
+				footprint.made = true;
+			}
+
+			std::shared_ptr<Fox::Scene::NavigationGrid> MainRayTracingScene::BuildNavigationGrid(Entity agent, const NavAgentComponent& settings, bool onTerrain,
+				const glm::ivec2& first, int columns, int rows, float cell, size_t& obstacles) {
+				auto& registry = graph.GetRegistry();
+				auto gridPointer = std::make_shared<Fox::Scene::NavigationGrid>();
+				auto& grid = *gridPointer;
+				grid.Create(navOrigin + glm::vec2(first) * cell, columns, rows, cell);
+
+				// The ground: a terrain's heights are kept, for all of its cells
+				if (onTerrain) {
+					const int side = std::max(1, static_cast<int>(std::ceil(terrain.settings.size / cell)));
+					if (navHeights.size() > 4) {
+						navHeights.clear();
+					}
+					std::vector<float>& heights = navHeights[cell];
+					if (heights.size() != static_cast<size_t>(side) * side) {
+						heights.resize(static_cast<size_t>(side) * side);
+						for (int r = 0; r < side; r++) {
+							for (int c = 0; c < side; c++) {
+								const glm::vec2 p = navOrigin + (glm::vec2(c, r) + 0.5f) * cell;
+								heights[static_cast<size_t>(r) * side + c] = GetGroundHeightAt(p.x, p.y);
+							}
+						}
+					}
+					for (int r = 0; r < rows; r++) {
+						for (int c = 0; c < columns; c++) {
+							const int x = glm::clamp(first.x + c, 0, side - 1), z = glm::clamp(first.y + r, 0, side - 1);
+							grid.Height(c, r) = heights[static_cast<size_t>(z) * side + x];
+						}
+					}
+				}
+				else {
+					for (int r = 0; r < rows; r++) {
+						for (int c = 0; c < columns; c++) {
+							grid.Height(c, r) = environment.groundHeight;
+						}
 					}
 				}
 
-				const float step = std::max(settings->maxStep, 0.0f);
-				const float height = std::max(settings->height, step + 0.05f);
+				const float step = std::max(settings.maxStep, 0.0f);
+				const float height = std::max(settings.height, step + 0.05f);
 
 				// Obstacles: what stands up into the space it walks through, higher above the ground than a step and
 				// lower than its head. Models by their triangles, spheres by their sphere, trees by their trunk, and
 				// physics bodies where they are now. Not agents: they move.
-				auto cellRange = [&](const glm::vec2& low, const glm::vec2& high, int& c0, int& r0, int& c1, int& r1) {
-					grid.CellAt(low.x, low.y, c0, r0);
-					grid.CellAt(high.x, high.y, c1, r1);
-					c0 = std::max(c0, 0);
-					r0 = std::max(r0, 0);
-					c1 = std::min(c1, columns - 1);
-					r1 = std::min(r1, rows - 1);
-					return c0 <= c1 && r0 <= r1;
-				};
-				// Blocks the cell if something spans heights low..high over it, in the way
-				auto blockSpan = [&](int c, int r, float low, float high) {
-					const float ground = grid.Height(c, r);
-					if (high > ground + step && low < ground + height) {
-						grid.Block(c, r);
-						return true;
-					}
-					return false;
-				};
+				if (navFootprints.size() > 4) {
+					navFootprints.clear();
+				}
+				auto& footprints = navFootprints[cell];
+				if (footprints.size() > 2 * registry.Count<MeshComponent>() + 64) {
+					footprints.clear(); // Mostly of entities that are gone
+				}
+				const glm::ivec2 end = first + glm::ivec2(columns, rows) - 1;
 				const float halfCell = 0.5f * cell;
-				std::vector<glm::vec3> placed; // A model's vertices in the world
-				size_t obstacles = 0, triangles = 0;
 				registry.Each<MeshComponent>([&](Entity entity, MeshComponent& mesh) {
-					if (!mesh.enabled || entity == agent || graph.IsAncestorOf(agent, entity) || !graph.IsActiveInGame(entity) || IsNavAgentPart(entity) || WalksThroughFoliage(entity)) {
+					if (!mesh.enabled) {
 						return;
 					}
-					const glm::mat4 world = graph.GetWorldMatrix(entity);
-					const glm::vec3 scale(glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])));
-					bool blocks = false;
-					int c0, r0, c1, r1;
-
-					if (mesh.type == MeshComponent::Type::Sphere) {
-						const glm::vec3 centre(world[3]);
-						const float radius = mesh.radius * std::max({ scale.x, scale.y, scale.z });
-						if (centre.y - radius > highestGround + height || centre.y + radius < lowestGround + step
-							|| !cellRange(glm::vec2(centre.x, centre.z) - radius, glm::vec2(centre.x, centre.z) + radius, c0, r0, c1, r1)) {
+					const bool isTree = mesh.type == MeshComponent::Type::Tree;
+					const ModelShape* shape = nullptr;
+					glm::vec4 dimensions(0.0f); // Half its size (w: where a trunk starts)
+					if (isTree) {
+						if (!mesh.tree) {
 							return;
 						}
-						for (int r = r0; r <= r1; r++) {
-							for (int c = c0; c <= c1; c++) {
-								// Its nearest point of the cell to the centre (a disc as wide as the cell around it)
-								const float d = std::max(0.0f, glm::distance(grid.CellCentre(c, r), glm::vec2(centre.x, centre.z)) - halfCell * 1.4142f);
-								if (d < radius) {
-									const float half = std::sqrt(radius * radius - d * d);
-									blocks |= blockSpan(c, r, centre.y - half, centre.y + half);
-								}
-							}
-						}
+						const auto& trunk = mesh.tree->shape;
+						const float radius = std::max(0.05f, trunk.trunkRadius * 0.5f * (1.0f + trunk.trunkTaper));
+						dimensions = glm::vec4(radius, trunk.trunkLength, radius, 0.0f);
 					}
-					else if (mesh.type == MeshComponent::Type::Tree || mesh.IsShape()) {
-						if (mesh.type == MeshComponent::Type::Tree && !mesh.tree) {
-							return;
-						}
-						// The trunk (the crown is above it), or a shape's box, grown by half a cell so a thin one is not missed
-						const glm::vec3 grow = halfCell / glm::max(scale, glm::vec3(1e-4f));
-						glm::vec3 low, high;
-						if (mesh.type == MeshComponent::Type::Tree) {
-							const auto& trunk = mesh.tree->shape;
-							const float radius = std::max(0.05f, trunk.trunkRadius * 0.5f * (1.0f + trunk.trunkTaper));
-							low = glm::vec3(-radius, 0.0f, -radius) - grow;
-							high = glm::vec3(radius, trunk.trunkLength, radius) + grow;
-						}
-						else {
-							const glm::vec3 half = glm::max(Fox::Scene::ShapeHalfExtents(mesh), glm::vec3(0.01f));
-							low = -half - grow;
-							high = half + grow;
-						}
-						glm::vec3 worldLow(1e30f), worldHigh(-1e30f);
-						for (int i = 0; i < 8; i++) {
-							const glm::vec3 p = glm::vec3(world * glm::vec4((i & 1) ? high.x : low.x, (i & 2) ? high.y : low.y, (i & 4) ? high.z : low.z, 1.0f));
-							worldLow = glm::min(worldLow, p);
-							worldHigh = glm::max(worldHigh, p);
-						}
-						if (!cellRange(glm::vec2(worldLow.x, worldLow.z), glm::vec2(worldHigh.x, worldHigh.z), c0, r0, c1, r1)) {
-							return;
-						}
-						const glm::mat4 toLocal = glm::inverse(world);
-						for (int r = r0; r <= r1; r++) {
-							for (int c = c0; c <= c1; c++) {
-								const glm::vec2 p = grid.CellCentre(c, r);
-								const float ground = grid.Height(c, r);
-								const glm::vec3 a = glm::vec3(toLocal * glm::vec4(p.x, ground + step, p.y, 1.0f));
-								const glm::vec3 b = glm::vec3(toLocal * glm::vec4(p.x, ground + height, p.y, 1.0f));
-								if (SegmentHitsBox(a, b, low, high)) {
-									grid.Block(c, r);
-									blocks = true;
-								}
-							}
-						}
+					else if (mesh.type == MeshComponent::Type::Sphere) {
+						dimensions = glm::vec4(mesh.radius);
+					}
+					else if (mesh.IsShape()) {
+						dimensions = glm::vec4(glm::max(Fox::Scene::ShapeHalfExtents(mesh), glm::vec3(0.01f)), 0.0f);
 					}
 					else {
-						const ModelShape* shape = mesh.file.empty() ? nullptr : ModelShapeOf(mesh.file);
+						shape = mesh.file.empty() ? nullptr : ModelShapeOf(mesh.file);
 						if (!shape) {
 							return;
 						}
-						// Quickly out when its bounds miss the grid or the heights it walks through
-						glm::vec3 worldLow(1e30f), worldHigh(-1e30f);
-						for (int i = 0; i < 8; i++) {
-							const glm::vec3 p = glm::vec3(world * glm::vec4((i & 1) ? shape->high.x : shape->low.x,
-								(i & 2) ? shape->high.y : shape->low.y, (i & 4) ? shape->high.z : shape->low.z, 1.0f));
-							worldLow = glm::min(worldLow, p);
-							worldHigh = glm::max(worldHigh, p);
+					}
+					const glm::mat4 world = graph.GetWorldMatrix(entity);
+					const glm::vec3 scale(glm::length(glm::vec3(world[0])), glm::length(glm::vec3(world[1])), glm::length(glm::vec3(world[2])));
+					if (shape == nullptr && mesh.type != MeshComponent::Type::Sphere) {
+						// The trunk (the crown is above it), or a shape's box, grown by half a cell so a thin one is not missed
+						const glm::vec3 grow = halfCell / glm::max(scale, glm::vec3(1e-4f));
+						dimensions += glm::vec4(grow, 0.0f);
+						dimensions.w = isTree ? -grow.y : 0.0f;
+					}
+
+					// As it was: its footprint too. Else it is made again, once a path comes near
+					NavFootprint& footprint = footprints[entity];
+					if (footprint.world != world || footprint.dimensions != dimensions || footprint.shape != shape) {
+						footprint.moves++;
+						footprint.movedAt = navClock;
+						footprint.made = false;
+						footprint.rough = false;
+						footprint.world = world;
+						footprint.dimensions = dimensions;
+						footprint.shape = shape;
+						if (mesh.type == MeshComponent::Type::Sphere) {
+							const float radius = mesh.radius * std::max({ scale.x, scale.y, scale.z });
+							footprint.low = glm::vec3(world[3]) - radius;
+							footprint.high = glm::vec3(world[3]) + radius;
 						}
-						if (worldLow.y > highestGround + height || worldHigh.y < lowestGround + step
-							|| !cellRange(glm::vec2(worldLow.x, worldLow.z), glm::vec2(worldHigh.x, worldHigh.z), c0, r0, c1, r1)) {
+						else {
+							const glm::vec3 low = shape ? shape->low : glm::vec3(-dimensions.x, isTree ? dimensions.w : -dimensions.y, -dimensions.z);
+							const glm::vec3 high = shape ? shape->high : glm::vec3(dimensions);
+							footprint.low = glm::vec3(1e30f);
+							footprint.high = glm::vec3(-1e30f);
+							for (int i = 0; i < 8; i++) {
+								const glm::vec3 p = glm::vec3(world * glm::vec4((i & 1) ? high.x : low.x, (i & 2) ? high.y : low.y, (i & 4) ? high.z : low.z, 1.0f));
+								footprint.low = glm::min(footprint.low, p);
+								footprint.high = glm::max(footprint.high, p);
+							}
+						}
+						// Something small that keeps moving (a potion turning in the air): its box will do, not all its
+						// triangles again for every path
+						footprint.rough = shape && footprint.moves > 1 && footprint.high.x - footprint.low.x <= 1.2f && footprint.high.z - footprint.low.z <= 1.2f;
+					}
+					else if (footprint.rough && navClock - footprint.movedAt > 0.5) {
+						footprint.rough = false; // It has come to rest: exactly
+						footprint.made = false;
+					}
+
+					const glm::ivec2 low(glm::floor((glm::vec2(footprint.low.x, footprint.low.z) - navOrigin) / cell));
+					const glm::ivec2 high(glm::floor((glm::vec2(footprint.high.x, footprint.high.z) - navOrigin) / cell));
+					const glm::ivec2 near0 = glm::max(low, first), near1 = glm::min(high, end);
+					if (near0.x > near1.x || near0.y > near1.y || !graph.IsActiveInGame(entity) || entity == agent || graph.IsAncestorOf(agent, entity)
+						|| IsNavAgentPart(entity) || WalksThroughFoliage(entity)) {
+						return;
+					}
+					bool whole = true;
+					if (!footprint.made) {
+						// Quickly out when it is under or over the heights it walks through there
+						float lowest = 1e30f, highest = -1e30f;
+						for (int r = near0.y; r <= near1.y; r++) {
+							for (int c = near0.x; c <= near1.x; c++) {
+								const float ground = grid.Height(c - first.x, r - first.y);
+								lowest = std::min(lowest, ground);
+								highest = std::max(highest, ground);
+							}
+						}
+						if (footprint.low.y > highest + height || footprint.high.y < lowest + step) {
 							return;
 						}
-						placed.resize(shape->positions.size());
-						for (size_t i = 0; i < placed.size(); i++) {
-							placed[i] = glm::vec3(world * glm::vec4(shape->positions[i], 1.0f));
+						// (Something enormous: only its cells here, and not kept)
+						const glm::i64vec2 size = glm::i64vec2(high - low) + int64_t(1);
+						whole = size.x * size.y <= (1 << 20);
+						MakeNavSpans(mesh, footprint, cell, whole ? low : near0, whole ? high : near1);
+					}
+					bool blocks = false;
+					for (const NavFootprint::Span& span : footprint.spans) {
+						const int c = span.column - first.x, r = span.row - first.y;
+						if (c < 0 || r < 0 || c >= columns || r >= rows) {
+							continue;
 						}
-						// Every triangle blocks the cells it covers (from above) where it is at a height in the way
-						for (size_t t = 0; t + 2 < shape->indices.size(); t += 3) {
-							const glm::vec3& a = placed[shape->indices[t]];
-							const glm::vec3& b = placed[shape->indices[t + 1]];
-							const glm::vec3& d = placed[shape->indices[t + 2]];
-							const float top = std::max({ a.y, b.y, d.y }), bottom = std::min({ a.y, b.y, d.y });
-							if (top <= lowestGround + step || bottom >= highestGround + height) {
-								continue;
-							}
-							const glm::vec2 flat[3] = { glm::vec2(a.x, a.z), glm::vec2(b.x, b.z), glm::vec2(d.x, d.z) };
-							int tc0, tr0, tc1, tr1;
-							if (!cellRange(glm::min(glm::min(flat[0], flat[1]), flat[2]), glm::max(glm::max(flat[0], flat[1]), flat[2]), tc0, tr0, tc1, tr1)) {
-								continue;
-							}
-							triangles++;
-							const glm::vec3 normal = glm::cross(b - a, d - a);
-							const float length = glm::length(normal);
-							// Not steep: its height over the cell from its plane; steep (a wall): all of its heights
-							const bool sloped = length > 0.0f && std::abs(normal.y) > 0.2f * length;
-							auto planeHeight = [&](float x, float z) {
-								return glm::clamp(a.y - (normal.x * (x - a.x) + normal.z * (z - a.z)) / normal.y, bottom, top);
-							};
-							const bool single = tc0 == tc1 && tr0 == tr1;
-							for (int r = tr0; r <= tr1; r++) {
-								for (int c = tc0; c <= tc1; c++) {
-									const glm::vec2 centre = grid.CellCentre(c, r);
-									const glm::vec2 low = centre - halfCell, high = centre + halfCell;
-									if (!single && !TriangleOverlapsSquare(flat, low, high)) {
-										continue;
-									}
-									float spanLow = bottom, spanHigh = top;
-									if (sloped) {
-										const float h[4] = { planeHeight(low.x, low.y), planeHeight(high.x, low.y), planeHeight(low.x, high.y), planeHeight(high.x, high.y) };
-										spanLow = std::min({ h[0], h[1], h[2], h[3] });
-										spanHigh = std::max({ h[0], h[1], h[2], h[3] });
-									}
-									blocks |= blockSpan(c, r, spanLow, spanHigh);
-								}
-							}
+						const float ground = grid.Height(c, r);
+						if (span.high > ground + step && span.low < ground + height) {
+							grid.Block(c, r);
+							blocks = true;
 						}
 					}
+					footprint.made = whole;
 					obstacles += blocks ? 1 : 0;
 				});
 
@@ -401,43 +448,121 @@ namespace Fox {
 									level = surface;
 								}
 							}
-							if (level - grid.Height(c, r) > settings->maxWaterDepth) {
+							if (level - grid.Height(c, r) > settings.maxWaterDepth) {
 								grid.Block(c, r);
 							}
 						}
 					}
 				});
+				return gridPointer;
+			}
 
-				Grid::Rules rules;
-				rules.maxSlope = std::tan(glm::radians(glm::clamp(settings->maxSlope, 1.0f, 89.0f)));
-				rules.maxStep = step;
-				grid.Inflate(std::max(settings->radius, 0.0f));
-				if (onTerrain) {
-					grid.BlockSteep(rules);
+			Fox::Scene::NavigationGrid::Result MainRayTracingScene::FindPath(Entity agent, const glm::vec3& from, const glm::vec3& to, std::string& status,
+				std::shared_ptr<const Fox::Scene::NavigationGrid>* keep, std::shared_ptr<Fox::Scene::NavigationSearch>* background) {
+				using Search = Fox::Scene::NavigationSearch;
+				const auto started = std::chrono::steady_clock::now();
+				auto& registry = graph.GetRegistry();
+				NavAgentComponent defaults;
+				NavAgentComponent* settings = registry.TryGet<NavAgentComponent>(agent);
+				if (!settings) {
+					settings = &defaults;
 				}
-				result = grid.FindPath(from, to, rules);
+
+				// The grid: over the terrain, or over the ground plane around the way there
+				const bool onTerrain = environment.terrain && terrainPlaced && terrain.IsCreated();
+				if (!onTerrain && !environment.ground) {
+					status = "No ground to walk on (Environment: ground plane or terrain)";
+					return {};
+				}
+				const glm::vec2 a(from.x, from.z), b(to.x, to.z);
+				const float size = onTerrain ? terrain.settings.size : 0.0f;
+				const glm::vec2 terrainLow = onTerrain ? glm::vec2(terrain.settings.position.x, terrain.settings.position.z) - 0.5f * size : glm::vec2(0.0f);
+				const glm::vec2 terrainHigh = terrainLow + size;
+				if (onTerrain && (glm::any(glm::lessThan(glm::min(a, b), terrainLow)) || glm::any(glm::greaterThan(glm::max(a, b), terrainHigh)))) {
+					status = "Off the terrain: agents walk on it";
+					return {};
+				}
+				// On whole cells, the same ones for every path: what is open ground for one is for the next too, and
+				// obstacles keep their footprints
+				if (navOrigin != terrainLow) {
+					navOrigin = terrainLow;
+					navFootprints.clear();
+					navHeights.clear();
+				}
+
+				Search nearSearch;
+				float cell = 0.0f;
+				size_t obstacles = 0;
+				auto prepare = [&](Search& search, const glm::vec2& corner, const glm::vec2& farCorner) {
+					cell = glm::clamp(settings->cellSize, 0.1f, 5.0f);
+					cell = std::max(cell, std::max(farCorner.x - corner.x, farCorner.y - corner.y) / MAX_CELLS);
+					const glm::ivec2 first(glm::floor((corner - navOrigin) / cell));
+					const glm::vec2 extent = farCorner - (navOrigin + glm::vec2(first) * cell);
+					const int columns = std::max(1, static_cast<int>(std::ceil(extent.x / cell)));
+					const int rows = std::max(1, static_cast<int>(std::ceil(extent.y / cell)));
+					obstacles = 0;
+					search.from = from;
+					search.to = to;
+					search.radius = std::max(settings->radius, 0.0f);
+					search.steep = onTerrain;
+					search.rules.maxSlope = std::tan(glm::radians(glm::clamp(settings->maxSlope, 1.0f, 89.0f)));
+					search.rules.maxStep = std::max(settings->maxStep, 0.0f);
+					search.grid = BuildNavigationGrid(agent, *settings, onTerrain, first, columns, rows, cell, obstacles);
+				};
+				// Around the way (room to go round what is in it), within the terrain
+				const float margin = std::max(onTerrain ? 30.0f : 20.0f, 0.5f * glm::distance(a, b));
+				glm::vec2 corner = glm::min(a, b) - margin, farCorner = glm::max(a, b) + margin;
+				bool canWiden = false; // There is more terrain than the part searched
+				if (onTerrain) {
+					corner = glm::max(corner, terrainLow);
+					farCorner = glm::min(farCorner, terrainHigh);
+					canWiden = farCorner.x - corner.x < size || farCorner.y - corner.y < size;
+				}
+				prepare(nearSearch, corner, farCorner);
+				nearSearch.Run();
+				Search* used = &nearSearch;
+
 				// No way near by: perhaps a longer one, round a cliff or a lake. If not, as near as it can get from here
-				const bool justFailed = settings->wideSearchWait > 0.0f
-					&& glm::distance(from, settings->wideSearchFrom) < 3.0f && glm::distance(to, settings->wideSearchTo) < 3.0f;
-				if (canWiden && !result.reachesGoal && !justFailed) {
-					std::string wideStatus;
-					std::shared_ptr<const Grid> wideGrid;
-					Grid::Result wide = FindPath(agent, from, to, wideStatus, &wideGrid, true);
-					if (wide.reachesGoal) {
-						status = wideStatus;
-						if (keep) {
-							*keep = wideGrid;
+				auto sameTrip = [&](const glm::vec3& otherFrom, const glm::vec3& otherTo) {
+					return glm::distance(from, otherFrom) < 3.0f && glm::distance(to, otherTo) < 3.0f;
+				};
+				const bool justFailed = settings->wideSearchWait > 0.0f && sameTrip(settings->wideSearchFrom, settings->wideSearchTo);
+				std::shared_ptr<Search> wide;
+				if (canWiden && !nearSearch.result.reachesGoal && !justFailed) {
+					const bool looking = background && *background && sameTrip((*background)->from, (*background)->to);
+					if (!background || (!looking && navSearches.size() >= 4)) { // (Many at once: this one now)
+						if (background) {
+							background->reset();
 						}
-						return wide;
+						const size_t nearObstacles = obstacles;
+						wide = std::make_shared<Search>();
+						prepare(*wide, terrainLow, terrainHigh);
+						wide->Run();
+						if (wide->result.reachesGoal) {
+							used = wide.get();
+						}
+						else {
+							obstacles = nearObstacles;
+							settings->wideSearchWait = 3.0f;
+							settings->wideSearchFrom = from;
+							settings->wideSearchTo = to;
+						}
 					}
-					settings->wideSearchWait = 3.0f;
-					settings->wideSearchFrom = from;
-					settings->wideSearchTo = to;
+					else if (!looking) {
+						wide = std::make_shared<Search>();
+						prepare(*wide, terrainLow, terrainHigh);
+						*background = wide;
+						navSearches.push_back(std::async(std::launch::async, [wide] { wide->Run(); }));
+					}
+				}
+				else if (background) {
+					background->reset(); // (One still running finishes for nobody)
 				}
 				if (keep) {
-					*keep = gridPointer;
+					*keep = used->grid;
 				}
 
+				const Fox::Scene::NavigationGrid::Result& result = used->result;
 				const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
 				char text[256];
 				if (!result.found) {
@@ -448,9 +573,9 @@ namespace Fox {
 					for (size_t i = 1; i < result.points.size(); i++) {
 						length += glm::distance(result.points[i - 1], result.points[i]);
 					}
-					std::snprintf(text, sizeof(text), "%s%.1f m, %zu turns (%dx%d cells of %.2f m, %zu obstacles from %zu triangles, %zu searched, %.1f ms)",
+					std::snprintf(text, sizeof(text), "%s%.1f m, %zu turns (%dx%d cells of %.2f m, %zu obstacles, %zu searched, %.1f ms)",
 						result.reachesGoal ? "" : "Cannot reach the target, going as near as it can: ", length,
-						result.points.size() > 2 ? result.points.size() - 2 : 0, columns, rows, cell, obstacles, triangles, result.expanded, ms);
+						result.points.size() > 2 ? result.points.size() - 2 : 0, used->grid->Columns(), used->grid->Rows(), used->grid->CellSize(), obstacles, result.expanded, ms);
 				}
 				status = text;
 				return result;
@@ -472,7 +597,9 @@ namespace Fox {
 			}
 
 			void MainRayTracingScene::InvalidatePaths() {
+				navHeights.clear(); // (The ground may be another)
 				graph.GetRegistry().Each<NavAgentComponent>([](Entity, NavAgentComponent& nav) {
+					nav.wideSearch.reset();
 					nav.Invalidate();
 					nav.replanTimer = 0.0f;
 				});
@@ -679,6 +806,7 @@ namespace Fox {
 					const glm::vec3 front = world.rotation * nav.ForwardAxis();
 					nav.startYaw = (front.x * front.x + front.z * front.z) > 1e-8f ? std::atan2(front.z, front.x) : 0.0f;
 					nav.yaw = nav.startYaw;
+					nav.wideSearch.reset();
 					nav.Invalidate();
 				});
 			}
@@ -703,6 +831,10 @@ namespace Fox {
 					}
 				}
 				meshesMoved = false;
+				navClock += dt;
+				navSearches.erase(std::remove_if(navSearches.begin(), navSearches.end(), [](const std::future<void>& search) {
+					return search.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+				}), navSearches.end());
 
 				registry.Each<NavAgentComponent>([&](Entity entity, NavAgentComponent& nav) {
 					if (!nav.enabled || !graph.IsActiveInHierarchy(entity)) {
@@ -718,13 +850,21 @@ namespace Fox {
 					nav.wideSearchWait = std::max(nav.wideSearchWait - dt, 0.0f);
 
 					auto plan = [&] {
-						auto result = FindPath(entity, position, nav.target, nav.status, &nav.grid);
-						nav.path = std::move(result.points);
-						nav.next = 1;
+						std::shared_ptr<const Fox::Scene::NavigationGrid> grid;
+						auto result = FindPath(entity, position, nav.target, nav.status, &grid, physicsPlaying ? &nav.wideSearch : nullptr);
 						nav.planned = true;
-						nav.reachable = result.reachesGoal;
 						nav.plannedFrom = position;
-						nav.arrived = nav.path.size() < 2;
+						// The whole terrain is being searched for a way to nearly where its path leads: on along that one
+						// (following someone far round a cliff, not back and forth between that way and the cliff)
+						const bool keepsPath = nav.wideSearch && nav.reachable && nav.next < nav.path.size() && glm::distance(nav.plannedTo, nav.target) < 3.0f;
+						if (!keepsPath) {
+							nav.grid = std::move(grid);
+							nav.path = std::move(result.points);
+							nav.next = 1;
+							nav.reachable = result.reachesGoal;
+							nav.plannedTo = nav.target;
+						}
+						nav.arrived = nav.path.size() < 2 && !nav.wideSearch;
 						nav.replanTimer = physicsPlaying ? 1.0f : 0.3f;
 						nav.plannedGeneration = obstacleGeneration;
 					};
@@ -742,10 +882,36 @@ namespace Fox {
 					if (!nav.planned || (nav.plannedGeneration != obstacleGeneration && nav.replanTimer <= 0.0f && !nav.arrived)) {
 						plan();
 					}
-					if (nav.arrived || nav.next >= nav.path.size()) {
-						if (!nav.arrived) {
-							nav.arrived = true;
+					// The search of the whole terrain is ready: its way, if there is one, from where it has got to
+					if (nav.wideSearch && nav.wideSearch->done.load(std::memory_order_acquire)) {
+						const std::shared_ptr<Fox::Scene::NavigationSearch> search = std::move(nav.wideSearch);
+						nav.wideSearch.reset();
+						if (glm::distance(search->to, nav.target) < 3.0f) {
+							if (search->result.reachesGoal && search->result.points.size() > 1) {
+								nav.path = search->result.points;
+								nav.path.front() = position;
+								nav.next = 1;
+								nav.reachable = true;
+								nav.arrived = false;
+								nav.plannedTo = search->to;
+								nav.grid = search->grid;
+								char text[160];
+								std::snprintf(text, sizeof(text), "The long way round: %zu turns (%dx%d cells, %zu searched, %.1f ms on another thread)",
+									nav.path.size() - 2, search->grid->Columns(), search->grid->Rows(), search->result.expanded, search->milliseconds);
+								nav.status = text;
+							}
+							else {
+								nav.wideSearchWait = 3.0f;
+								nav.wideSearchFrom = search->from;
+								nav.wideSearchTo = search->to;
+							}
 						}
+						else {
+							nav.planned = false; // (For where it was sent before)
+						}
+					}
+					if (nav.arrived || nav.next >= nav.path.size()) {
+						nav.arrived = !nav.wideSearch; // (Not yet: there may be a longer way)
 						return;
 					}
 
@@ -780,7 +946,7 @@ namespace Fox {
 							left = 0.0f;
 						}
 					}
-					if (nav.next >= nav.path.size()) {
+					if (nav.next >= nav.path.size() && !nav.wideSearch) {
 						nav.arrived = true;
 						nav.status = nav.reachable ? "Arrived" : "As near as it can get";
 					}

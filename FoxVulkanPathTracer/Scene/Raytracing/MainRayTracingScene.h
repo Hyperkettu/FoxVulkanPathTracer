@@ -4,6 +4,7 @@
 #include <memory>
 #include <random>
 #include <unordered_set>
+#include <future>
 #include <unordered_map>
 #include <functional>
 
@@ -539,8 +540,11 @@ namespace Fox {
                 // paths are planned (and shown) as they are moved.
                 // The way for the agent from one point to another (status says how it went)
                 // grid: receives the grid it was planned on (where obstacles, slopes and water block it)
+                // background: when there is no way near by, the whole terrain is searched on another thread instead of
+                // now, and this receives that search (null: not needed)
                 Fox::Scene::NavigationGrid::Result FindPath(Entity agent, const glm::vec3& from, const glm::vec3& to, std::string& status,
-                    std::shared_ptr<const Fox::Scene::NavigationGrid>* grid = nullptr, bool wholeTerrain = false);
+                    std::shared_ptr<const Fox::Scene::NavigationGrid>* grid = nullptr,
+                    std::shared_ptr<Fox::Scene::NavigationSearch>* background = nullptr);
                 // Sends the agent to a point on the ground (it plans its way at once)
                 void SetNavTarget(Entity agent, const glm::vec3& target);
                 // Every agent plans again (obstacles or the ground changed)
@@ -1117,6 +1121,33 @@ namespace Fox {
                 const ModelShape* ModelShapeOf(const std::string& file);
                 // An enabled agent or part of one (they move: not obstacles)
                 bool IsNavAgentPart(Entity entity) const;
+                // What an obstacle fills, seen from above: for every cell of a navigation grid the heights it is at. Kept
+                // from plan to plan, and for every agent (whatever its height and step), until the obstacle moves.
+                struct NavFootprint {
+                    struct Span {
+                        int column, row; // Cells from the grid's origin
+                        float low, high; // Metres, in the world
+                    };
+                    glm::mat4 world{ 0.0f };          // Where it was, and what it was
+                    glm::vec4 dimensions{ 0.0f };
+                    const ModelShape* shape = nullptr;
+                    glm::vec3 low{ 0.0f }, high{ 0.0f };
+                    std::vector<Span> spans;
+                    bool made = false;                // spans is up to date (made when a path first comes near)
+                    bool rough = false;               // spans is its bounding box: small, and moving all the time
+                    int moves = 0;
+                    double movedAt = 0.0;             // navClock
+                };
+                std::map<float, std::unordered_map<Entity, NavFootprint>> navFootprints; // By cell size
+                std::map<float, std::vector<float>> navHeights; // The terrain's height at every cell, by cell size
+                glm::vec2 navOrigin{ 0.0f };                    // Where the cells of navFootprints count from
+                double navClock = 0.0;
+                std::vector<std::future<void>> navSearches;     // Running (NavigationSearch::Run)
+                void MakeNavSpans(const MeshComponent& mesh, NavFootprint& footprint, float cell, const glm::ivec2& first, const glm::ivec2& last);
+                // The cells from first (counted from navOrigin), with their heights and what blocks an agent there:
+                // obstacles and deep water, not yet grown by its radius
+                std::shared_ptr<Fox::Scene::NavigationGrid> BuildNavigationGrid(Entity agent, const Fox::Scene::NavAgentComponent& settings,
+                    bool onTerrain, const glm::ivec2& first, int columns, int rows, float cell, size_t& obstacles);
                 uint64_t obstacleGeneration = 0; // Counts the frames obstacles moved in
                 bool meshesMoved = false;        // Set by SyncMeshes: obstacles may be elsewhere
                 bool pathsStale = false;         // Edit mode: agents plan again once things stop moving

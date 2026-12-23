@@ -1772,8 +1772,13 @@ Blocked cells grow by the agent's **Radius** (not steep ground: it may stand rig
 **Steepest slope**, or no higher than a **Step**; steps cost their length along the ground, more uphill. The cells
 A* finds are then straightened: the path goes straight wherever the ground between two of its points is walkable,
 so it turns only at corners. An agent standing in something (or a target in something) starts from (or aims at) the
-nearest open cell. A 73 m plan on the terrain scene (184 x 285 cells, two cabins' 557 000 triangles) takes about
-50 ms; the default scene's plans take a few ms.
+nearest open cell. What an obstacle
+fills is remembered until it moves, so only the first plan near something with many triangles costs much (tens of ms);
+after that a plan takes about 1 ms. Small models that keep moving (an item turning in the air) block by their box
+until they come to rest.
+
+Where there is no way near by, the whole terrain is searched for a longer one: while playing on another thread, the
+agent walking on as near as it can get until that is ready (a few frames).
 
 In edit mode an agent plans again when it is moved, once moved meshes have stood still a moment, after a terrain
 stroke, and with **Plan again**. While playing it plans again (at most once a second) when something other than an

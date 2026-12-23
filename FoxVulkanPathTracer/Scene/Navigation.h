@@ -1,6 +1,8 @@
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -79,6 +81,20 @@ namespace Fox {
 			bool NearestOpen(int& column, int& row) const;
 			// Whether a straight line between two points crosses only open cells with gentle enough climbs
 			bool LineWalkable(const glm::vec2& a, const glm::vec2& b, const Rules& rules) const;
+		};
+
+		// A search on a grid with its obstacles marked, by itself on another thread: it holds all it needs
+		struct NavigationSearch {
+			glm::vec3 from{ 0.0f }, to{ 0.0f };
+			float radius = 0.0f;                  // Metres the blocked cells grow by
+			bool steep = false;                   // Ground too steep blocks too (a terrain)
+			NavigationGrid::Rules rules;
+			std::shared_ptr<NavigationGrid> grid;
+			NavigationGrid::Result result;
+			double milliseconds = 0.0;
+			std::atomic<bool> done{ false };      // The last thing written: grid and result can be read
+
+			void Run();
 		};
 	}
 }

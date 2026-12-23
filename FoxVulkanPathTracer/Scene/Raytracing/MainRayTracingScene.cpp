@@ -2814,6 +2814,7 @@ namespace Fox {
 				terrainPatchEdited.assign(terrainPatchSurfaces.size(), 0);
 				int first, last;
 				terrain.TakeDirtyRows(first, last); // The mesh is current
+				navHeights.clear();
 				for (auto& refined : terrain.GetFinePatches()) {
 					terrain.TakeDirtyFine(refined, first, last);
 				}
@@ -2980,6 +2981,7 @@ namespace Fox {
 				}
 				int first, last;
 				if (terrain.TakeDirtyRows(first, last)) {
+					navHeights.clear();
 					// The rows of each mesh patch they cross
 					std::vector<Fox::Graphics::Vulkan::Vertex> rows;
 					for (size_t p = 0; p < terrainPatchSurfaces.size(); p++) {

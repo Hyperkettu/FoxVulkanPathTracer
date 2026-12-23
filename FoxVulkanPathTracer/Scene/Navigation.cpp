@@ -1,5 +1,6 @@
 #include "FoxRenderer.h"
 
+#include <chrono>
 #include <queue>
 
 namespace Fox {
@@ -318,6 +319,17 @@ namespace Fox {
 			}
 			result.found = result.points.size() > 0;
 			return result;
+		}
+
+		void NavigationSearch::Run() {
+			const auto started = std::chrono::steady_clock::now();
+			grid->Inflate(radius);
+			if (steep) {
+				grid->BlockSteep(rules);
+			}
+			result = grid->FindPath(from, to, rules);
+			milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+			done.store(true, std::memory_order_release);
 		}
 	}
 }
