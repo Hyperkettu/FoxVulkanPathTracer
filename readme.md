@@ -519,6 +519,16 @@ expensive, on GPUs with slower ray tracing, or for many paths per pixel.
   maps, canvases, node materials) and those that would lose too much (under 35 dB: normal maps of pure noise). **Render >
   Compress Textures** (`"compressTextures"` in `Settings/Render.json`, on by default) turns it off, for all textures from
   the next start. The Statistics window shows how much it saves; `FOX_TEXTURE_CHECK=1` prints each texture's loss.
+* **Texture quality** (**Render > Texture Quality**, `"textureQuality"` in `Settings/Render.json`): how many texels across
+  the textures of files and models may have: Low 512, Medium 1024, High 2048, Very High 4096, Ultra High as they are (8K
+  where there are such). Larger ones lose their top levels as they load, on the GPU; files are not changed. Lowering it works
+  at once; raising it reads the ones that are too small again, at once in a world and else when the next scene loads.
+  Node materials are baked at that size too (2048 at most). Pictures of the game's UI keep their size.
+  * **Scripts:** `Graphics.TextureQuality` reads and sets it (kept in the settings, a published game's too), for a settings
+    menu. `Graphics.VideoMegabytes`, `UsedMegabytes` and `TextureMegabytes` are the GPU's memory, what the game uses and its
+    textures. `Graphics.SceneMegabytes(scene, quality)` and `SceneTextureMegabytes` tell what a scene that is not loaded
+    takes at a quality: the engine measures it a few seconds into playing it, once a script has asked, and keeps it in
+    `Settings/VideoMemory.json` (published with the game); -1 before that. `UI.SetSize(entity, size)` fills a bar.
 * **Video memory** A detailed scene can still fill it. Then Windows pages to system memory and every frame takes many times as long, or
   the driver refuses what the renderer needs. So textures get at most 45 % of the GPU's memory: past that, the largest
   are halved (each loses its sharpest mip level, copied on the GPU; none below 2048 texels across) and the console says
@@ -1380,7 +1390,7 @@ installer's path.
 **Running as a game** (`Platform/GameConfig.cpp`): `Game.json` beside the executable makes the engine start as that
 game, from its own folder whatever folder it was started from. The splash screen shows while it loads, then it plays
 the start scene at once, through its game camera. There is no editor: no edit mode, menus or renderer keys; the
-keyboard and mouse are the game's scripts', Escape quits and T switches fullscreen. The window has the game's name,
+keyboard and mouse are the game's scripts', Escape quits (unless a script is using the key: a menu it opens or shuts) and T switches fullscreen. The window has the game's name,
 there is no console window, and what the engine prints goes to `Game.log` in the game's folder. (The editor has no console window
  of its own either: one Windows opens for it, started from Explorer or Visual Studio, is closed at once. Started from a
  terminal it prints there too, and `FOX_CONSOLE=1` keeps its own console. It prints to `Editor.log` in the project's folder, the working directory, and to its **Window > Log**: every line
@@ -1470,9 +1480,11 @@ Scene.Keep(player);                            // Comes along, with all under it
 Scene.Load("cellar", at: "Entrance", keep: true);
 ```
 
-* **`Scene.Load(scene, at, keep, fade)`** fades to black, loads `Scenes/cellar.json` and fades in again (`fade` seconds,
+* **`Scene.Load(scene, at, keep, fade, picture)`** fades to black, loads `Scenes/cellar.json` and fades in again (`fade` seconds,
   each way; 0: at once). While it loads the screen says `Scene.LoadingText`. The scripts of the scene left get `OnStop`;
-  sounds stop, but music plays on unless the new scene starts its own. False when there is no such scene.
+  sounds stop, but music plays on unless the new scene starts its own. False when there is no such scene. `picture`: an
+  image file over the whole screen instead of the black (cut to its shape; the game fades into it and out of it).
+  `LoadingText` then shows only if it was set, as such pictures mostly say it themselves.
 * **`keep: true`:** the scene left waits just as it is (opened doors, collected things, its scripts with their fields),
   and the next `Scene.Load` of it continues there. Without it, it starts over from its file. `Scene.IsWaiting(scene)`,
   `Scene.Forget(scene)`. Speeds of moving bodies are not kept, and broken destructibles are whole again.

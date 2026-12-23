@@ -561,6 +561,11 @@ namespace Fox {
                     uint32_t typeFilter);
 
             protected:
+                // What waits to be written into these textures is not (they are made anew)
+                void DropTextureUpdates(const std::function<bool(int texture)>& of) {
+                    std::erase_if(textureUpdates, [&](const TextureUpdate& update) { return of(update.texture); });
+                }
+
                 VkDevice device;
                 VkPhysicalDevice physicalDevice;
                 VkQueue queue;

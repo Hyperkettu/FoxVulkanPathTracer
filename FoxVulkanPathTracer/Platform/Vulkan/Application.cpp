@@ -121,7 +121,7 @@ namespace Fox {
 					ToggleFullscreen();
 					break;
 				case SDL_SCANCODE_ESCAPE:
-					if (currentRHI->ConfirmQuit()) {
+					if (currentRHI->EscapeQuits() && currentRHI->ConfirmQuit()) {
 						running = false;
 					}
 					break;

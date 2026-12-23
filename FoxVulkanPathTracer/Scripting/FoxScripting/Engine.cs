@@ -1015,6 +1015,9 @@ namespace Fox
         public static Vector2 GetOffset(Entity entity) { Vector2 o = default; Control(entity, 0, ref o); return o; }
         public static void SetOffset(Entity entity, Vector2 offset) => Control(entity, 1, ref offset);
 
+        /// <summary>Sets a UI element's size in pixels of the reference resolution (the Inspector's Size), for a bar that fills</summary>
+        public static void SetSize(Entity entity, Vector2 size) => Control(entity, 10, ref size);
+
         /// <summary>Whether a point of the screen is on the UI element</summary>
         public static bool Contains(Entity entity, Vector2 point) => Control(entity, 5, ref point) != 0.0f;
 
@@ -1125,12 +1128,15 @@ namespace Fox
         /// next Scene.Load of it continues there. Otherwise it starts over from its file.
         /// at: the name of an entity of the new scene ("Entrance") the first kept entity is placed at.
         /// False when there is no such scene.
+        /// picture: an image file over the whole screen while it loads, in place of the black (the game fades into it and out
+        /// of it); LoadingText is then shown only if it was set.
         /// </summary>
-        public static bool Load(string scene, string at = null, bool keep = false, float fade = 0.5f)
+        public static bool Load(string scene, string at = null, bool keep = false, float fade = 0.5f, string picture = null)
         {
-            fixed (byte* s = Native.Utf8(scene), a = Native.Utf8(at), t = Native.Utf8(LoadingText))
+            string text = !string.IsNullOrEmpty(picture) && LoadingText == DefaultLoadingText ? "" : LoadingText;
+            fixed (byte* s = Native.Utf8(scene), a = Native.Utf8(at), t = Native.Utf8(text), p = Native.Utf8(picture))
             {
-                return Native.Api->LoadScene(s, a, keep ? 1 : 0, fade, t) != 0;
+                return Native.Api->LoadScene(s, a, keep ? 1 : 0, fade, t, p) != 0;
             }
         }
 
@@ -1604,6 +1610,41 @@ namespace Fox
         public static int InstancesCulled => (int)Get(7);
         /// <summary>CPU milliseconds the culling took this frame</summary>
         public static float Milliseconds => Get(8);
+    }
+
+    /// <summary>How large the textures of models and materials may be: 512, 1024, 2048 or 4096 texels across, or as they are</summary>
+    public enum TextureQuality { Low, Medium, High, VeryHigh, UltraHigh }
+
+    /// <summary>Settings of the renderer a game's settings menu can offer. They are kept (Settings/Render.json), not undone when
+    /// play stops.</summary>
+    public static unsafe class Graphics
+    {
+        /// <summary>Lower: less video memory. Pictures of the screen's UI stay sharp. In a scene with a world a higher one takes as
+        /// long as loading its textures; in a menu without one, the next scene loads with it.</summary>
+        public static TextureQuality TextureQuality
+        {
+            get => (TextureQuality)(int)Native.Api->GraphicsControl(0, 0.0f);
+            set => Native.Api->GraphicsControl(1, (float)value);
+        }
+        /// <summary>Megabytes of video memory the textures loaded now take</summary>
+        public static int TextureMegabytes => (int)Native.Api->GraphicsControl(2, 0.0f);
+        /// <summary>Megabytes of video memory the GPU has</summary>
+        public static int VideoMegabytes => (int)Native.Api->GraphicsControl(3, 0.0f);
+        /// <summary>Megabytes of video memory the game uses now, textures included</summary>
+        public static int UsedMegabytes => (int)Native.Api->GraphicsControl(4, 0.0f);
+
+        /// <summary>Megabytes of video memory the game takes in a scene ("Scenes/....json") at a texture quality, for a settings
+        /// menu while that scene is not loaded: as measured a few seconds into it when it was last played, once a script has asked
+        /// (Settings/VideoMemory.json; a published game brings the editor's along). -1: not known yet.</summary>
+        public static int SceneMegabytes(string scene, TextureQuality quality)
+        {
+            fixed (byte* p = Native.Utf8(scene ?? "")) return (int)Native.Api->SceneMemory(p, (int)quality, 0);
+        }
+        /// <summary>The part of SceneMegabytes that is textures</summary>
+        public static int SceneTextureMegabytes(string scene, TextureQuality quality)
+        {
+            fixed (byte* p = Native.Utf8(scene ?? "")) return (int)Native.Api->SceneMemory(p, (int)quality, 1);
+        }
     }
 
     public static unsafe class Profiler

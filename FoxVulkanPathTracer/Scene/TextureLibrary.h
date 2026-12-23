@@ -43,7 +43,13 @@ namespace Fox {
 				: device(device), physicalDevice(physicalDevice), commandPool(commandPool), queue(queue) {}
 
 			// Bindless texture index of an image file; -1 for an empty name
-			int Texture(const std::string& file, bool srgb);
+			// screen: a picture of the screen's UI, sharp whatever the texture quality
+			int Texture(const std::string& file, bool srgb, bool screen = false);
+			// The textures that are short of what the texture quality allows (TextureManager::IsShort), read again. The
+			// device must be idle. Returns how many
+			int ReloadShortTextures();
+			// Other pixels, of any size, in a texture made with CreateTexture. The device must be idle
+			void ReplaceTexture(int index, const std::vector<uint8_t>& rgba, int width, int height, bool srgb);
 
 			// A new texture from 8 bit RGBA pixels (linear), e.g. one that is then edited (a terrain's blend map)
 			int CreateTexture(const std::vector<uint8_t>& rgba, int width, int height, bool srgb = false);
@@ -93,6 +99,7 @@ namespace Fox {
 			std::map<std::string, GrayImage> grays; // Loaded files, by path
 			std::map<std::string, RgbaImage> decoded; // Prefetched colour files, by path
 			const GrayImage& Gray(const std::string& file);
+			std::unique_ptr<Fox::Graphics::Vulkan::ShaderResourceTexture> Pack(const std::string& occlusion, const std::string& roughness, const std::string& metallic);
 			void ComposeMasked(const std::string& fill, const std::string& mask, RgbaImage& image);
 		};
 	}

@@ -129,13 +129,29 @@ namespace Fox {
 				if (slot.texture >= 0 && slot.width == image.width && slot.height == image.height && slot.srgb == source.srgb) {
 					updateTexture(slot.texture, image.width, image.height, image.rgba);
 				}
+				else if (replacing && slot.texture >= 0 && slot.srgb == source.srgb) {
+					textures.ReplaceTexture(slot.texture, image.rgba, image.width, image.height, source.srgb);
+					slot.width = image.width;
+					slot.height = image.height;
+				}
+				else if (const auto spare = std::find_if(spares.begin(), spares.end(), [&](const Slot& s) {
+					return s.width == image.width && s.height == image.height && s.srgb == source.srgb; }); spare != spares.end()) {
+					if (slot.texture >= 0) std::swap(slot, *spare);
+					else {
+						slot = *spare;
+						spares.erase(spare);
+					}
+					updateTexture(slot.texture, image.width, image.height, image.rgba);
+				}
 				else {
-					// A new size (or the first bake): a texture of its own; the old one stays (textures are never freed)
+					// A new size (or the first bake): a texture of its own; the old one is for another to use (textures are never freed)
+					if (slot.texture >= 0) spares.push_back(slot);
 					slot.texture = textures.CreateTexture(image.rgba, image.width, image.height, source.srgb);
 					slot.width = image.width;
 					slot.height = image.height;
 					slot.srgb = source.srgb;
 				}
+				Fox::Graphics::Managers::Vulkan::TextureManager::Get().SetBaked(static_cast<uint32_t>(slot.texture), static_cast<uint32_t>(image.fullSize));
 				return slot.texture;
 			}
 
@@ -158,7 +174,9 @@ namespace Fox {
 					return state.resolved;
 				}
 
-				CompiledMaterial result = Compile(*graph, values);
+				CompiledMaterial result = Compile(*graph, values, maxBakedSize);
+				state.file = file;
+				state.owner = owner;
 				Resolved resolved;
 				resolved.ok = result.ok;
 				resolved.messages = std::move(result.messages);
@@ -187,6 +205,42 @@ namespace Fox {
 				state.parameters = std::move(values);
 				state.resolved = std::move(resolved);
 				return state.resolved;
+			}
+
+			void MaterialLibrary::SetMaxBakedSize(int texels) {
+				texels = std::clamp(texels, 64, 2048);
+				if (texels == maxBakedSize) {
+					return;
+				}
+				maxBakedSize = texels;
+				replacing = true;
+				for (auto& [key, state] : compiled) {
+					const bool baked = std::any_of(std::begin(state.slots), std::end(state.slots), [](const Slot& slot) { return slot.texture >= 0; });
+					if (baked && state.version != 0) {
+						const std::map<std::string, glm::vec4> parameters = state.parameters;
+						state.version = 0;
+						Resolve(state.file, parameters, state.owner);
+					}
+				}
+				replacing = false;
+				for (const Slot& spare : spares) { // They would keep their size
+					textures.ReplaceTexture(spare.texture, std::vector<uint8_t>(4 * 4 * 4, 255), 4, 4, spare.srgb);
+					Fox::Graphics::Managers::Vulkan::TextureManager::Get().SetBaked(static_cast<uint32_t>(spare.texture), 4);
+				}
+				spares.clear();
+			}
+
+			void MaterialLibrary::ForgetOthers(const std::set<std::string>& used) {
+				for (auto it = compiled.begin(); it != compiled.end();) {
+					if (it->second.owner.empty() || used.count(it->first)) {
+						++it;
+						continue;
+					}
+					for (const Slot& slot : it->second.slots) {
+						if (slot.texture >= 0) spares.push_back(slot);
+					}
+					it = compiled.erase(it);
+				}
 			}
 
 			std::vector<std::string> MaterialLibrary::List() {

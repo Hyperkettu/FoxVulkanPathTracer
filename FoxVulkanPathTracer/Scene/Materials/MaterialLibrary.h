@@ -10,6 +10,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -62,6 +63,15 @@ namespace Fox {
 				// parameters of their own an owner of their own (an entity), and "" otherwise.
 				const Resolved& Resolve(const std::string& file, const std::map<std::string, glm::vec4>& parameters = {}, const std::string& owner = "");
 
+				// Texels across that baked textures may have (the texture quality; 2048 at most). Those there are baked again
+				// at once, in place: the device must be idle
+				void SetMaxBakedSize(int texels);
+				int GetMaxBakedSize() const { return maxBakedSize; }
+
+				// The scene is made anew: what was baked for owners that are gone (entities of the scene before) is forgotten, and
+				// its textures are used for the next ones. used: the file and owner of every user with an owner ("file\nowner")
+				void ForgetOthers(const std::set<std::string>& used);
+
 				// Material files under the folder (forward slashes, sorted)
 				static std::vector<std::string> List();
 				// "Materials/<name>.foxmat" for a bare name; other paths as they are
@@ -71,6 +81,8 @@ namespace Fox {
 				TextureLibrary& textures;
 				UpdateTexture updateTexture;
 				uint64_t version = 1;
+				int maxBakedSize = 2048;
+				bool replacing = false; // SetMaxBakedSize: a texture of another size takes the old one's place
 
 				struct Entry {
 					MaterialGraph graph;
@@ -90,9 +102,12 @@ namespace Fox {
 					uint64_t version = 0;
 					std::map<std::string, glm::vec4> parameters;
 					Resolved resolved;
+					std::string file, owner;
 					Slot slots[4]; // Base colour, packed, normal, emissive
 				};
 				std::map<std::string, Compiled> compiled; // By file + owner
+
+				std::vector<Slot> spares;                 // Textures whose owners are gone
 
 				int TextureOf(const TextureSource& source, Slot& slot);
 			};

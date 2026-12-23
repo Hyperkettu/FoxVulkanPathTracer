@@ -1171,6 +1171,7 @@ namespace Fox {
 			const int presetIndex = options.preset < 0 ? context.preset : options.preset;
 			render["preset"] = context.presets.empty() ? std::string("Auto") : context.presets[std::clamp(presetIndex, 0, static_cast<int>(context.presets.size()) - 1)];
 			render["pipeline"] = context.pipeline;
+			if (!context.textureQuality.empty()) render["textureQuality"] = context.textureQuality;
 			plan.output = output;
 			plan.gameConfig = game.dump(2);
 			plan.renderSettings = render.dump(2);

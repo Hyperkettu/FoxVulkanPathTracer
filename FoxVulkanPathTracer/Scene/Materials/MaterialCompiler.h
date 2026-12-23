@@ -33,6 +33,7 @@ namespace Fox {
 			struct BakedImage {
 				int width = 0;
 				int height = 0;
+				int fullSize = 0; // Texels across it would have without Compile's maxBakedSize
 				std::vector<uint8_t> rgba;
 			};
 
@@ -58,7 +59,7 @@ namespace Fox {
 			};
 
 			// parameters: values of Scalar / Color Parameter nodes by name (others take their defaults)
-			CompiledMaterial Compile(const MaterialGraph& graph, const std::map<std::string, glm::vec4>& parameters = {});
+			CompiledMaterial Compile(const MaterialGraph& graph, const std::map<std::string, glm::vec4>& parameters = {}, int maxBakedSize = 2048);
 
 			// Images read by the compiler stay loaded (by file); call when files changed on disk
 			void ClearImageCache();

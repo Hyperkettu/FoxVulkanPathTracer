@@ -202,6 +202,17 @@ namespace Fox {
 					}
 					return free;
 				};
+				raytracingScene->graphicsControl = [this](int action, float value) {
+					switch (action) {
+					case 1: SetTextureQuality(static_cast<Managers::TextureQuality>(std::clamp(static_cast<int>(value), 0, static_cast<int>(Managers::TextureQuality::Count) - 1))); [[fallthrough]];
+					case 0: return static_cast<float>(textureQuality);
+					case 2: return static_cast<float>(Managers::TextureManager::Get().GetBindlessTextureBytes() >> 20);
+					case 3: return static_cast<float>(gpuMemory >> 20);
+					case 4: return static_cast<float>(std::max<int64_t>(GetVideoMemoryUsed(), 0) >> 20);
+					default: return 0.0f;
+					}
+				};
+				raytracingScene->sceneMemory = [this](const std::string& scene, int quality, bool texturesOnly) { return GetSceneMemory(scene, quality, texturesOnly); };
 				raytracingScene->gpuTime = [this](const std::string& section) {
 					if (section.rfind("cpu:", 0) == 0) return CpuTime(section.substr(4)); // Profiler.CpuMilliseconds
 					if (!profiler) return 0.0f;
@@ -913,6 +924,10 @@ namespace Fox {
 						lighterWhenHot = j.value("lighterWhenHot", true);
 						highQualityWater = j.value("highQualityWater", false);
 						compressTextures = j.value("compressTextures", true);
+						const std::string quality = j.value("textureQuality", std::string(Managers::TextureQualityName(textureQuality)));
+						for (int q = 0; q < static_cast<int>(Managers::TextureQuality::Count); q++) {
+							if (quality == Managers::TextureQualityName(static_cast<Managers::TextureQuality>(q))) textureQuality = static_cast<Managers::TextureQuality>(q);
+						}
 						occlusionCulling = j.value("occlusionCulling", true);
 						rasterLod = j.value("rasterLod", true);
 						softwareRaster = j.value("softwareRaster", true);
@@ -922,6 +937,9 @@ namespace Fox {
 					std::cout << "Settings/Render.json: " << e.what() << "\n";
 				}
 				Managers::TextureManager::Get().SetCompressing(compressTextures);
+				Managers::TextureManager::Get().SetSizeLimit(Managers::TextureQualityLimit(textureQuality));
+				texturesShort = textureQuality < Managers::TextureQuality::High; // Baked materials, once there are some
+				std::cout << "Texture quality: " << Managers::TextureQualityName(textureQuality) << "\n";
 				batteryMode = WantsBatteryMode();
 				batteryChecked = std::chrono::steady_clock::now();
 				const PresetSettings settings = CurrentSettings();
@@ -951,12 +969,127 @@ namespace Fox {
 					std::filesystem::create_directories("Settings");
 					std::ofstream out("Settings/Render.json");
 					out << nlohmann::json{ { "preset", PresetName(preset) }, { "pipeline", PipelineName(renderPipeline) },
-						{ "screenTraces", screenTraces }, { "lighterOnBattery", lighterOnBattery }, { "lighterWhenHot", lighterWhenHot }, { "highQualityWater", highQualityWater }, { "compressTextures", compressTextures }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
+						{ "screenTraces", screenTraces }, { "lighterOnBattery", lighterOnBattery }, { "lighterWhenHot", lighterWhenHot }, { "highQualityWater", highQualityWater }, { "compressTextures", compressTextures }, { "textureQuality", Managers::TextureQualityName(textureQuality) }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
  							{ "softwareRaster", softwareRaster } }.dump(2) << "\n";
 				}
 				catch (const std::exception& e) {
 					std::cout << "Settings/Render.json: " << e.what() << "\n";
 				}
+			}
+
+			int64_t VulkanRHI::GetVideoMemoryUsed() const {
+				if (!memoryBudget) return -1;
+				VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
+				VkPhysicalDeviceMemoryProperties2 properties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2 };
+				properties.pNext = &budget;
+				vkGetPhysicalDeviceMemoryProperties2(physicalDevice, &properties);
+				int64_t used = 0;
+				for (uint32_t h = 0; h < properties.memoryProperties.memoryHeapCount; h++) {
+					if (properties.memoryProperties.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) used += static_cast<int64_t>(budget.heapUsage[h]);
+				}
+				return used;
+			}
+
+			float VulkanRHI::GetSceneMemory(const std::string& scene, int quality, bool texturesOnly) {
+				if (!sceneMemoryRead) {
+					sceneMemoryRead = true;
+					try {
+						std::ifstream in(std::filesystem::path(Fox::Core::Project::Resolve("Settings/VideoMemory.json")));
+						if (in) {
+							const nlohmann::json j = nlohmann::json::parse(in);
+							for (const auto& [name, value] : j.items()) {
+								SceneMemory& memory = sceneMemory[name];
+								memory.rest = value.value("rest", 0.0f);
+								for (int q = 0; q < static_cast<int>(Managers::TextureQuality::Count); q++) {
+									memory.textures[q] = value.at("textures").value(Managers::TextureQualityName(static_cast<Managers::TextureQuality>(q)), 0.0f);
+								}
+							}
+						}
+					}
+					catch (const std::exception& e) {
+						std::cout << "Settings/VideoMemory.json: " << e.what() << "\n";
+					}
+				}
+				const auto it = sceneMemory.find(scene);
+				if (it == sceneMemory.end() || quality < 0 || quality >= static_cast<int>(Managers::TextureQuality::Count)) {
+					return -1.0f;
+				}
+				// (Past their share of the memory textures are halved: FitTexturesToMemory)
+				const float textures = std::min(it->second.textures[quality], static_cast<float>(static_cast<double>(gpuMemory >> 20) * textureShare));
+				return texturesOnly ? textures : textures + it->second.rest;
+			}
+
+			void VulkanRHI::MeasureSceneMemory() {
+				if (!raytracingScene->HasTexturedWorld() || raytracingScene->IsSwitchingScene()) {
+					measuredScene.clear();
+					return;
+				}
+				// Once it has been there for a while: its pictures are loaded as they are first shown
+				const auto now = std::chrono::steady_clock::now();
+				const std::string& scene = raytracingScene->GetScenePath();
+				if (scene != measuredScene || raytracingScene->IsPlaying() != measuredPlaying || texturesShort || textureLimitChanged) {
+					measuredScene = scene;
+					measuredPlaying = raytracingScene->IsPlaying();
+					sceneMeasured = false;
+					measureAt = now + std::chrono::seconds(8);
+				}
+				if (sceneMeasured || now < measureAt || scene.empty()) {
+					return;
+				}
+				sceneMeasured = true;
+				// With another world's textures still loaded it would count them too (the editor's starter scene has next to none)
+				if (worldSeen != scene) {
+					worldSeen = worldBytes < (128ull << 20) ? scene : std::string("*");
+				}
+				worldBytes = Managers::TextureManager::Get().GetBindlessTextureBytes();
+				if (worldSeen != scene || !measuredPlaying || !sceneMemoryRead) { // (Not read: nobody has asked)
+					return;
+				}
+				const int64_t used = GetVideoMemoryUsed();
+				if (used < 0) {
+					return;
+				}
+				const auto& textures = Managers::TextureManager::Get();
+				SceneMemory memory;
+				memory.rest = std::round(static_cast<float>((used - static_cast<int64_t>(textures.GetBindlessTextureBytes())) / 1048576.0));
+				for (int q = 0; q < static_cast<int>(Managers::TextureQuality::Count); q++) {
+					memory.textures[q] = std::round(static_cast<float>(textures.BytesAtQuality(static_cast<Managers::TextureQuality>(q)) / 1048576.0));
+				}
+				const auto known = sceneMemory.find(scene);
+				if (known != sceneMemory.end()) {
+					float change = std::abs(known->second.rest - memory.rest);
+					for (int q = 0; q < static_cast<int>(Managers::TextureQuality::Count); q++) change = std::max(change, std::abs(known->second.textures[q] - memory.textures[q]));
+					if (change < 64.0f) {
+						return; // As it was, nearly
+					}
+				}
+				sceneMemory[scene] = memory;
+				try {
+					nlohmann::json j = nlohmann::json::object();
+					for (const auto& [name, m] : sceneMemory) {
+						for (int q = 0; q < static_cast<int>(Managers::TextureQuality::Count); q++) {
+							j[name]["textures"][Managers::TextureQualityName(static_cast<Managers::TextureQuality>(q))] = m.textures[q];
+						}
+						j[name]["rest"] = m.rest;
+					}
+					std::filesystem::create_directories("Settings");
+					std::ofstream("Settings/VideoMemory.json") << j.dump(2) << "\n";
+				}
+				catch (const std::exception& e) {
+					std::cout << "Settings/VideoMemory.json: " << e.what() << "\n";
+				}
+			}
+
+			void VulkanRHI::SetTextureQuality(Managers::TextureQuality quality) {
+				if (quality == textureQuality) {
+					return;
+				}
+				textureQuality = quality;
+				Managers::TextureManager::Get().SetSizeLimit(Managers::TextureQualityLimit(quality));
+				textureLimitChanged = true;
+				texturesShort = true;
+				SaveRenderSettings();
+				std::cout << "Texture quality: " << Managers::TextureQualityName(quality) << "\n";
 			}
 
 			const char* VulkanRHI::PipelineName(RenderPipeline pipeline) {
@@ -1974,7 +2107,8 @@ if (!gbuffer) {
 								!io.WantCaptureMouse && !meshPainter.IsActive() && !terrainEditor.IsBrushActive(), uiScale);
 						}
 					}
-					Fox::UI::DrawCutsceneOverlay(*raytracingScene, ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize);
+					Fox::UI::DrawCutsceneOverlay(*raytracingScene, ImGui::GetBackgroundDrawList(), ImGui::GetIO().DisplaySize,
+						[this](int index) { return ImGuiTexture(index); });
 				}
 
 				// Flying the free camera while playing: said on the screen, edit mode or not
@@ -2022,8 +2156,19 @@ if (!gbuffer) {
 				// While a slider is dragged the change waits for its release, unless live update is on
 				const bool dragging = userInterface && ImGui::IsAnyItemActive();
 
+				// Another texture quality: textures there are too many texels in are lowered now, before a scene loads
+				if (textureLimitChanged) {
+					textureLimitChanged = false;
+					vkDeviceWaitIdle(device);
+					if (Managers::TextureManager::Get().LowerToLimit() > 0) {
+						RefreshTextureDescriptors();
+						ResetHistory();
+					}
+				}
+
 				// The game goes to another scene (Scene.Load in a script)
 				bool switched = false;
+				bool rebuilt = false;
 				if (raytracingScene->IsSceneSwitchDue()) {
 					auto& camera = Managers::SceneManager::Get().GetCurrentScene()->GetMainCamera();
 					Fox::Scene::RayTracing::MainRayTracingScene::CameraPose view;
@@ -2043,6 +2188,7 @@ if (!gbuffer) {
 					const auto start = std::chrono::steady_clock::now();
 					std::string error;
 					const bool succeeded = raytracingScene->RebuildScene(error);
+					rebuilt = true;
 					const float seconds = std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
 
 					for (auto& frameResource : frameResources) {
@@ -2055,6 +2201,23 @@ if (!gbuffer) {
 					std::cout << "Scene: rebuilt in " << seconds << " s" << (succeeded ? "" : " (" + error + ")") << "\n";
 					ResetHistory();
 				}
+
+				// Those that have too few are read again. In a menu, with no world behind it, that waits for the scene the game
+				// goes to: it takes as long as loading them did
+				if (texturesShort && (rebuilt || raytracingScene->HasTexturedWorld())) {
+					texturesShort = false;
+					vkDeviceWaitIdle(device);
+					const auto start = std::chrono::steady_clock::now();
+					const int count = raytracingScene->ApplyTextureLimit();
+					RefreshTextureDescriptors();
+					textureVersion = raytracingScene->GetTextureLibrary().GetVersion();
+					ResetHistory();
+					std::cout << "Textures: " << count << " read again for the texture quality " << Managers::TextureQualityName(textureQuality) << " in "
+						<< std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count() << " s, now "
+						<< (Managers::TextureManager::Get().GetBindlessTextureBytes() >> 20) << " MiB\n";
+				}
+
+				MeasureSceneMemory();
 
 				// A loaded scene file's view
 				Fox::Scene::RayTracing::MainRayTracingScene::CameraPose pose;
@@ -2215,6 +2378,13 @@ if (!gbuffer) {
 			void VulkanRHI::RefreshTextureDescriptors() {
 				FitTexturesToMemory();
 				auto& textureManager = Managers::TextureManager::Get();
+				for (uint32_t index : textureManager.TakeReplaced()) {
+					// The editor's thumbnail of it, or the UI's picture, shows the old image
+					if (auto it = imguiTextures.find(static_cast<int>(index)); it != imguiTextures.end()) {
+						ImGui_ImplVulkan_RemoveTexture(it->second);
+						imguiTextures.erase(it);
+					}
+				}
 				auto& set = textureManager.bindlessTextureDescriptorSet;
 				const auto& textures = textureManager.GetBindlessTextureArray();
 
@@ -2245,7 +2415,16 @@ if (!gbuffer) {
 				return !asked;
 			}
 
+			bool VulkanRHI::EscapeQuits() const {
+				// (Asked about shortly before it was pressed, or since: a screen it has shut no longer asks when it is let go)
+				return !Fox::Platform::GetGameConfig().enabled || !raytracingScene
+					|| raytracingScene->escapeAsked < escapePressed - std::chrono::milliseconds(500);
+			}
+
 			bool VulkanRHI::HandleEvent(const SDL_Event& event) {
+				if (event.type == SDL_KEYDOWN && !event.key.repeat && event.key.keysym.scancode == SDL_SCANCODE_ESCAPE) {
+					escapePressed = std::chrono::steady_clock::now();
+				}
 				if (event.type == SDL_DROPFILE) {
 					// SDL's copy of the path: ours to free
 					if (event.drop.file) {

@@ -3,6 +3,8 @@
 #include "FoxVulkanPathTracer/Core/Loaders/GLTFLoader.h"
 #include "FoxVulkanPathTracer/Graphics/Geometry/Displacement.h"
 
+namespace Fox { namespace Graphics { namespace Vulkan { class ShaderResourceTexture; } } }
+
 namespace Fox {
 
 	namespace Graphics {
@@ -56,6 +58,10 @@ namespace Fox {
 					static ParsedGLTF ParseGLTF(const std::string& filePath, const Fox::Graphics::Geometry::DisplacementSettings& displacement = {},
 						const Fox::Graphics::Geometry::SurfaceDetail& detail = {});
 					void LoadFromParsed(ParsedGLTF&& parsed);
+					// The bindless textures of the file's images, in its order (parsed.textures)
+					const std::vector<uint32_t>& GetTextureIndices() const { return textureIndices; }
+					// Those that are short of what the texture quality allows, again from the file parsed once more
+					void ReloadShortTextures(const ParsedGLTF& parsed);
 
 
 					void AddTriangle(const Fox::Graphics::Vulkan::Vertex& v0, const Fox::Graphics::Vulkan::Vertex& v1, const Fox::Graphics::Vulkan::Vertex& v2)
@@ -155,6 +161,8 @@ namespace Fox {
 
 				private:
 					std::shared_ptr<Fox::Core::Loaders::GLTF::SkinData> skin;
+					std::vector<uint32_t> textureIndices;
+					std::unique_ptr<Fox::Graphics::Vulkan::ShaderResourceTexture> Upload(const Fox::Core::Loaders::GLTF::TextureData& texture);
 					VkDevice device;  
 					VkPhysicalDevice physicalDevice;
 					VkQueue graphicsQueue;

@@ -65,11 +65,11 @@ namespace Fox {
 			return image;
 		}
 
-		int TextureLibrary::Texture(const std::string& file, bool srgb) {
+		int TextureLibrary::Texture(const std::string& file, bool srgb, bool screen) {
 			if (file.empty()) {
 				return -1;
 			}
-			const std::string key = file + (srgb ? "|srgb" : "|linear");
+			const std::string key = file + (screen ? "|screen" : "") + (srgb ? "|srgb" : "|linear");
 			if (auto it = textures.find(key); it != textures.end()) {
 				return it->second;
 			}
@@ -83,7 +83,7 @@ namespace Fox {
 			else {
 				texture = Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromFile(device, physicalDevice, commandPool, queue, file, srgb);
 			}
-			const int index = static_cast<int>(Fox::Graphics::Managers::Vulkan::TextureManager::Get().AddBindlessTexture(std::move(texture), true));
+			const int index = static_cast<int>(Fox::Graphics::Managers::Vulkan::TextureManager::Get().AddBindlessTexture(std::move(texture), true, !screen));
 			textures[key] = index;
 			version++;
 			return index;
@@ -172,7 +172,7 @@ namespace Fox {
 
 		int TextureLibrary::MaskedTexture(const std::string& fill, const std::string& mask, bool srgb) {
 			if (mask.empty()) {
-				return Texture(fill, srgb);
+				return Texture(fill, srgb, !srgb); // (Not for the path tracer: for the screen)
 			}
 			const std::string key = fill + "|" + mask + (srgb ? "|srgb" : "|linear");
 			if (auto it = masked.find(key); it != masked.end()) {
@@ -235,7 +235,13 @@ namespace Fox {
 			if (auto it = packed.find(key); it != packed.end()) {
 				return it->second;
 			}
+			const int index = static_cast<int>(Fox::Graphics::Managers::Vulkan::TextureManager::Get().AddBindlessTexture(Pack(occlusion, roughness, metallic), true));
+			packed[key] = index;
+			version++;
+			return index;
+		}
 
+		std::unique_ptr<Fox::Graphics::Vulkan::ShaderResourceTexture> TextureLibrary::Pack(const std::string& occlusion, const std::string& roughness, const std::string& metallic) {
 			const GrayImage* channels[3] = {
 				occlusion.empty() ? nullptr : &Gray(occlusion),
 				roughness.empty() ? nullptr : &Gray(roughness),
@@ -269,12 +275,72 @@ namespace Fox {
 				}
 			}
 
-			auto texture = Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromPixelData(device, physicalDevice, commandPool, queue,
+			return Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromPixelData(device, physicalDevice, commandPool, queue,
 				pixels.data(), static_cast<uint32_t>(width), static_cast<uint32_t>(height), VK_FORMAT_R8G8B8A8_UNORM, 4);
-			const int index = static_cast<int>(Fox::Graphics::Managers::Vulkan::TextureManager::Get().AddBindlessTexture(std::move(texture), true));
-			packed[key] = index;
+		}
+
+		void TextureLibrary::ReplaceTexture(int index, const std::vector<uint8_t>& rgba, int width, int height, bool srgb) {
+			Fox::Graphics::Managers::Vulkan::TextureManager::Get().Replace(static_cast<uint32_t>(index),
+				Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromPixelData(device, physicalDevice, commandPool, queue, rgba.data(),
+					static_cast<uint32_t>(width), static_cast<uint32_t>(height), srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, 4));
 			version++;
-			return index;
+		}
+
+		int TextureLibrary::ReloadShortTextures() {
+			auto& manager = Fox::Graphics::Managers::Vulkan::TextureManager::Get();
+			int count = 0;
+			auto put = [&](int index, std::unique_ptr<Fox::Graphics::Vulkan::ShaderResourceTexture> texture) {
+				manager.Replace(static_cast<uint32_t>(index), std::move(texture));
+				count++;
+			};
+
+			// Files, decoded on all cores: some at a time, a large one takes 256 MB
+			struct File {
+				std::string file;
+				bool srgb;
+				int index;
+			};
+			std::vector<File> files;
+			for (const auto& [key, index] : textures) {
+				if (index >= 0 && manager.IsShort(static_cast<uint32_t>(index))) {
+					const size_t bar = key.rfind('|');
+					files.push_back({ key.substr(0, bar), key.substr(bar) == "|srgb", index });
+				}
+			}
+			constexpr size_t AT_ONCE = 8;
+			for (size_t first = 0; first < files.size(); first += AT_ONCE) {
+				RgbaImage images[AT_ONCE];
+				const size_t n = std::min(AT_ONCE, files.size() - first);
+				Fox::Core::ParallelFor(n, [&](size_t i) {
+					int channels = 0;
+					if (stbi_uc* data = stbi_load(Fox::Core::Project::Resolve(files[first + i].file).c_str(), &images[i].width, &images[i].height, &channels, 4)) {
+						images[i].pixels.assign(data, data + static_cast<size_t>(images[i].width) * images[i].height * 4);
+						stbi_image_free(data);
+					}
+				});
+				for (size_t i = 0; i < n; i++) {
+					const File& file = files[first + i];
+					if (!images[i].pixels.empty()) { // (Gone since: it stays as it is)
+						put(file.index, Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromPixelData(device, physicalDevice, commandPool, queue, images[i].pixels.data(),
+							static_cast<uint32_t>(images[i].width), static_cast<uint32_t>(images[i].height), file.srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, 4));
+					}
+				}
+			}
+
+			for (const auto& [key, index] : packed) {
+				if (index >= 0 && manager.IsShort(static_cast<uint32_t>(index))) {
+					const size_t a = key.find('|'), b = key.find('|', a + 1);
+					try {
+						put(index, Pack(key.substr(0, a), key.substr(a + 1, b - a - 1), key.substr(b + 1)));
+					}
+					catch (const std::exception&) { // A file gone since: it stays as it is
+					}
+				}
+			}
+			if (count > 0) {
+				version++;
+			}
+			return count;
 		}
 
 		const Fox::Graphics::Vulkan::RayTracing::AlphaMask* TextureLibrary::Alpha(const std::string& file) {

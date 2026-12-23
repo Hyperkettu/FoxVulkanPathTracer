@@ -67,6 +67,10 @@ namespace Fox {
 				return false;
 			}
 
+			std::string MainRayTracingScene::MaterialOwner(Entity entity) {
+				return "entity " + std::to_string(entity.index) + "." + std::to_string(entity.generation);
+			}
+
 			bool MainRayTracingScene::NodeMaterials(Entity entity, Fox::Scene::MaterialComponent& component,
 				std::vector<Material>& materials, uint64_t* variant, bool rigged) {
 				component.problem.clear();
@@ -74,8 +78,7 @@ namespace Fox {
 				if (!component.enabled) {
 					return false;
 				}
-				const std::string owner = component.parameters.empty() ? std::string()
-					: "entity " + std::to_string(entity.index) + "." + std::to_string(entity.generation);
+				const std::string owner = component.parameters.empty() ? std::string() : MaterialOwner(entity);
 
 				uint64_t hash = 1469598103934665603ull; // FNV-1a over the files and the owner
 				auto mix = [&hash](const std::string& text) {

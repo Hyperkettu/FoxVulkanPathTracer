@@ -28,6 +28,8 @@ namespace Fox {
 			// The program is about to end: false when it has something to ask first (unsaved changes); it then quits
 			// with an SDL_QUIT of its own.
 			virtual bool ConfirmQuit() { return true; }
+			// Escape was let go: whether it ends the program. Not in a game whose scripts use the key (a menu it opens or shuts)
+			virtual bool EscapeQuits() const { return true; }
 
 		};
 

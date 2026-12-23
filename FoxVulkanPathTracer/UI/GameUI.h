@@ -23,7 +23,7 @@ namespace Fox {
 			const std::function<ImTextureID(int)>& texture, const glm::vec3& mouseOrigin, const glm::vec3& mouseDirection);
 
 		// A playing cutscene's letterbox bars, fade to black and subtitle, over everything else of the game
-		void DrawCutsceneOverlay(Fox::Scene::RayTracing::MainRayTracingScene& scene, ImDrawList* list, ImVec2 display);
+		void DrawCutsceneOverlay(Fox::Scene::RayTracing::MainRayTracingScene& scene, ImDrawList* list, ImVec2 display, const std::function<ImTextureID(int)>& texture);
 
 		// Asks a UI layout state machine to go to a state (taken by the next UI frame, with its transition): spec is "State"
 		// (the nearest machine above or on from, else the first that has the state) or "Machine: State" (the machine on

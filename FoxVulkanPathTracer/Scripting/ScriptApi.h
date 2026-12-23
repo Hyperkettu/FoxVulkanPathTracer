@@ -151,6 +151,7 @@ namespace Fox {
 			Dragging,
 			DragStarted,   // this frame
 			Dropped,       // this frame
+			SetSize,       // its layout's size (reference pixels) from xy
 		};
 		// Morph targets from scripts (NativeApi::MorphControl): the entity's MorphComponent. name: a target
 		enum class MorphAction : int32_t {
@@ -333,8 +334,8 @@ namespace Fox {
 			float (*UIControl)(uint64_t entity, int32_t action, float* xy);
 			uint64_t (*UIElement)(int32_t what, uint64_t entity, const float* xy);
 			// Another scene: at, an entity of it the first kept entity is placed at; keep: the scene left waits as it is;
-			// fade in seconds; text, shown while it loads. 0: there is no such scene.
-			int32_t (*LoadScene)(const char* file, const char* at, int32_t keep, float fade, const char* text);
+			// fade in seconds; text, shown while it loads, and a picture over the whole screen ("": black). 0: there is no such scene.
+			int32_t (*LoadScene)(const char* file, const char* at, int32_t keep, float fade, const char* text, const char* picture);
 			int32_t (*SceneControl)(int32_t action, uint64_t entity, const char* file); // SceneAction
 			// The scene the game is in (Scenes/....json); its length
 			int32_t (*GetSceneFile)(char* buffer, int32_t capacity);
@@ -356,6 +357,12 @@ namespace Fox {
 			// The glowing border around the entity's mesh and those under it (MeshComponent::outlineStrength): color3 as
 			// displayed, strength 0 (none) .. 1, width in pixels at 1080p. Returns how many meshes took it.
 			int32_t (*SetOutline)(uint64_t entity, const float* color3, float strength, float width);
+			// The renderer's settings (kept in Settings/Render.json): 0 the texture quality (0 low, 1 medium, 2 high, 3 very
+			// high, 4 ultra high), 1 set it. Read only: 2 the textures' MiB of video memory, 3 the GPU's MiB, 4 MiB the game uses
+			float (*GraphicsControl)(int32_t action, float value);
+			// MiB of video memory the game takes in a scene (Scenes/....json) at a texture quality, or its textures alone, as
+			// measured when it was last played; below 0: it never was
+			float (*SceneMemory)(const char* file, int32_t quality, int32_t texturesOnly);
 		};
 
 		// The scripting host's functions (Host.cs; Bootstrap fills them in)

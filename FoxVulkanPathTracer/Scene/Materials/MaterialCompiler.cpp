@@ -542,7 +542,7 @@ namespace Fox {
 				imageCache.clear();
 			}
 
-			CompiledMaterial Compile(const MaterialGraph& graph, const std::map<std::string, glm::vec4>& parameters) {
+			CompiledMaterial Compile(const MaterialGraph& graph, const std::map<std::string, glm::vec4>& parameters, int maxBakedSize) {
 				const auto started = std::chrono::steady_clock::now();
 				CompiledMaterial result;
 				Program p;
@@ -597,7 +597,8 @@ namespace Fox {
 				for (const Source& s : sources) {
 					size = glm::max(size, glm::ivec2(glm::vec2(s.size) * (s.tiling / tile) + 0.5f));
 				}
-				size = glm::clamp(size, glm::ivec2(64), glm::ivec2(2048));
+				const int fullSize = glm::clamp(std::max(size.x, size.y), 64, 2048);
+				size = glm::clamp(size, glm::ivec2(64), glm::ivec2(glm::clamp(maxBakedSize, 64, 2048)));
 				p.delta = 1.0f / (static_cast<float>(std::max(size.x, size.y)) * std::max(tile.x, tile.y));
 
 				// --- Channels fed straight by a file ---
@@ -639,6 +640,7 @@ namespace Fox {
 					auto image = std::make_shared<BakedImage>();
 					image->width = size.x;
 					image->height = size.y;
+					image->fullSize = fullSize;
 					image->rgba.assign(static_cast<size_t>(size.x) * size.y * 4, 255);
 					return image;
 				};

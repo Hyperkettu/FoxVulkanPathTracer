@@ -160,7 +160,8 @@ namespace Fox {
 			}
 
 			void MainRayTracingScene::UpdateSceneSwitch(float dt) {
-				const float step = sceneSwitch.request.fade > 0.0f ? dt / sceneSwitch.request.fade : 1.0f;
+				// (A long frame, as the one that reads the picture, does not skip the fade)
+				const float step = sceneSwitch.request.fade > 0.0f ? std::min(dt, 0.05f) / sceneSwitch.request.fade : 1.0f;
 				switch (sceneSwitch.phase) {
 				case SceneSwitch::Phase::FadeOut:
 					sceneSwitch.fade = std::min(sceneSwitch.fade + step, 1.0f);

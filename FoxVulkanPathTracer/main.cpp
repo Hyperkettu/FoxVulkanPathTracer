@@ -84,6 +84,9 @@ int main(int argc, char* argv[]) {
     Fox::Core::Project::SetUp(game.enabled);
     if (game.enabled) {
         LogTo("Game.log", false);
+#ifdef _WIN32
+        DisableProcessWindowsGhosting(); // Loading a scene takes long: no white "Not Responding" over its loading picture
+#endif
     }
     else {
         LogTo("Editor.log", true);

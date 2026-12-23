@@ -95,6 +95,7 @@ namespace Fox {
 
 				auto mesh = std::make_unique<Fox::Graphics::Geometry::Vulkan::Mesh>(device, physicalDevice, queue, queueFamily);
 				mesh->LoadFromGLTF(file, ModelDisplacement(displacement), detail);
+				modelSources[key] = { file, displacement, detail };
 				return *(loadedModels[key] = std::move(mesh));
 			}
 
@@ -171,9 +172,58 @@ namespace Fox {
 						auto mesh = std::make_unique<Fox::Graphics::Geometry::Vulkan::Mesh>(device, physicalDevice, queue, queueFamily);
 						mesh->LoadFromParsed(std::move(*parsed[i]));
 						parsed[i].reset();
-						loadedModels[ModelKey(models[i].file, models[i].displacement, models[i].detail)] = std::move(mesh);
+						const std::string key = ModelKey(models[i].file, models[i].displacement, models[i].detail);
+						loadedModels[key] = std::move(mesh);
+						modelSources[key] = { models[i].file, models[i].displacement, models[i].detail };
 					}
 				}
+			}
+
+			bool MainRayTracingScene::HasTexturedWorld() {
+				return environment.terrain || graph.GetRegistry().Count<MeshComponent>() > 0;
+			}
+
+			int MainRayTracingScene::ApplyTextureLimit() {
+				using Fox::Graphics::Geometry::Vulkan::Mesh;
+				auto& manager = Fox::Graphics::Managers::Vulkan::TextureManager::Get();
+				const int maxBaked = static_cast<int>(std::min(manager.GetSizeLimit(), 2048u));
+				if (maxBaked != materialLibrary->GetMaxBakedSize()) {
+					// (What waits to be written into them has their old size; they are all made again)
+					DropTextureUpdates([&](int texture) { return manager.IsBaked(static_cast<uint32_t>(texture)); });
+					materialLibrary->SetMaxBakedSize(maxBaked);
+				}
+
+				// Models: the file parsed again, some at a time on all cores (their images take much memory decoded)
+				int count = 0;
+				std::vector<std::pair<Mesh*, const ModelSource*>> models;
+				for (auto& [key, mesh] : loadedModels) {
+					const auto source = modelSources.find(key);
+					const auto& indices = mesh->GetTextureIndices();
+					const auto shorts = std::count_if(indices.begin(), indices.end(), [&](uint32_t index) { return manager.IsShort(index); });
+					if (source != modelSources.end() && shorts > 0) {
+						models.emplace_back(mesh.get(), &source->second);
+						count += static_cast<int>(shorts);
+					}
+				}
+				constexpr size_t AT_ONCE = 8;
+				for (size_t first = 0; first < models.size(); first += AT_ONCE) {
+					const size_t n = std::min(AT_ONCE, models.size() - first);
+					std::optional<Mesh::ParsedGLTF> parsed[AT_ONCE];
+					Fox::Core::ParallelFor(n, [&](size_t i) {
+						const ModelSource& source = *models[first + i].second;
+						try {
+							parsed[i] = Mesh::ParseGLTF(source.file, ModelDisplacement(source.displacement), source.detail);
+						}
+						catch (const std::exception&) { // Gone since: its textures stay as they are
+						}
+					});
+					for (size_t i = 0; i < n; i++) {
+						if (parsed[i]) {
+							models[first + i].first->ReloadShortTextures(*parsed[i]);
+						}
+					}
+				}
+				return count + textureLibrary->ReloadShortTextures();
 			}
 
 			bool MainRayTracingScene::RebuildScene(std::string& error) {
@@ -203,6 +253,7 @@ namespace Fox {
 								waited = true;
 							}
 							modelBottoms.erase(it->first);
+							modelSources.erase(it->first);
 							it = loadedModels.erase(it);
 						}
 						else {
@@ -210,6 +261,14 @@ namespace Fox {
 						}
 					}
 				}
+				// (As NodeMaterials asks for them)
+				std::set<std::string> materialOwners;
+				registry.Each<Fox::Scene::MaterialComponent>([&](Entity entity, Fox::Scene::MaterialComponent& component) {
+					for (size_t slot = 0; !component.parameters.empty() && slot <= component.slots.size(); slot++) {
+						materialOwners.insert(component.For(slot) + "\n" + MaterialOwner(entity));
+					}
+				});
+				materialLibrary->ForgetOthers(materialOwners);
 				PrefetchAssets(entities);
 				auto placed = [&](Entity entity, MeshComponent& mesh, const glm::mat4& world) {
 					mesh.object = GetObjectCount() - 1;

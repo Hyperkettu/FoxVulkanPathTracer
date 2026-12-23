@@ -95,7 +95,7 @@ namespace Fox.Interop
         public delegate* unmanaged<byte*, int, int> ListFonts;
         public delegate* unmanaged<ulong, int, float*, float> UIControl;
         public delegate* unmanaged<int, ulong, float*, ulong> UIElement;
-        public delegate* unmanaged<byte*, byte*, int, float, byte*, int> LoadScene;
+        public delegate* unmanaged<byte*, byte*, int, float, byte*, byte*, int> LoadScene;
         public delegate* unmanaged<int, ulong, byte*, int> SceneControl;
         public delegate* unmanaged<byte*, int, int> GetSceneFile;
         public delegate* unmanaged<int, int, float, float> GridCullControl;
@@ -104,6 +104,8 @@ namespace Fox.Interop
         public delegate* unmanaged<ulong, int, byte*, float, float> BehaviorControl;
         public delegate* unmanaged<ulong, byte*, int, int> GetBehaviorActive;
         public delegate* unmanaged<ulong, float*, float, float, int> SetOutline;
+        public delegate* unmanaged<int, float, float> GraphicsControl;
+        public delegate* unmanaged<byte*, int, int, float> SceneMemory;
     }
 
     [StructLayout(LayoutKind.Sequential)]

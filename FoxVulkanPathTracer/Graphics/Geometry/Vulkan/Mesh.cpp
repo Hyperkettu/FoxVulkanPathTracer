@@ -46,6 +46,24 @@ namespace Fox {
                     return parsed;
                 }
 
+                std::unique_ptr<Fox::Graphics::Vulkan::ShaderResourceTexture> Mesh::Upload(const Fox::Core::Loaders::GLTF::TextureData& tex) {
+                    return Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromPixelData(device, physicalDevice, commandPool->Get(), graphicsQueue,
+                        tex.pixelData.data(), static_cast<uint32_t>(tex.width), static_cast<uint32_t>(tex.height),
+                        tex.srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, static_cast<uint32_t>(tex.componentCount));
+                }
+
+                void Mesh::ReloadShortTextures(const ParsedGLTF& parsed) {
+                    auto& manager = Fox::Graphics::Managers::Vulkan::TextureManager::Get();
+                    if (parsed.textures.size() != textureIndices.size()) {
+                        return; // Another file by now
+                    }
+                    for (size_t i = 0; i < textureIndices.size(); i++) {
+                        if (manager.IsShort(textureIndices[i])) {
+                            manager.Replace(textureIndices[i], Upload(parsed.textures[i]));
+                        }
+                    }
+                }
+
                 void Mesh::LoadFromParsed(ParsedGLTF&& parsed) {
                     const auto& vertices = parsed.vertices;
                     const auto& indices = parsed.indices;
@@ -91,11 +109,10 @@ namespace Fox {
                     textureMap[-1] = -1;
 
                     int textureSlot = 0;
+                    textureIndices.clear();
                     for (const auto& tex : textures) {
-                        auto texture = Fox::Graphics::Vulkan::ShaderResourceTexture::LoadFromPixelData(device, physicalDevice, commandPool->Get(), graphicsQueue,
-                            tex.pixelData.data(), static_cast<uint32_t>(tex.width), static_cast<uint32_t>(tex.height),
-                            tex.srgb ? VK_FORMAT_R8G8B8A8_SRGB : VK_FORMAT_R8G8B8A8_UNORM, static_cast<uint32_t>(tex.componentCount));
-                        textureMap[textureSlot++] = static_cast<int>(Fox::Graphics::Managers::Vulkan::TextureManager::Get().AddBindlessTexture(std::move(texture), true));
+                        textureIndices.push_back(Fox::Graphics::Managers::Vulkan::TextureManager::Get().AddBindlessTexture(Upload(tex), true));
+                        textureMap[textureSlot++] = static_cast<int>(textureIndices.back());
                     }
 
                     // Lights first: materials refer to them by index, and unsupported lights are dropped.

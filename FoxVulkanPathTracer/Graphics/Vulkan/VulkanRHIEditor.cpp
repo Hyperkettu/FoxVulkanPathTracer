@@ -299,6 +299,7 @@ namespace Fox {
 					context.presets.push_back(PresetName(p));
 				}
 				context.pipeline = PipelineName(renderPipeline);
+				context.textureQuality = Managers::TextureQualityName(textureQuality);
 				return context;
 			}
 
@@ -1205,6 +1206,14 @@ namespace Fox {
 				}
 				shell.Add("Render/High Quality Water", [this] { highQualityWater = !highQualityWater; SaveRenderSettings(); }, "",
 					true, highQualityWater ? 1 : 0, "water lake river reflection refraction ripples waves quality performance");
+				for (int q = static_cast<int>(Managers::TextureQuality::Count) - 1; q >= 0; q--) {
+					const auto quality = static_cast<Managers::TextureQuality>(q);
+					const uint32_t limit = Managers::TextureQualityLimit(quality);
+					shell.Add(std::string("Render/Texture Quality/") + Managers::TextureQualityName(quality)
+						+ (limit == UINT32_MAX ? std::string(" (as they are)") : " (" + std::to_string(limit) + " texels at most)"),
+						[this, quality] { Defer([this, quality] { SetTextureQuality(quality); }); }, "", true, quality == textureQuality ? 1 : 0,
+						"texture resolution size memory vram 4k 8k low high ultra performance");
+				}
 				shell.Add("Render/Compress Textures", [this] {
 					compressTextures = !compressTextures;
 					Managers::TextureManager::Get().SetCompressing(compressTextures);

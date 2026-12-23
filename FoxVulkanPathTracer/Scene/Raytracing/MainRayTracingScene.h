@@ -217,6 +217,15 @@ namespace Fox {
                 Environment& GetEnvironment() { return environment; }
                 // The GPU's milliseconds in a section of the frame ("": all of it), set by the renderer (scripts' Profiler)
                 std::function<float(const std::string&)> gpuTime;
+                // The renderer's settings for scripts (Graphics, ScriptApi.h GraphicsControl), set by it
+                std::function<float(int action, float value)> graphicsControl;
+                std::chrono::steady_clock::time_point escapeAsked{}; // When a script last asked about the Escape key
+                std::function<float(const std::string& scene, int quality, bool texturesOnly)> sceneMemory;
+                // The texture quality changed (TextureManager::SetSizeLimit): baked materials are baked again, and textures
+                // short of it read again from their files, in place. The device must be idle. Returns how many were read
+                int ApplyTextureLimit();
+                // It shows more than a sky: something the texture quality changes
+                bool HasTexturedWorld();
                 // Set by the renderer: bytes of the GPU's own memory free now (VK_EXT_memory_budget), -1 when unknown
                 std::function<int64_t()> videoMemoryFree;
                 // Camera paths (saved with the scene) and the camera's flight
@@ -678,6 +687,7 @@ namespace Fox {
                     bool keep = false;        // The scene left waits as it is, to continue when the game is back in it
                     float fade = 0.5f;        // Seconds, out and in again
                     std::string text;         // On the black screen while it loads
+                    std::string picture;      // An image over the whole screen instead of the black ("": none)
                 };
                 bool RequestScene(const SceneRequest& request, std::string& error);
                 bool IsSwitchingScene() const { return sceneSwitch.phase != SceneSwitch::Phase::None && sceneSwitch.phase != SceneSwitch::Phase::FadeIn; }
@@ -687,6 +697,8 @@ namespace Fox {
                 void FinishSceneSwitch();
                 // The black over the screen (0..1) and the text on it
                 float GetSceneFade(std::string& text) const;
+                // The picture shown in place of the black ("": none)
+                const std::string& GetScenePicture() const { return sceneSwitch.request.picture; }
                 // An entity (and all under it) that comes along to the next scene, its scripts running on
                 void KeepEntity(Entity entity, bool keep);
                 bool IsEntityKept(Entity entity) const;
@@ -1221,6 +1233,12 @@ namespace Fox {
 
                 // Loaded glTF files, by file and displacement: reused when added again or the scene rebuilds
                 std::map<std::string, std::unique_ptr<Fox::Graphics::Geometry::Vulkan::Mesh>> loadedModels;
+                struct ModelSource {
+                    std::string file;
+                    bool displacement = false;
+                    Fox::Graphics::Geometry::SurfaceDetail detail;
+                };
+                std::map<std::string, ModelSource> modelSources; // What they were loaded from, by the same key
                 std::map<std::string, float> modelBottoms; // GetModelBottom, by the same key
                 Fox::Graphics::Geometry::Vulkan::Mesh& LoadModel(const std::string& file, bool displacement, const Fox::Graphics::Geometry::SurfaceDetail& detail = {});
                 // Loading a scene is mostly reading and decoding images. Before a rebuild places anything, the model
@@ -1250,6 +1268,7 @@ namespace Fox {
                 bool GlowMayChange(const Fox::Scene::MaterialComponent& component);
                 // The materials of a Material component over a model's own (base); false when none applies. variant:
                 // keeps the model's geometry apart from its other placements (see RayTracingScene::AddMesh).
+                static std::string MaterialOwner(Entity entity); // Whose baked textures (MaterialLibrary): an entity with parameters of its own
                 bool NodeMaterials(Entity entity, Fox::Scene::MaterialComponent& component,
                     std::vector<Fox::Graphics::Vulkan::Material>& materials, uint64_t* variant, bool rigged);
                 static std::string MaterialKey(const Fox::Scene::MaterialComponent& component);

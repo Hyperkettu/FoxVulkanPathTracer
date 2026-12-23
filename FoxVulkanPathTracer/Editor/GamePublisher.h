@@ -42,6 +42,7 @@ namespace Fox {
 				std::vector<std::string> presets;   // Render presets the game can start with
 				int preset = 0;                     // The editor's
 				std::string pipeline;               // The editor's render pipeline (the game keeps it)
+				std::string textureQuality;         // The same: what the game starts with
 			};
 
 			// What to publish (the window's fields; MCP's publish_game gives them too)

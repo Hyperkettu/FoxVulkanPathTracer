@@ -89,7 +89,7 @@ namespace Fox {
 			return buttonsShown;
 		}
 
-		void DrawCutsceneOverlay(Fox::Scene::RayTracing::MainRayTracingScene& scene, ImDrawList* list, ImVec2 display) {
+		void DrawCutsceneOverlay(Fox::Scene::RayTracing::MainRayTracingScene& scene, ImDrawList* list, ImVec2 display, const std::function<ImTextureID(int)>& texture) {
 			const auto overlay = scene.GetCutsceneOverlay();
 			if (overlay.letterbox > 0.0f) {
 				const float bar = std::floor(display.y * overlay.letterbox);
@@ -136,7 +136,29 @@ namespace Fox {
 			std::string text;
 			const float black = scene.GetSceneFade(text);
 			if (black > 0.0f) {
-				list->AddRectFilled(ImVec2(0.0f, 0.0f), display, IM_COL32(0, 0, 0, static_cast<int>(glm::clamp(black, 0.0f, 1.0f) * 255.0f)));
+				const int alpha = static_cast<int>(glm::clamp(black, 0.0f, 1.0f) * 255.0f);
+				ImTextureID picture{};
+				ImVec2 crop(0.0f, 0.0f); // Fills the screen, what is too wide or too high cut off
+				if (!scene.GetScenePicture().empty()) {
+					try {
+						const int index = scene.GetTextureLibrary().MaskedTexture(scene.GetScenePicture(), "", false);
+						const auto& textures = Fox::Graphics::Managers::Vulkan::TextureManager::Get().GetBindlessTextureArray();
+						if (index >= 0 && index < static_cast<int>(textures.size()) && textures[index]) {
+							const VkExtent3D extent = textures[index]->GetExtent();
+							const float wide = (static_cast<float>(extent.width) / extent.height) / (display.x / std::max(display.y, 1.0f));
+							crop = wide > 1.0f ? ImVec2(0.5f - 0.5f / wide, 0.0f) : ImVec2(0.0f, 0.5f - 0.5f * wide);
+							picture = texture(index);
+						}
+					}
+					catch (const std::exception&) { // No such picture: black
+					}
+				}
+				if (picture) {
+					list->AddImage(picture, ImVec2(0.0f, 0.0f), display, crop, ImVec2(1.0f - crop.x, 1.0f - crop.y), IM_COL32(255, 255, 255, alpha));
+				}
+				else {
+					list->AddRectFilled(ImVec2(0.0f, 0.0f), display, IM_COL32(0, 0, 0, alpha));
+				}
 				if (!text.empty()) {
 					const float size = std::max(display.y * 0.032f, 14.0f);
 					const ImVec2 extent = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());

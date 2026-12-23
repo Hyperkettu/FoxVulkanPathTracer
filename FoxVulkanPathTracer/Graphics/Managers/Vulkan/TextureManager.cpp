@@ -253,6 +253,128 @@ namespace Fox {
 					return total;
 				}
 
+				std::unique_ptr<Fox::Graphics::Vulkan::ShaderResourceTexture> TextureManager::WithoutLevels(const Fox::Graphics::Vulkan::Texture& texture, uint32_t count) {
+					using Fox::Graphics::Vulkan::ShaderResourceTexture;
+					const VkExtent3D extent = texture.GetExtent();
+					const uint32_t levels = texture.GetMipLevels() - count;
+					const VkExtent3D size{ std::max(extent.width >> count, 1u), std::max(extent.height >> count, 1u), 1 };
+					std::unique_ptr<ShaderResourceTexture> smaller;
+					try {
+						smaller = std::make_unique<ShaderResourceTexture>(device, physicalDevice, size, texture.GetFormat(),
+							VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | (levels > 1 ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0u),
+							VK_IMAGE_ASPECT_COLOR_BIT, levels);
+					}
+					catch (const std::exception&) {
+						return nullptr;
+					}
+					smaller->width = size.width;
+					smaller->height = size.height;
+
+					// Its levels count.. become the new one's 0..
+					Fox::Graphics::Vulkan::CommandList commandList(device, uploadPool);
+					commandList.Begin();
+					VkCommandBuffer cmd = commandList.Get();
+					VkImageMemoryBarrier toCopy[2]{};
+					toCopy[0] = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+					toCopy[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+					toCopy[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+					toCopy[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+					toCopy[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+					toCopy[0].image = texture.GetImage();
+					toCopy[0].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, count, levels, 0, 1 };
+					toCopy[1] = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+					toCopy[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+					toCopy[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+					toCopy[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+					toCopy[1].image = smaller->GetImage();
+					toCopy[1].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1 };
+					for (auto& barrier : toCopy) barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+					vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2, toCopy);
+					for (uint32_t level = 0; level < levels; level++) {
+						VkImageCopy region{};
+						region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, level + count, 0, 1 };
+						region.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1 };
+						region.extent = { std::max(extent.width >> (level + count), 1u), std::max(extent.height >> (level + count), 1u), 1 };
+						vkCmdCopyImage(cmd, texture.GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, smaller->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+					}
+					VkImageMemoryBarrier toRead = toCopy[1];
+					toRead.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+					toRead.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+					toRead.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+					toRead.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+					vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &toRead);
+					commandList.End().SubmitAndWait(uploadQueue);
+					return smaller;
+				}
+
+				std::unique_ptr<Fox::Graphics::Vulkan::Texture> TextureManager::Limited(std::unique_ptr<Fox::Graphics::Vulkan::Texture> texture) {
+					if (!texture) {
+						return texture;
+					}
+					const uint32_t across = std::max(texture->GetExtent().width, texture->GetExtent().height);
+					uint32_t count = 0;
+					while (count + 1 < texture->GetMipLevels() && (across >> count) > sizeLimit) count++;
+					if (count == 0) {
+						return texture;
+					}
+					auto smaller = WithoutLevels(*texture, count);
+					return smaller ? std::move(smaller) : std::move(texture);
+				}
+
+				uint32_t TextureManager::LowerToLimit() {
+					uint32_t count = 0;
+					for (size_t i = 0; i < bindlessTextureArray.size(); i++) {
+						if (!limitedTextures[i] || !bindlessTextureArray[i]) continue;
+						const Fox::Graphics::Vulkan::Texture* before = bindlessTextureArray[i].get();
+						bindlessTextureArray[i] = Limited(std::move(bindlessTextureArray[i]));
+						if (bindlessTextureArray[i].get() != before) {
+							replaced.push_back(static_cast<uint32_t>(i));
+							count++;
+						}
+					}
+					return count;
+				}
+
+				bool TextureManager::IsShort(uint32_t index) const {
+					if (index >= bindlessTextureArray.size() || !limitedTextures[index] || !bindlessTextureArray[index]) {
+						return false;
+					}
+					// As large as it would load now (halved until it is within the limit)
+					uint32_t wanted = fullSizes[index];
+					while (wanted > sizeLimit) wanted >>= 1;
+					const VkExtent3D extent = bindlessTextureArray[index]->GetExtent();
+					return std::max(extent.width, extent.height) < wanted;
+				}
+
+				void TextureManager::Replace(uint32_t index, std::unique_ptr<Fox::Graphics::Vulkan::Texture> texture) {
+					if (index >= bindlessTextureArray.size() || !texture) {
+						return;
+					}
+					fullSizes[index] = std::max(texture->GetExtent().width, texture->GetExtent().height);
+					if (limitedTextures[index]) texture = Limited(std::move(texture));
+					bindlessTextureArray[index] = shrinkableTextures[index] ? Compressed(std::move(texture)) : std::move(texture);
+					replaced.push_back(index);
+				}
+
+				uint64_t TextureManager::BytesAtQuality(TextureQuality quality) const {
+					const uint32_t limit = TextureQualityLimit(quality);
+					double total = 0.0;
+					for (size_t i = 0; i < bindlessTextureArray.size(); i++) {
+						if (!bindlessTextureArray[i]) continue;
+						double bytes = static_cast<double>(TextureBytes(*bindlessTextureArray[i]));
+						const auto baked = bakedTextures.find(static_cast<uint32_t>(i));
+						if (limitedTextures[i] || baked != bakedTextures.end()) {
+							const VkExtent3D extent = bindlessTextureArray[i]->GetExtent();
+							uint32_t wanted = limitedTextures[i] ? fullSizes[i] : std::min(baked->second, limit);
+							while (wanted > limit) wanted >>= 1;
+							const double scale = static_cast<double>(wanted) / std::max(std::max(extent.width, extent.height), 1u);
+							bytes *= scale * scale;
+						}
+						total += bytes;
+					}
+					return static_cast<uint64_t>(total);
+				}
+
 				std::vector<uint32_t> TextureManager::ShrinkTexturesTo(uint64_t budget) {
 					using Fox::Graphics::Vulkan::ShaderResourceTexture;
 					std::vector<uint32_t> halved;
@@ -271,56 +393,10 @@ namespace Fox {
 						}
 						if (pick == bindlessTextureArray.size()) break; // Nothing left to halve
 
-						const auto& old = bindlessTextureArray[pick];
-						const VkExtent3D extent = old->GetExtent();
-						const uint32_t levels = old->GetMipLevels() - 1;
-						const VkExtent3D half{ std::max(extent.width >> 1, 1u), std::max(extent.height >> 1, 1u), 1 };
-						std::unique_ptr<ShaderResourceTexture> smaller;
-						try {
-							smaller = std::make_unique<ShaderResourceTexture>(device, physicalDevice, half, old->GetFormat(),
-								VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | (levels > 1 ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT : 0u),
-								VK_IMAGE_ASPECT_COLOR_BIT, levels);
-						}
-						catch (const std::exception&) {
+						std::unique_ptr<ShaderResourceTexture> smaller = WithoutLevels(*bindlessTextureArray[pick], 1);
+						if (!smaller) {
 							break; // Not even room for the smaller copy
 						}
-						smaller->width = half.width;
-						smaller->height = half.height;
-
-						// Its levels 1.. become the new one's 0..
-						Fox::Graphics::Vulkan::CommandList commandList(device, uploadPool);
-						commandList.Begin();
-						VkCommandBuffer cmd = commandList.Get();
-						VkImageMemoryBarrier toCopy[2]{};
-						toCopy[0] = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
-						toCopy[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-						toCopy[0].dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-						toCopy[0].oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-						toCopy[0].newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-						toCopy[0].image = old->GetImage();
-						toCopy[0].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 1, levels, 0, 1 };
-						toCopy[1] = { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
-						toCopy[1].dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-						toCopy[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-						toCopy[1].newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-						toCopy[1].image = smaller->GetImage();
-						toCopy[1].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, levels, 0, 1 };
-						for (auto& barrier : toCopy) barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-						vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 2, toCopy);
-						for (uint32_t level = 0; level < levels; level++) {
-							VkImageCopy region{};
-							region.srcSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, level + 1, 0, 1 };
-							region.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, level, 0, 1 };
-							region.extent = { std::max(extent.width >> (level + 1), 1u), std::max(extent.height >> (level + 1), 1u), 1 };
-							vkCmdCopyImage(cmd, old->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, smaller->GetImage(), VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
-						}
-						VkImageMemoryBarrier toRead = toCopy[1];
-						toRead.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-						toRead.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-						toRead.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-						toRead.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-						vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1, &toRead);
-						commandList.End().SubmitAndWait(uploadQueue);
 
 						total = total - pickBytes + TextureBytes(*smaller);
 						bindlessTextureArray[pick] = std::move(smaller);

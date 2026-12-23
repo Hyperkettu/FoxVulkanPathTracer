@@ -386,6 +386,7 @@ namespace Fox {
 				}
 				static int32_t GetKey(int32_t scancode, int32_t mode) {
 					if (scancode < 0 || scancode >= 512) return 0;
+					if (scancode == SDL_SCANCODE_ESCAPE) scene->escapeAsked = std::chrono::steady_clock::now();
 					const auto& input = scene->scriptInput;
 					return Edge(input.keys[scancode], input.previousKeys[scancode], mode);
 				}
@@ -1409,18 +1410,20 @@ namespace Fox {
 					case Action::Dragging: return draggable && draggable->dragging ? 1.0f : 0.0f;
 					case Action::DragStarted: return draggable && draggable->started ? 1.0f : 0.0f;
 					case Action::Dropped: return draggable && draggable->dropped ? 1.0f : 0.0f;
+					case Action::SetSize: layout->size = glm::vec2(xy[0], xy[1]); return 1.0f;
 					}
 					return 0.0f;
 				}
 
 				// Scenes
-				static int32_t LoadScene(const char* file, const char* at, int32_t keep, float fade, const char* text) {
+				static int32_t LoadScene(const char* file, const char* at, int32_t keep, float fade, const char* text, const char* picture) {
 					MainRayTracingScene::SceneRequest request;
 					request.file = file ? file : "";
 					request.at = at ? at : "";
 					request.keep = keep != 0;
 					request.fade = fade;
 					request.text = text ? text : "";
+					request.picture = picture ? picture : "";
 					std::string error;
 					if (!scene->RequestScene(request, error)) {
 						Log(2, ("Scene.Load: " + error).c_str());
@@ -1483,6 +1486,12 @@ namespace Fox {
 						stack.insert(stack.end(), children.begin(), children.end());
 					}
 					return count;
+				}
+				static float GraphicsControl(int32_t action, float value) {
+					return scene && scene->graphicsControl ? scene->graphicsControl(action, value) : 0.0f;
+				}
+				static float SceneMemory(const char* file, int32_t quality, int32_t texturesOnly) {
+					return scene && scene->sceneMemory && file ? scene->sceneMemory(file, quality, texturesOnly != 0) : -1.0f;
 				}
 				static float ZoomBlurControl(int32_t action, float a, float b) {
 					auto& input = scene->GetScriptInput();
@@ -1640,6 +1649,8 @@ namespace Fox {
 				api.BehaviorControl = ScriptBindings::BehaviorControl;
 				api.GetBehaviorActive = ScriptBindings::GetBehaviorActive;
 				api.SetOutline = ScriptBindings::SetOutline;
+				api.GraphicsControl = ScriptBindings::GraphicsControl;
+				api.SceneMemory = ScriptBindings::SceneMemory;
 
 				// The game's named input
 				std::string inputError;

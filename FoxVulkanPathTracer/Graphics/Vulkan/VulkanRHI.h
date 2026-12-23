@@ -21,6 +21,7 @@ namespace Fox {
 				void RegisterInput(Fox::Input::InputManager& input) override;
 				bool HandleEvent(const SDL_Event& event) override;
 				bool ConfirmQuit() override;
+				bool EscapeQuits() const override;
 
 			private:
 				// --- Device setup ---
@@ -146,6 +147,28 @@ namespace Fox {
 				// Render > High Quality Water: two paths for a pixel of water (its reflection and what is seen through it)
 				// instead of one of them, and its ripples in every ray. Cleaner, and noticeably slower where water fills the view
 				bool highQualityWater = false;
+				Fox::Graphics::Managers::Vulkan::TextureQuality textureQuality = Fox::Graphics::Managers::Vulkan::TextureQuality::UltraHigh; // Render > Texture Quality, Graphics.TextureQuality
+				bool textureLimitChanged = false; // To be lowered to it, on the next frame
+				bool texturesShort = false;       // To be read again (when there is a world to see, or as one loads)
+				// What scenes take of the video memory, measured while they play: a settings menu shows it for a scene that is not
+				// loaded (Graphics.SceneMegabytes). Kept in Settings/VideoMemory.json, once a script has asked for one
+				struct SceneMemory {
+					float textures[static_cast<int>(Fox::Graphics::Managers::Vulkan::TextureQuality::Count)]{}; // MiB at each texture quality
+					float rest = 0.0f; // MiB: geometry, acceleration structures, render images
+				};
+				std::map<std::string, SceneMemory> sceneMemory;
+				bool sceneMemoryRead = false;
+				std::string measuredScene;       // There now
+				bool measuredPlaying = false;
+				std::string worldSeen;           // The scene with a world this run has loaded ("*": several, whose textures stay)
+				uint64_t worldBytes = 0;         // Textures loaded with it
+				bool sceneMeasured = false;
+				std::chrono::steady_clock::time_point measureAt{};
+				void MeasureSceneMemory();
+				float GetSceneMemory(const std::string& scene, int quality, bool texturesOnly);
+				std::chrono::steady_clock::time_point escapePressed{};
+				int64_t GetVideoMemoryUsed() const; // Bytes this program uses; -1: unknown
+				void SetTextureQuality(Fox::Graphics::Managers::Vulkan::TextureQuality quality);
 				bool compressTextures = true; // Textures of files and models in BC7: a quarter of the memory
 
 				// Render > View: what the screen shows, the image or the surfaces' normals (PostProcessor::View). Not saved:
