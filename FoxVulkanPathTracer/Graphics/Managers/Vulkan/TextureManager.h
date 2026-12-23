@@ -43,21 +43,32 @@ namespace Fox {
 						bindlessTextureArray.clear();
 						shrinkableTextures.clear();
 						environmentUBO = nullptr;
+						compressor = nullptr;
 						environmentSamplingTable = nullptr;
 					}
 
 					// Takes ownership and returns the index the shaders use to address the texture. shrinkable: an image
 					// read from a file or a model, never written afterwards, so it may be halved to fit video memory
-					// (ShrinkTexturesTo); textures written while running (terrain blend maps, canvases) keep their size.
+					// (ShrinkTexturesTo), and is compressed to BC7 unless SetCompressing is off; textures written while running
+					// (terrain blend maps, canvases) keep their size and format.
 					uint32_t AddBindlessTexture(std::unique_ptr<Fox::Graphics::Vulkan::Texture> texture, bool shrinkable = false) {
 						if (bindlessTextureArray.size() >= MAX_BINDLESS_TEXTURES) {
 							throw std::runtime_error("Bindless texture array is full - raise TextureManager::MAX_BINDLESS_TEXTURES.");
 						}
 
-						bindlessTextureArray.push_back(std::move(texture));
+						bindlessTextureArray.push_back(shrinkable ? Compressed(std::move(texture)) : std::move(texture));
 						shrinkableTextures.push_back(shrinkable);
 						return static_cast<uint32_t>(bindlessTextureArray.size() - 1);
 					}
+
+					// Whether images read from files and models are compressed (BC7: a quarter of the memory) as they are added
+					void SetCompressing(bool on) { compressing = on; }
+					// How many are, and how much memory that saves
+					struct Compression {
+						uint32_t textures = 0;
+						uint64_t savedBytes = 0;
+					};
+					Compression GetCompression() const;
 
 					// Video memory the bindless textures take, every mip level counted
 					uint64_t GetBindlessTextureBytes() const;
@@ -98,6 +109,12 @@ namespace Fox {
 					static glm::vec3 SKY_TINT;
 
 				private:
+					// The texture in BC7 when it is wanted and can be made, else as it is
+					std::unique_ptr<Fox::Graphics::Vulkan::Texture> Compressed(std::unique_ptr<Fox::Graphics::Vulkan::Texture> texture);
+					bool compressing = true;
+					bool compressionFailed = false; // Said once
+					std::unique_ptr<Fox::Graphics::Vulkan::TextureCompressor> compressor; // Made for the first texture
+
 					// Builds environmentSamplingTable from the HDR image at path
 					void BuildEnvironmentSamplingTable(const std::string& path, VkQueue queue, VkCommandPool commandPool);
 

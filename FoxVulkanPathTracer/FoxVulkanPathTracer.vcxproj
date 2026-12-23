@@ -344,6 +344,7 @@
     <ClCompile Include="Graphics\Vulkan\RenderTargetTexture.cpp" />
     <ClCompile Include="Graphics\Vulkan\Semaphore.cpp" />
     <ClCompile Include="Graphics\Vulkan\ShaderResourceTexture.cpp" />
+    <ClCompile Include="Graphics\Vulkan\TextureCompressor.cpp" />
     <ClCompile Include="Graphics\Vulkan\StorageTexture.cpp" />
     <ClCompile Include="Graphics\Vulkan\Swapchain.cpp" />
     <ClCompile Include="Graphics\Vulkan\SwapchainTexture.cpp" />
@@ -515,6 +516,7 @@
     <ClInclude Include="Graphics\Vulkan\RenderTargetTexture.h" />
     <ClInclude Include="Graphics\Vulkan\Semaphore.h" />
     <ClInclude Include="Graphics\Vulkan\ShaderResourceTexture.h" />
+    <ClInclude Include="Graphics\Vulkan\TextureCompressor.h" />
     <ClInclude Include="Graphics\Vulkan\ShaderStorageBuffer.h" />
     <ClInclude Include="Graphics\Vulkan\StorageTexture.h" />
     <ClInclude Include="Graphics\Vulkan\Swapchain.h" />
@@ -611,6 +613,16 @@
       <Stage>compute</Stage>
       <Suffix>_up</Suffix>
       <Defines>-DPASS=2</Defines>
+    </SlangShader>
+    <SlangShader Include="Shaders\bc7_compress.slang">
+      <Stage>compute</Stage>
+      <Suffix>_blocks</Suffix>
+      <Defines>-DPASS=0</Defines>
+    </SlangShader>
+    <SlangShader Include="Shaders\bc7_compress.slang">
+      <Stage>compute</Stage>
+      <Suffix>_check</Suffix>
+      <Defines>-DPASS=1</Defines>
     </SlangShader>
     <SlangShader Include="Shaders\accumulate.slang">
       <Stage>compute</Stage>

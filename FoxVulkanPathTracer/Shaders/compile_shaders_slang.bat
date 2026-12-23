@@ -50,6 +50,10 @@ rem Bloom (post processing)
 %SLANGC% bloom.slang -stage compute %OPTIONS% -DPASS=1 -o bloom_down.spv || goto :error
 %SLANGC% bloom.slang -stage compute %OPTIONS% -DPASS=2 -o bloom_up.spv || goto :error
 
+rem Texture compression (BC7)
+%SLANGC% bc7_compress.slang -stage compute %OPTIONS% -DPASS=0 -o bc7_compress_blocks.spv || goto :error
+%SLANGC% bc7_compress.slang -stage compute %OPTIONS% -DPASS=1 -o bc7_compress_check.spv || goto :error
+
 rem Denoisers
 for %%S in (accumulate svgf_temporal svgf_variance svgf_atrous svgf_modulate dlss_prepare) do (
     %SLANGC% %%S.slang -stage compute %OPTIONS% -o %%S.spv || goto :error

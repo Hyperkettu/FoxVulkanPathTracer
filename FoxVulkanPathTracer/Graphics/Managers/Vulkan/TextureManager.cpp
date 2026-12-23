@@ -180,6 +180,10 @@ namespace Fox {
 
 
 				namespace {
+					bool IsCompressed(VkFormat format) {
+						return format == VK_FORMAT_BC7_UNORM_BLOCK || format == VK_FORMAT_BC7_SRGB_BLOCK;
+					}
+
 					uint64_t BytesPerTexel(VkFormat format) {
 						switch (format) {
 						case VK_FORMAT_R32G32B32A32_SFLOAT: return 16;
@@ -192,12 +196,53 @@ namespace Fox {
 
 					uint64_t TextureBytes(const Fox::Graphics::Vulkan::Texture& texture) {
 						const VkExtent3D extent = texture.GetExtent();
+						const bool blocks = IsCompressed(texture.GetFormat());
 						uint64_t bytes = 0;
 						for (uint32_t level = 0; level < texture.GetMipLevels(); level++) {
+							if (blocks) { // 16 bytes for 4 x 4 texels
+								bytes += static_cast<uint64_t>((std::max(extent.width >> level, 1u) + 3) / 4) * ((std::max(extent.height >> level, 1u) + 3) / 4) * 16;
+								continue;
+							}
 							bytes += static_cast<uint64_t>(std::max(extent.width >> level, 1u)) * std::max(extent.height >> level, 1u);
 						}
-						return bytes * BytesPerTexel(texture.GetFormat());
+						return blocks ? bytes : bytes * BytesPerTexel(texture.GetFormat());
 					}
+				}
+
+				std::unique_ptr<Fox::Graphics::Vulkan::Texture> TextureManager::Compressed(std::unique_ptr<Fox::Graphics::Vulkan::Texture> texture) {
+					using Fox::Graphics::Vulkan::TextureCompressor;
+					if (!compressing || compressionFailed || !texture || !TextureCompressor::Wants(*texture)) {
+						return texture;
+					}
+					try {
+						if (!compressor) {
+							if (!TextureCompressor::IsSupported(physicalDevice)) {
+								throw std::runtime_error("this GPU does not take BC7");
+							}
+							compressor = std::make_unique<TextureCompressor>(device, physicalDevice);
+						}
+						if (auto compressed = compressor->Compress(*texture, uploadPool, uploadQueue)) {
+							return compressed;
+						}
+						return texture; // It would lose too much
+					}
+					catch (const std::exception& e) {
+						// Without a compressor none can be; short of memory, the next (smaller) one still may
+						compressionFailed = compressor == nullptr;
+						std::cout << "Textures: not compressed (" << e.what() << ")\n";
+						return texture;
+					}
+				}
+
+				TextureManager::Compression TextureManager::GetCompression() const {
+					Compression result;
+					for (const auto& texture : bindlessTextureArray) {
+						if (texture && IsCompressed(texture->GetFormat())) {
+							result.textures++;
+							result.savedBytes += TextureBytes(*texture) * 3; // One byte a texel instead of four
+						}
+					}
+					return result;
 				}
 
 				uint64_t TextureManager::GetBindlessTextureBytes() const {

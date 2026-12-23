@@ -502,14 +502,21 @@ expensive, on GPUs with slower ray tracing, or for many paths per pixel.
 | Laptop 30 fps | DLSS Performance (50 %); Ultra Performance (33 %) above 1200 display lines | 2 | 30 fps at most | On |
 | Laptop 25 fps | DLSS Ultra Performance (33 %) | 1 | 25 fps at most | On |
 
-* **Video memory** Textures from files and models are uncompressed in video memory (a 4096 x 4096 one takes 85 MiB),
-  so a detailed scene can fill it. Then Windows pages to system memory and every frame takes many times as long, or
+* **Texture compression** Textures from files and models are compressed to BC7 as they load, on the GPU
+  (`Graphics/Vulkan/TextureCompressor`, `Shaders/bc7_compress.slang`; about 15 ms for a 2048 x 2048 one): a quarter of the
+  memory, so a 4096 x 4096 one takes 21 MiB instead of 85, and an 8192 x 8192 one 85 instead of 341. Files are not
+  changed. Left as they are: images under 512 texels (most of the UI), textures written while running (terrain blend
+  maps, canvases, node materials) and those that would lose too much (under 35 dB: normal maps of pure noise). **Render >
+  Compress Textures** (`"compressTextures"` in `Settings/Render.json`, on by default) turns it off, for all textures from
+  the next start. The Statistics window shows how much it saves; `FOX_TEXTURE_CHECK=1` prints each texture's loss.
+* **Video memory** A detailed scene can still fill it. Then Windows pages to system memory and every frame takes many times as long, or
   the driver refuses what the renderer needs. So textures get at most 45 % of the GPU's memory: past that, the largest
   are halved (each loses its sharpest mip level, copied on the GPU; none below 2048 texels across) and the console says
   so. If a resolution's images still do not fit, or leave under 192 MiB of the driver's budget free, textures give
   back more (down to 12 %), and only then the resolution steps down (Native, Quality, Balanced...). The renderer never
   stops for lack of memory. Hyperfox's visual target scene on an 8 GB RTX 3070 Laptop: 4645 MiB of textures, which
-  crashed the Quality preset at 2560x1600; now 2661 MiB, and Quality renders at Native in 72 ms instead of 290.
+  crashed the Quality preset at 2560x1600; halved to 2661 MiB, Quality rendered at Native in 72 ms instead of 290.
+  Compressed, they take 1376 MiB, and none is halved.
 
 * **Lighter on battery** (**Render > Lighter on Battery**, on by default; `"lighterOnBattery"` in `Settings/Render.json`):
   unplugged, a laptop's GPU is held to a fraction of its power and memory speed (an RTX 3070 Laptop: 40 W instead of

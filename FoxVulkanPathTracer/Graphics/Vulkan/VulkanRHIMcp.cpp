@@ -302,6 +302,9 @@ namespace Fox {
 						const auto geometry = scene.GetGeometryStats();
 						info["acceleration_structure"] = { { "tlas_instances", geometry.tlasInstances }, { "visible_instances", geometry.visibleInstances },
 							{ "traced_triangles", geometry.tracedTriangles } };
+						const auto compression = Managers::TextureManager::Get().GetCompression();
+						info["textures"] = { { "mib", Managers::TextureManager::Get().GetBindlessTextureBytes() >> 20 }, { "compressed", compression.textures },
+							{ "compression_saves_mib", compression.savedBytes >> 20 } };
 						const Entity selected = gizmo.GetSelected();
 						if (graph.IsValid(selected)) info["selected"] = { { "id", IdOf(selected) }, { "name", graph.GetName(selected) } };
 						if (auto* scripts = scene.GetScripts()) {

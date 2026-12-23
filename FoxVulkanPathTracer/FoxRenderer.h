@@ -126,6 +126,7 @@
 #include "FoxVulkanPathTracer/Graphics/Managers/Vulkan/DescriptorManager.h"
 #include "FoxVulkanPathTracer/Graphics/Managers/Vulkan/RenderPassManager.h"
 #include "FoxVulkanPathTracer/Graphics/Managers/Vulkan/PipelineManager.h"
+#include "FoxVulkanPathTracer/Graphics/Vulkan/TextureCompressor.h"
 #include "FoxVulkanPathTracer/Graphics/Managers/Vulkan/TextureManager.h"
 #include "FoxVulkanPathTracer/Graphics/Managers/Vulkan/MeshManager.h"
 

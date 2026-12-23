@@ -170,6 +170,9 @@ namespace Fox {
 
 				VkCommandPool setupCommandPool = frameResources[0]->commandPool->Get();
 
+				if (!presetLoaded) {
+					LoadRenderSettings(); // Before the scene: whether its textures are compressed
+				}
 				Managers::TextureManager::Get().Initialize(device, physicalDevice, capabilities.currentExtent, depthFormat, graphicsQueue, setupCommandPool);
 
 				CreateSwapchain();
@@ -471,6 +474,8 @@ namespace Fox {
 				coreFeatures.features.multiDrawIndirect = VK_TRUE;
 				// Textures are filtered anisotropically (ShaderResourceTexture)
 				coreFeatures.features.samplerAnisotropy = VK_TRUE;
+				// Textures are compressed (BC7, TextureCompressor) where the GPU takes them
+				coreFeatures.features.textureCompressionBC = Fox::Graphics::Vulkan::TextureCompressor::IsSupported(physicalDevice) ? VK_TRUE : VK_FALSE;
 				// The software rasterizer: 64-bit atomic max on a buffer (depth and payload)
 				coreFeatures.features.shaderInt64 = VK_TRUE;
 				vulkan12Features.shaderBufferInt64Atomics = VK_TRUE;
@@ -905,6 +910,7 @@ namespace Fox {
 						lighterOnBattery = j.value("lighterOnBattery", true);
 						lighterWhenHot = j.value("lighterWhenHot", true);
 						highQualityWater = j.value("highQualityWater", false);
+						compressTextures = j.value("compressTextures", true);
 						occlusionCulling = j.value("occlusionCulling", true);
 						rasterLod = j.value("rasterLod", true);
 						softwareRaster = j.value("softwareRaster", true);
@@ -913,6 +919,7 @@ namespace Fox {
 				catch (const std::exception& e) {
 					std::cout << "Settings/Render.json: " << e.what() << "\n";
 				}
+				Managers::TextureManager::Get().SetCompressing(compressTextures);
 				batteryMode = WantsBatteryMode();
 				batteryChecked = std::chrono::steady_clock::now();
 				const PresetSettings settings = CurrentSettings();
@@ -942,7 +949,7 @@ namespace Fox {
 					std::filesystem::create_directories("Settings");
 					std::ofstream out("Settings/Render.json");
 					out << nlohmann::json{ { "preset", PresetName(preset) }, { "pipeline", PipelineName(renderPipeline) },
-						{ "screenTraces", screenTraces }, { "lighterOnBattery", lighterOnBattery }, { "lighterWhenHot", lighterWhenHot }, { "highQualityWater", highQualityWater }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
+						{ "screenTraces", screenTraces }, { "lighterOnBattery", lighterOnBattery }, { "lighterWhenHot", lighterWhenHot }, { "highQualityWater", highQualityWater }, { "compressTextures", compressTextures }, { "occlusionCulling", occlusionCulling }, { "rasterLod", rasterLod },
  							{ "softwareRaster", softwareRaster } }.dump(2) << "\n";
 				}
 				catch (const std::exception& e) {
@@ -2115,7 +2122,7 @@ if (!gbuffer) {
 			bool VulkanRHI::FitTexturesToMemory() {
 				// Textures loaded from files and models get a share of the GPU's own memory; past it the largest are halved
 				// (each loses its sharpest mip level), so the render images, DLSS and the scene's structures still fit.
-				// Uncompressed textures fill memory fast (a 4096 x 4096 one is 85 MiB), and once it is full the driver
+				// Textures fill memory fast (a 4096 x 4096 one is 21 MiB, uncompressed 85), and once it is full the driver
 				// pages to system memory (every frame many times slower) or refuses what the renderer needs
 				if (gpuMemory == 0) {
 					return false;

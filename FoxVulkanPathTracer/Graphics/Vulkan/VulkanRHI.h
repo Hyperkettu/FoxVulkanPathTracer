@@ -146,6 +146,7 @@ namespace Fox {
 				// Render > High Quality Water: two paths for a pixel of water (its reflection and what is seen through it)
 				// instead of one of them, and its ripples in every ray. Cleaner, and noticeably slower where water fills the view
 				bool highQualityWater = false;
+				bool compressTextures = true; // Textures of files and models in BC7: a quarter of the memory
 
 				// Render > View: what the screen shows, the image or the surfaces' normals (PostProcessor::View). Not saved:
 				// a debugging view. Scripts set their own while the game plays (Screen.View).

@@ -1205,6 +1205,12 @@ namespace Fox {
 				}
 				shell.Add("Render/High Quality Water", [this] { highQualityWater = !highQualityWater; SaveRenderSettings(); }, "",
 					true, highQualityWater ? 1 : 0, "water lake river reflection refraction ripples waves quality performance");
+				shell.Add("Render/Compress Textures", [this] {
+					compressTextures = !compressTextures;
+					Managers::TextureManager::Get().SetCompressing(compressTextures);
+					SaveRenderSettings();
+					std::cout << "Textures loaded from now on are " << (compressTextures ? "" : "not ") << "compressed; for all of them, restart the engine\n";
+				}, "", true, compressTextures ? 1 : 0, "bc7 texture compression memory vram 4k 8k quality");
 				shell.Add("Render/Lighter on Battery", [this] { Defer([this] { lighterOnBattery = !lighterOnBattery; SaveRenderSettings(); UpdateBatteryMode(true); }); }, "",
 					modestGpu, lighterOnBattery ? 1 : 0, "laptop power unplugged charger saver performance fps");
 				shell.Add("Render/Lighter When Hot", [this] { lighterWhenHot = !lighterWhenHot; SaveRenderSettings(); }, "",
@@ -1389,6 +1395,12 @@ namespace Fox {
 
 				// --- Memory ---
 				ImGui::SeparatorText("Video memory");
+				{
+					const auto& textures = Managers::TextureManager::Get();
+					const auto compression = textures.GetCompression();
+					ImGui::TextDisabled("Textures %s; %u of them compressed, which saves %s", bytes(textures.GetBindlessTextureBytes()).c_str(),
+						compression.textures, bytes(compression.savedBytes).c_str());
+				}
 				if (memoryBudget) {
 					VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT };
 					VkPhysicalDeviceMemoryProperties2 properties{ VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2 };
