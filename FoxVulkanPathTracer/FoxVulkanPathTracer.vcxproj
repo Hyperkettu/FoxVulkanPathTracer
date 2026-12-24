@@ -370,7 +370,9 @@
     <ClCompile Include="Editor\ProjectWindow.cpp" />
     <ClCompile Include="Editor\LogWindow.cpp" />
     <ClCompile Include="Editor\Plugins.cpp" />
+    <ClCompile Include="Editor\PluginTools.cpp" />
     <ClCompile Include="Editor\Trellis.cpp" />
+    <ClCompile Include="Editor\Speech.cpp" />
     <ClCompile Include="Platform\GameConfig.cpp" />
     <ClCompile Include="Platform\Vulkan\Application.cpp" />
     <ClCompile Include="Scene\MainScene.cpp" />
@@ -542,7 +544,9 @@
     <ClInclude Include="Editor\ProjectWindow.h" />
     <ClInclude Include="Editor\LogWindow.h" />
     <ClInclude Include="Editor\Plugins.h" />
+    <ClInclude Include="Editor\PluginTools.h" />
     <ClInclude Include="Editor\Trellis.h" />
+    <ClInclude Include="Editor\Speech.h" />
     <ClInclude Include="Platform\GameConfig.h" />
     <ClInclude Include="Platform\Vulkan\Application.h" />
     <ClInclude Include="Scene\MainScene.h" />

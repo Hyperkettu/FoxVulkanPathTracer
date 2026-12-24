@@ -68,6 +68,10 @@ namespace Fox {
 						"Makes a textured 3D model (.glb) from a description, or from images of it: the front, and if you have them the side "
 						"and the back. It runs on this computer. The first use downloads about 25 GB.",
 						24, true },
+					{ SPEECH, "Qwen3-TTS Speech Generator",
+						"Says what you write, in a voice you describe: who it is, and in which tone (Qwen3-TTS 1.7B VoiceDesign). Listen to the "
+						"takes and save the good ones into the project. It runs on this computer. The first use downloads 2.3 GB.",
+						4, false },
 				};
 				return plugins;
 			}
@@ -136,7 +140,7 @@ namespace Fox {
 			}
 
 			fs::path Folder(const std::string& id) {
-				return UserFolder() / "Plugins" / (id == TRELLIS ? "Trellis2" : id);
+				return UserFolder() / "Plugins" / (id == TRELLIS ? "Trellis2" : id == SPEECH ? "Qwen3TTS" : id);
 			}
 
 			void Draw(bool* open, const std::function<void(const std::string&)>& openPlugin, float uiScale) {

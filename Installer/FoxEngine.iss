@@ -71,6 +71,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#Exe}"; DestDir: "{app}"; Flags: ignoreversion
 ; The TRELLIS.2 plugin's generator (its models are downloaded by the plugin)
 Source: "{#BinDir}\FoxTrellis.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+; The Qwen3-TTS plugin's, likewise
+Source: "{#BinDir}\FoxSpeech.exe"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#BinDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "{#VulkanSdk}\Bin\SDL2.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#VcRedist}\msvcp140.dll"; DestDir: "{app}"; Flags: ignoreversion

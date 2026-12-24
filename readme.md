@@ -307,6 +307,8 @@ The **Fox Vulkan Path Tracing Renderer** leverages modern GPU hardware to produc
   path tracing. Moved objects carry their lights along and get motion vectors, so the denoisers follow them.
 * **3D model generation (plugin)** A textured model from a description or from images of it, with TRELLIS.2 on your own
   graphics card. See *Plugins: generating 3D models* below.
+* **Speech generation (plugin)** What a character says, in a voice you describe, with Qwen3-TTS 1.7B VoiceDesign on your own
+  computer. See *Plugins: generating speech* below.
 * **Real-time at 4K** 60 fps in 4K fullscreen with the default scene: about 4 ms of GPU time per frame on an RTX 5090
   (DLSS Quality, 1440p path tracing, ~4 M displaced triangles). See *Performance* below.
 
@@ -1437,6 +1439,32 @@ The generator is C++ throughout, run as programs of their own so their video mem
 `FoxTrellis.exe` ([trellis.cpp](https://github.com/pwilkin/trellis.cpp) in `ThirdParty/trellis`, built with the solution)
 and `sd-cli.exe` ([stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), downloaded). To see how the
 editor is on a smaller card, set the environment variable `FOX_VIDEO_MEMORY_GB`.
+
+### Plugins: generating speech
+
+The **Qwen3-TTS Speech Generator** says what you write, in a voice made from a description of it, with Alibaba's Qwen3-TTS
+1.7B VoiceDesign. Turn it on in **Window > Plugins** (it needs a graphics card with 4 GB of video memory, of any make); it
+then opens from **Window > Generate Speech**, and by MCP (`generate_speech`, `generate_speech_status`).
+
+* **First use:** the window's **Download** gets the model (2.3 GB) from Hugging Face into
+  `%LOCALAPPDATA%/FoxEngine/Plugins/Qwen3TTS`, checks it, and goes on from where it was if it is stopped.
+* **What to say:** up to about two and a half minutes at once, in English, Chinese, Japanese, Korean, German, French, Russian,
+  Portuguese, Spanish or Italian.
+* **Voice:** gender, age, pitch, timbre, accent, and in your own words who it is. **Start from a character** fills these in
+  (a storyteller, a child, an old sage, an orc...).
+* **Tone:** the emotion and its strength, pace, loudness, and in your own words how it is said.
+* The description these make is shown below them; **Write the description myself** lets you change it freely.
+* **A new voice each time:** many voices fit a description, and the seed picks one. Turned off, the same seed, text and
+  description make exactly the same sound. With another text the voice stays alike, but is not surely the same.
+* **Variation:** low is even and safe, high is livelier but may stumble.
+* **Use the processor:** needs no video memory (it takes about 2.7 GB otherwise), for when the scene fills the graphics card or
+  a laptop is on battery, where it is about as fast. Otherwise the graphics card is faster.
+* **Takes:** each one made is listed. **Play** it, **Save...** it as `Sounds/Speech/<name>.wav` of the project (never over an
+  older file; then choose it in a Sound component, or play it from a script), or **Use** its text, voice and seed again to
+  go on from it. Takes that are not saved are deleted when the editor closes.
+
+It runs as a program of its own, `FoxSpeech.exe` ([qwentts.cpp](https://github.com/ServeurpersoCom/qwentts.cpp) in
+`ThirdParty/qwentts`, built with the solution), so its video memory is free again after each take.
 
 ### Scripting (C#)
 

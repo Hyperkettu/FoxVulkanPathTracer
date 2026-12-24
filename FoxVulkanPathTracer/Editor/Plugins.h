@@ -25,6 +25,8 @@ namespace Fox {
 
 			// The TRELLIS.2 model generator (Editor/Trellis.h)
 			constexpr const char* TRELLIS = "trellis2";
+			// The Qwen3-TTS speech generator (Editor/Speech.h)
+			constexpr const char* SPEECH = "qwen3-tts";
 
 			// What the graphics card is (once, when it is known). Reads which plugins are on.
 			void SetUp(const std::string& gpuName, uint64_t videoMemory, bool nvidia);

@@ -52,6 +52,7 @@ namespace Fox {
 			case Window::Particles: return "Particle Editor";
 			case Window::Plugins: return "Plugins";
 			case Window::Trellis: return "Generate 3D Model";
+			case Window::Speech: return "Generate Speech";
 			case Window::Paths: return "Paths";
 			default: return "";
 			}
@@ -114,6 +115,10 @@ namespace Fox {
 			case Window::Profiler: // Wider than the tools: a table and graphs
 				size = ImVec2(std::min(520.0f * uiScale, display.x - 2.0f * gap), columnHeight);
 				position = ImVec2(std::max(display.x - side - size.x - 2.0f * gap, gap), top);
+				break;
+			case Window::Speech: // As the tools, but down to the status bar: it has much in it
+				position = ImVec2(std::max(display.x - side - tool - 2.0f * gap, side + 2.0f * gap), top);
+				size = ImVec2(tool, std::max(bottom - top, 100.0f));
 				break;
 			default: // The tool windows, beside the Inspector
 				position = ImVec2(std::max(display.x - side - tool - 2.0f * gap, side + 2.0f * gap), top);

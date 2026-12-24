@@ -206,6 +206,7 @@ namespace Fox {
 					shell.Place(Window::Plugins, uiScale);
 					Fox::Editor::Plugins::Draw(shell.OpenFlag(Window::Plugins), [&](const std::string& id) {
 						if (id == Fox::Editor::Plugins::TRELLIS) shell.SetOpen(Window::Trellis, true);
+						if (id == Fox::Editor::Plugins::SPEECH) shell.SetOpen(Window::Speech, true);
 					}, uiScale);
 				}
 				if (!Fox::Editor::Plugins::IsEnabled(Fox::Editor::Plugins::TRELLIS)) {
@@ -221,6 +222,17 @@ namespace Fox {
 						contentBrowser.Refresh();
 						sceneEditor.SetStatus("Made " + file, false);
 					}, uiScale);
+				if (!Fox::Editor::Plugins::IsEnabled(Fox::Editor::Plugins::SPEECH)) {
+					shell.SetOpen(Window::Speech, false);
+					if (speech.IsBusy()) speech.Cancel();
+				}
+				if (shell.IsOpen(Window::Speech)) {
+					shell.Place(Window::Speech, uiScale);
+				}
+				speechWindow.Draw(shell.OpenFlag(Window::Speech), speech, scene.GetAudio(), [&](const std::string& file) {
+					contentBrowser.Refresh();
+					sceneEditor.SetStatus("Saved " + file, false);
+				}, uiScale);
 				if (shell.IsOpen(Window::Log)) {
 					shell.Place(Window::Log, uiScale);
 					Fox::Editor::Log::Draw(shell.OpenFlag(Window::Log));
@@ -1159,9 +1171,12 @@ namespace Fox {
 				windowItem(Window::Log, "Log", "", "console output messages errors warnings print editor.log");
 				windowItem(Window::Mcp, "AI Agent (MCP)", "", "mcp model context protocol claude ai agent llm server automation tools");
 				shell.Separator("Window");
-				windowItem(Window::Plugins, "Plugins", "", "extensions enable disable trellis model generator ai");
+				windowItem(Window::Plugins, "Plugins", "", "extensions enable disable trellis model speech voice generator ai");
 				if (Fox::Editor::Plugins::IsEnabled(Fox::Editor::Plugins::TRELLIS)) {
 					windowItem(Window::Trellis, "Generate 3D Model", "", "trellis ai generator text image to 3d glb mesh make create");
+				}
+				if (Fox::Editor::Plugins::IsEnabled(Fox::Editor::Plugins::SPEECH)) {
+					windowItem(Window::Speech, "Generate Speech", "", "qwen tts ai voice talk say dialogue sound text to speech");
 				}
 				shell.Separator("Window");
 				shell.Add("Window/Close All", [&shell] {

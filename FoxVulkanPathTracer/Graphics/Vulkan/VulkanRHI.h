@@ -429,6 +429,9 @@ namespace Fox {
 				// The TRELLIS.2 plugin (Window > Plugins turns it on)
 				Fox::Editor::TrellisGenerator trellis;
 				Fox::Editor::TrellisWindow trellisWindow;
+				// The Qwen3-TTS plugin
+				Fox::Editor::SpeechGenerator speech;
+				Fox::Editor::SpeechWindow speechWindow;
 				void AddGeneratedModel(const std::string& file, const glm::vec3& spawn); // On the ground at spawn
 				// What the publisher needs of the editor: the scene, the view, the render presets and pipeline
 				Fox::Editor::GamePublisher::Context PublishContext();

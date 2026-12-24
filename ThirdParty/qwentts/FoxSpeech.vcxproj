@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FoxSpeech.exe: the speech generator of the editor's Qwen3-TTS plugin (Editor/Speech.cpp), from the sources of
+     qwentts.cpp and ggml (see README.md). A program of its own: the plugin runs it, so that its video memory is freed when it
+     ends and that it cannot take the editor down. CMake builds it (build.cmd), always optimized. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{4E6B1D0A-93C7-4F2E-8B55-6A7C21D94E33}</ProjectGuid>
+    <RootNamespace>FoxSpeech</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v143</PlatformToolset>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <!-- Beside FoxEngine.exe; both configurations share the build -->
+    <OutDir>$(ProjectDir)..\..\x64\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)x64\$(Configuration)\</IntDir>
+    <NMakeOutput>$(OutDir)FoxSpeech.exe</NMakeOutput>
+    <NMakeBuildCommandLine>call "$(ProjectDir)build.cmd" "$(ProjectDir)x64\Build" "$(OutDir)."</NMakeBuildCommandLine>
+    <NMakeCleanCommandLine>if exist "$(ProjectDir)x64\Build" rmdir /s /q "$(ProjectDir)x64\Build"</NMakeCleanCommandLine>
+    <NMakeReBuildCommandLine>$(NMakeCleanCommandLine)
+$(NMakeBuildCommandLine)</NMakeReBuildCommandLine>
+    <NMakeIncludeSearchPath>$(ProjectDir)src;$(ProjectDir)ggml\include</NMakeIncludeSearchPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="FoxSpeech.cpp" />
+    <ClCompile Include="src\qwen.cpp" />
+    <ClCompile Include="src\pipeline-tts.cpp" />
+    <ClCompile Include="src\pipeline-codec.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="README.md" />
+    <None Include="CMakeLists.txt" />
+    <None Include="build.cmd" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

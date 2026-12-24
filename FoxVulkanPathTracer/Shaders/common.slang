@@ -26,7 +26,8 @@ static const float PARTICLE_TINTED = -9.5f;
 // exact in a float; no bit pattern of it is a NaN, which could be lost on the way)
 float3 UnpackParticleColor(float value)
 {
-    uint packed = uint(clamp(value, 0.0f, 16777215.0f) + 0.5f);
+    // (No + 0.5 to round: from 2^23 on that rounds an odd number up to the next, and full red turns into none)
+    uint packed = uint(clamp(value, 0.0f, 16777215.0f));
     return float3(float(packed & 0xffu), float((packed >> 8u) & 0xffu), float(packed >> 16u)) / 255.0f;
 }
 

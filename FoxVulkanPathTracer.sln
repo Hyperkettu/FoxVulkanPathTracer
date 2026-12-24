@@ -7,6 +7,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FoxVulkanPathTracer", "FoxV
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FoxTrellis", "ThirdParty\trellis\FoxTrellis.vcxproj", "{7B1B7E52-0C33-4C1B-9D0E-3E0D5A8B6F21}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FoxSpeech", "ThirdParty\qwentts\FoxSpeech.vcxproj", "{4E6B1D0A-93C7-4F2E-8B55-6A7C21D94E33}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -29,6 +31,12 @@ Global
 		{7B1B7E52-0C33-4C1B-9D0E-3E0D5A8B6F21}.Release|x64.ActiveCfg = Release|x64
 		{7B1B7E52-0C33-4C1B-9D0E-3E0D5A8B6F21}.Release|x64.Build.0 = Release|x64
 		{7B1B7E52-0C33-4C1B-9D0E-3E0D5A8B6F21}.Release|x86.ActiveCfg = Release|x64
+		{4E6B1D0A-93C7-4F2E-8B55-6A7C21D94E33}.Debug|x64.ActiveCfg = Debug|x64
+		{4E6B1D0A-93C7-4F2E-8B55-6A7C21D94E33}.Debug|x64.Build.0 = Debug|x64
+		{4E6B1D0A-93C7-4F2E-8B55-6A7C21D94E33}.Debug|x86.ActiveCfg = Debug|x64
+		{4E6B1D0A-93C7-4F2E-8B55-6A7C21D94E33}.Release|x64.ActiveCfg = Release|x64
+		{4E6B1D0A-93C7-4F2E-8B55-6A7C21D94E33}.Release|x64.Build.0 = Release|x64
+		{4E6B1D0A-93C7-4F2E-8B55-6A7C21D94E33}.Release|x86.ActiveCfg = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

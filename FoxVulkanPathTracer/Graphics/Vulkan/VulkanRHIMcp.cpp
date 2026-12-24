@@ -1336,6 +1336,57 @@ namespace Fox {
 						reply(Mcp::Result::Text(result.dump(1, '\t')));
 					});
 
+				add("generate_speech", "Generate speech",
+					"Says a text in a voice made from a description of it, with the Qwen3-TTS plugin (which is to be enabled in Window > "
+					"Plugins). This only starts it, generate_speech_status tells how it goes. What it says is a take: listen to it in Window > "
+					"Generate Speech, or give a name to save it into the project (Sounds/Speech/<name>.wav).",
+					Schema({ { "text", Prop("string", "What to say") },
+						{ "voice", Prop("string", "Who says it and how: gender, age, pitch, timbre, accent, emotion, pace, loudness (\"An old man with a raspy, low voice, speaking slowly in a mysterious tone.\")") },
+						{ "language", Prop("string", "English, Chinese, Japanese, Korean, German, French, Russian, Portuguese, Spanish or Italian (default: as the text is)") },
+						{ "name", Prop("string", "Saves it with this file name; without: only a take") },
+						{ "seed", Prop("integer", "Another makes another voice of the same description (default: a random one)") },
+						{ "variation", Prop("number", "How freely it speaks, 0.3 to 1.3 (default 0.9)") },
+						{ "processor", Prop("boolean", "On the processor instead of the graphics card: slower, but needs no video memory (default false)") } }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						Fox::Editor::SpeechGenerator::Request request;
+						std::string error;
+						request.text = args.value("text", std::string());
+						request.voice = args.value("voice", std::string());
+						request.language = args.value("language", std::string());
+						request.saveAs = args.value("name", std::string());
+						request.seed = args.value("seed", -1);
+						request.variation = args.value("variation", 0.9f);
+						request.processor = args.value("processor", false);
+						if (!speech.Generate(request, error)) return reply(Mcp::Result::Error(error));
+						reply(Mcp::Result::Text("Started. generate_speech_status tells how it goes."));
+					});
+
+				add("generate_speech_status", "Generate speech status",
+					"How generate_speech goes: whether it is running, at which stage, the last result or why it failed, and the takes made. "
+					"With cancel it is stopped; with save (a take's number) that take is saved into the project.",
+					Schema({ { "cancel", Prop("boolean", "Stop it") }, { "save", Prop("integer", "The take to save") },
+						{ "name", Prop("string", "Its file name (default: from its text)") } }),
+					false, [this](const json& args, Mcp::Reply reply) {
+						if (args.value("cancel", false)) speech.Cancel();
+						if (args.contains("save")) {
+							std::string error;
+							if (speech.Save(args.value("save", 0), args.value("name", std::string()), error).empty()) return reply(Mcp::Result::Error(error));
+						}
+						const auto status = speech.GetStatus();
+						json result = { { "running", status.task != Fox::Editor::SpeechGenerator::Status::Task::None }, { "failed", status.failed },
+							{ "message", status.message }, { "takes", json::array() } };
+						if (result["running"]) {
+							result["stage"] = status.stage;
+							result["seconds"] = status.seconds;
+							if (status.progress >= 0.0f) result["stage_progress"] = status.progress;
+						}
+						for (const auto& take : speech.GetTakes()) {
+							result["takes"].push_back({ { "take", take.number }, { "text", take.request.text }, { "voice", take.request.voice },
+								{ "seed", take.request.seed }, { "length_seconds", take.seconds }, { "saved", take.saved } });
+						}
+						reply(Mcp::Result::Text(result.dump(1, '\t')));
+					});
+
 				add("publish_game", "Publish game",
 					"Makes the project into a game that runs without the editor, starting with start_scene (File > Publish Game): a folder with "
 					"the executable, its libraries and the assets the game uses (or all of them), and optionally a Windows installer "

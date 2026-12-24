@@ -172,7 +172,9 @@
 #include "FoxVulkanPathTracer/Editor/ProjectWindow.h"
 #include "FoxVulkanPathTracer/Editor/LogWindow.h"
 #include "FoxVulkanPathTracer/Editor/Plugins.h"
+#include "FoxVulkanPathTracer/Editor/PluginTools.h"
 #include "FoxVulkanPathTracer/Editor/Trellis.h"
+#include "FoxVulkanPathTracer/Editor/Speech.h"
 #include "FoxVulkanPathTracer/Editor/McpServer.h"
 
 #include "FoxVulkanPathTracer/Graphics/Managers/Vulkan/SceneManager.h"
